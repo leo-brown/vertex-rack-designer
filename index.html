@@ -15,6 +15,7 @@
       <button id="browse" hidden>All projects</button>
       <button id="new">+ New rack</button>
       <button id="import">Import</button>
+      <button id="paste-layout">Paste JSON</button>
       <input type="file" id="file" accept=".json" hidden>
       <button class="primary" id="export" hidden>Export JSON</button>
     </div>
@@ -39,7 +40,7 @@
         <h2>Device library</h2>
         <div id="catalog"></div>
         <form id="add">
-          <label for="unit">Mount at</label>
+          <label id="mount-label" for="unit">Mount at</label>
           <div class="stepper">U<input type="number" id="unit" min="1" required></div>
           <button class="primary" id="place">Add device</button>
         </form>
@@ -96,7 +97,7 @@
         <div class="dimensions"><span>Chassis depth</span><strong id="depth"></strong></div>
         <div class="dimensions"><span id="clearance-label">Rear clearance</span><strong id="clearance"></strong></div>
         <form id="move">
-          <label for="destination">Position</label>
+          <label id="move-label" for="destination">Position</label>
           <div class="stepper">U<input id="destination" type="number" min="1" required></div>
           <button>Move</button>
         </form>
@@ -106,6 +107,15 @@
       </section>
     </aside>
   </main>
+  <dialog id="layout-dialog">
+    <form id="paste-form">
+      <h2>Import rack</h2>
+      <label>Layout JSON<textarea id="layout-text" rows="8" required spellcheck="false" autofocus></textarea></label>
+      <p>This adds a separate rack in this browser.</p>
+      <p id="layout-error" role="alert"></p>
+      <div class="actions"><button type="button" id="paste-cancel">Cancel</button><button class="primary">Import rack</button></div>
+    </form>
+  </dialog>
   <dialog id="dialog">
     <form id="configure">
       <h2 id="title"></h2>

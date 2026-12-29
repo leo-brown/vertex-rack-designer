@@ -1,4 +1,4 @@
-import {devices, newRack, limits, clearance, isComms, postDepth, footMargin, setModule, moduleLabelLimit, validate, freeUnit, insert, move, readLayout} from './rack.js';
+import {devices, newRack, span, usedUnits, unitRange, limits, clearance, isComms, postDepth, footMargin, setModule, moduleLabelLimit, validate, freeUnit, insert, move, readLayout} from './rack.js';
 import {createView, previews} from './view.js';
 
 const $ = id => document.getElementById(id);
@@ -44,11 +44,20 @@ function select(u) {
   render();
 }
 
+function chooseUnit() {
+  const size = span(type);
+  $('unit').max = rack().units-size+1;
+  $('unit').value = freeUnit(rack(),size) ?? '';
+  $('mount-label').textContent = size===1 ? 'Mount at' : 'Bottom U';
+  fit();
+}
+
 function fit() {
   const u = $('unit').valueAsNumber;
   let message = '';
   try {
-    if (freeUnit(rack())===null) throw Error('This rack is full.');
+    if (freeUnit(rack(),span(type))===null)
+      throw Error(span(type)===1 ? 'This rack is full.' : 'No adjacent pair of free units.');
     insert(rack(),type,u);
   } catch (error) {
     message = error.message;
@@ -99,11 +108,10 @@ function render() {
   $('rack-style').textContent = styleName(r);
   $('spacing-label').textContent = isComms(r) ? 'Post depth' : 'Rail spacing';
   $('spacing').textContent = mm(isComms(r) ? postDepth : clearance(r));
-  $('usage').textContent = `${r.items.length} / ${r.units} U`;
-  $('bar').style.setProperty('--used',100*r.items.length/r.units+'%');
-  $('unit').max = $('destination').max = r.units;
-  $('unit').value = freeUnit(r) ?? '';
-  fit();
+  const used = usedUnits(r);
+  $('usage').textContent = `${used} / ${r.units} U`;
+  $('bar').style.setProperty('--used',100*used/r.units+'%');
+  chooseUnit();
   const list = $('contents');
   list.replaceChildren();
   if (!r.items.length) list.textContent = 'Choose a device and mounting position to start.';
@@ -111,7 +119,7 @@ function render() {
     const el = button(part.label || devices[part.type].name,()=>select(part.u));
     el.title = devices[part.type].model;
     const tag = document.createElement('span');
-    tag.textContent = 'U'+part.u;
+    tag.textContent = unitRange(part);
     el.prepend(tag);
     el.setAttribute('aria-pressed',part.u===selected);
     list.append(el);
@@ -138,6 +146,8 @@ function render() {
     $('clearance-label').textContent = !isComms(r) ? 'Rear clearance' :
       margin < 0 ? 'Past rear of feet' : 'To rear of feet';
     $('clearance').textContent = mm(Math.abs(margin));
+    $('destination').max = r.units-span(item.type)+1;
+    $('move-label').textContent = span(item.type)===1 ? 'Position' : 'Bottom U';
     $('destination').value = item.u;
     $('spec').hidden = !device.source;
     if (device.source) $('spec').href = device.source;
@@ -163,7 +173,7 @@ function apply(next,u = null) {
 }
 
 function showGallery() {
-  $('gallery').hidden = false;
+  $('paste-layout').hidden = $('gallery').hidden = false;
   document.querySelector('main').hidden = true;
   $('browse').hidden = $('export').hidden = true;
   $('search').value = '';
@@ -195,7 +205,7 @@ $('search').oninput = event=>{
 $('browse').onclick = showGallery;
 
 function openRack(i) {
-  $('gallery').hidden = true;
+  $('paste-layout').hidden = $('gallery').hidden = true;
   document.querySelector('main').hidden = false;
   $('browse').hidden = $('export').hidden = false;
   window.scrollTo(0,0);
@@ -263,14 +273,33 @@ $('export').onclick = ()=>{
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
+function importLayout(text) {
+  const layout = readLayout(JSON.parse(text));
+  racks.push(layout);
+  openRack(racks.length-1);
+}
+$('paste-layout').onclick = ()=>{
+  $('layout-error').textContent = '';
+  $('layout-text').value = '';
+  $('layout-dialog').showModal();
+};
+$('paste-cancel').onclick = ()=>$('layout-dialog').close();
+$('paste-form').onsubmit = event=>{
+  event.preventDefault();
+  try {
+    importLayout($('layout-text').value);
+    $('layout-text').value = '';
+    $('layout-dialog').close();
+  } catch (error) {
+    $('layout-error').textContent = 'Import failed. '+error.message;
+  }
+};
 $('import').onclick = ()=>$('file').click();
 $('file').onchange = async event=>{
   const file = event.target.files[0];
   if (!file) return;
   try {
-    const layout = readLayout(JSON.parse(await file.text()));
-    racks.push(layout);
-    openRack(racks.length-1);
+    importLayout(await file.text());
   } catch (error) {
     notify('Import failed. '+error.message);
   }
@@ -279,9 +308,11 @@ $('file').onchange = async event=>{
 
 for (const [id,device] of Object.entries(devices)) {
   const el = button('',()=>{
+    const previousSize = span(type);
     type = id;
     for (const card of $('catalog').children) card.setAttribute('aria-pressed',card===el);
-    fit();
+    if (previousSize!==span(type)) chooseUnit();
+    else fit();
   });
   el.dataset.device = id;
   el.setAttribute('aria-pressed',id===type);

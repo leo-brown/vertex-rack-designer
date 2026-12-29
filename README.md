@@ -21,7 +21,7 @@ Open http://127.0.0.1:8080/ in a browser with WebGL 2. No build step, external a
 - Select a device, choose a vacant U and press **Add device**. Select a row or click a device to label it, move it, remove it or inspect its panels. The designer checks occupancy in both styles and chassis depth between the rails on four-post racks. It does not assess load capacity or mounting hardware.
 - Switch between colour, shaded and wireframe views, toggle the floor grid, fit the view or open full screen. The front and rear rails show each U position.
 - **View front** and **View rear** isolate a device. Select a power inlet to inspect it. The socket meshes have local coordinates and a socket index for future cable connections.
-- Layouts save in browser storage for the current origin. **Export JSON** saves one layout to a file. **Import** validates it and creates a separate rack. Keep these files outside the repository.
+- Layouts save in browser storage for the current origin. **Export JSON** saves one layout to a file. **Import** validates a file and creates a separate rack. **Paste JSON** does the same for layout text in the gallery. Keep these files outside the repository.
 
 ## Equipment
 
@@ -30,6 +30,8 @@ Open http://127.0.0.1:8080/ in a browser with WebGL 2. No build step, external a
 | [Ubiquiti UF-OLT](https://dl.ui.com/qsg/UF-OLT/UF-OLT_EN.html) | 442.4 × 285.6 × 43.7 | 1 fitted PSU, 1 spare bay |
 | [MikroTik CCR2216-1G-12XS-2XQ](https://mikrotik.com/product/ccr2216_1g_12xs_2xq) | 443 × 367 × 44 | 2 |
 | [MikroTik CRS326-24S+2Q+RM](https://mikrotik.com/product/crs326_24s_2q_rm) | 443 × 200 × 44 | 2 |
+
+The [Salicru SLC-3000-TWIN RT3 and 6B4BT000004 extended battery](https://www.salicru.com/catalog-en/slc-3000-twin-rt3.html) are separate 2U items (438 × 600 × 86 mm each). Select the **bottom U** of the pair for placement or moves. For example, U41 occupies U41 and U42. The display is illustrative and the rear layout is approximate.
 
 The library also includes a [MikroTik CRS326-24G-2S+RM](https://mikrotik.com/product/CRS326-24G-2SplusRM) with 24 copper ports, two SFP+ cages and a rear DC jack (443 × 144 × 44 mm).
 

@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
 import {frame, equipment, disposeFrame, moduleLabels} from './models.js';
-import {devices, pitch, position, mountingPlane, isComms, footMargin} from './rack.js';
+import {devices, pitch, centreY, span, mountingPlane, isComms, footMargin} from './rack.js';
 
 function bounds(rack) {
   const overhang = isComms(rack) ? rack.items.reduce((most, item)=>
@@ -51,7 +51,7 @@ export function previews(racks, cards) {
       scene.add(structure);
       const objects = rack.items.map(item=>{
         const model = equipment(item.type,item.modules).clone();
-        model.position.set(0,position(item.u),mountingPlane(rack));
+        model.position.set(0,centreY(item),mountingPlane(rack));
         scene.add(model);
         return model;
       });
@@ -140,7 +140,7 @@ export function createView(canvas, select) {
     orbit.target.set(0,h/2,centre);
     if (inspecting && item) {
       const model = devices[item.type];
-      orbit.target.set(0,position(item.u),mountingPlane(rack)-(mode==='face'?0:model.depth));
+      orbit.target.set(0,centreY(item),mountingPlane(rack)-(mode==='face'?0:model.depth));
       width = 540;
       height = 130;
       if (socket != null) {
@@ -150,11 +150,11 @@ export function createView(canvas, select) {
       }
     }
     const padding = canvas.clientHeight < 600 ? .84 : .65;
-    if (!inspecting && !['top','bottom','iso'].includes(mode)) {
-      height += (mode==='left' || mode==='right' ? rack.width : depth)*.26;
-    }
+    // Fit against the nearest plane, including short racks where depth dominates.
+    const nearOffset = inspecting || mode==='iso' ? 0 : overhead ? h/2+36 :
+      (mode==='left' || mode==='right' ? rack.width : depth)/2;
     const distance = Math.max(height,width/camera.aspect)*padding/Math.tan(camera.fov*Math.PI/360);
-    camera.position.copy(orbit.target).addScaledVector(direction,distance+(overhead?h/2+36:0));
+    camera.position.copy(orbit.target).addScaledVector(direction,distance+nearOffset);
     orbit.update();
     render();
   }
@@ -193,7 +193,7 @@ export function createView(canvas, select) {
     const front = mountingPlane(rack);
     objects = rack.items.map(item=>{
       const mesh = equipment(item.type,item.modules).clone();
-      mesh.position.set(0,position(item.u),front);
+      mesh.position.set(0,centreY(item),front);
       mesh.userData.u = item.u;
       if (item.modules) moduleLabels(mesh,item.modules);
       scene.add(mesh);
@@ -206,9 +206,9 @@ export function createView(canvas, select) {
     marker.visible = !!item && socket != null;
     if (item) {
       const device = devices[item.type];
-      active.scale.set(485,pitch,device.depth+8);
-      active.position.set(0,position(u),front-device.depth/2);
-      if (marker.visible) marker.position.set(device.sockets[socket],position(u),front-device.depth-13);
+      active.scale.set(485,pitch*span(item.type),device.depth+8);
+      active.position.set(0,centreY(item),front-device.depth/2);
+      if (marker.visible) marker.position.set(device.sockets[socket],centreY(item),front-device.depth-13);
     }
     if (appearance !== 'colour') style(appearance);
     if (changed || (!item && !structure.visible)) {

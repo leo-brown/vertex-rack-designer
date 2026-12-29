@@ -58,13 +58,13 @@ function builder() {
   return {add,box,disk,finish,group};
 }
 
-function labels(group, z, rear, color, paint) {
+function labels(group, z, rear, color, paint, height=48) {
   const canvas = document.createElement('canvas');
   canvas.width = 2048;
-  canvas.height = 192;
+  canvas.height = 4*height;
   const ctx = canvas.getContext('2d');
   ctx.scale(4,4);
-  ctx.translate(256,24);
+  ctx.translate(256,height/2);
   ctx.fillStyle = color;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -75,7 +75,7 @@ function labels(group, z, rear, color, paint) {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(512,48),
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(512,height),
     new THREE.MeshBasicMaterial({map, transparent:true, depthWrite:false}));
   mesh.position.z = z;
   if (rear) mesh.rotation.y = Math.PI;
@@ -119,13 +119,15 @@ function screwHead() {
 }
 const screw = screwHead();
 
-function ears({add,disk}, height, face) {
+function ears({add,disk}, height, face,units=1) {
+  const outer = fixingY+(units-1)*pitch/2;
+  const rows = units===1 ? [-outer,outer] : [-outer,-pitch/2,pitch/2,outer];
   if (!earProfiles.has(height)) {
-    earProfiles.set(height,drilledPlate(20.6,height,2,fixingX-231,[-fixingY,fixingY],3.6));
+    earProfiles.set(height,drilledPlate(20.6,height,2,fixingX-231,rows,3.6));
   }
   for (const side of [-1,1]) {
     add(earProfiles.get(height),face,side*231,0,1,1,1,1,side<0?Math.PI:0);
-    for (const y of [-fixingY,fixingY]) {
+    for (const y of rows) {
       const x = side*fixingX;
       disk(x,y,-2,2.9,8,0x717c89);
       disk(x,y,2.3,5.4,0.6,0x414954);
@@ -435,12 +437,87 @@ export function moduleLabels(model,modules) {
   mesh.writeLabels(modules);
 }
 
+function powerUnit(b,device,ups) {
+  const {box,disk,group} = b;
+  const graphite = 0x28292c, bezel = 0x121317, z = -device.depth;
+  ears(b,device.height,graphite,2);
+  box(0,0,z/2,device.width,device.height,device.depth,graphite);
+  for (const side of [-1,1]) {
+    box(side*220,0,-9,4,85,18,graphite);
+    box(0,side*41,8,438,4,16,graphite);
+    box(side*217,0,8,4,78,16,graphite);
+  }
+  box(0,0,7,430,78,14,0x090b0f);
+  // Staggered slats and chevrons across the ventilated front cover.
+  for (let row=-6;row<=6;row++) {
+    const y = row*6;
+    for (let col=0;col<34;col++) {
+      const x = -208+col*12.4+(row%2)*3;
+      if (ups && x>116 && x<202) continue;
+      box(x,y,16,7,1.8,4,0x404147);
+      for (const side of [-1,1]) box(x+side*4.9,y+1.45,16,4.6,1.2,3.5,0x393b41,side*0.78);
+    }
+  }
+  box(-163,0,18,77,18,3,bezel);
+  labels(group,19.6,false,'#f0f2f4',text=>text('SALICRU',-163,0,11,true));
+  if (ups) {
+    const x=159;
+    box(x,0,17,78,75,10,0x111115);
+    box(x,7,22,57,34,2,0x615e60);
+    box(x,7,23.2,54,31,1,0xd4dfff);
+    disk(x-23,29,22.3,1.6,0.8,0x33e355);
+    disk(x-10,29,22.3,1.6,0.8,0x265c32);
+    for (let i=-2;i<=2;i++) box(x+i*13,-28,23,12,7,4,0x55555b);
+    labels(group,24,false,'#33477c',text=>{
+      text('STATUS',x,15,4,true);
+      text('ONLINE',x,5,8,true);
+    });
+    labels(group,25.2,false,'#f1f3f7',text=>{
+      text('SLC TWIN RT',x,-17,7,true);
+      ['ESC','▲','▼','↵','⏻'].forEach((key,i)=>text(key,x+(i-2)*13,-28,3.6,true));
+    },86);
+    for (const centre of [-100,-26]) {
+      disk(centre,0,z-1,32,2,black);
+      for (let i=0;i<12;i++) {
+        const a = i*Math.PI/6;
+        box(centre+Math.cos(a)*18,Math.sin(a)*18,z-2.5,23,7,1,0x363940,a+0.45);
+      }
+      disk(centre,0,z-3.5,10,1,metal);
+      for (let i=-5;i<=5;i++) box(centre,i*5,z-5,2*Math.sqrt(32*32-25*i*i),1.1,2,metal);
+    }
+    const [input] = device.sockets;
+    box(input,0,z-2,35,27,4,black);
+    box(input,0,z-4,29,20,2,0x282932);
+    for (const side of [-1,0,1]) box(input+side*9,side===0?4:-3,z-7,5,1.5,5,metal);
+    for (let i=0;i<8;i++) {
+      const px=41+32*(i%4), py=i<4 ? 17 : -17;
+      box(px,py,z-2,29,24,4,i<4?black:0xa02c34);
+      box(px,py,z-4,22,15,2,0x35363c);
+      for (const side of [-1,0,1]) box(px+side*7,py+(side===0?3:-2),z-5,2,6,1,black);
+    }
+    box(185,0,z-2,35,29,5,black);
+    for (const side of [-1,0,1]) box(185+side*9,side===0?5:-3,z-5,6,2,1,0x49494d);
+  } else {
+    box(155,0,18,90,16,3,bezel);
+    labels(group,19.6,false,'#e5e8ea',text=>text('TWIN RT3  ·  EBM',155,0,7,true));
+    for (let i=0;i<36;i++) box(-191+7*i,0,z-0.5,3,47,1,black);
+  }
+  const link = ups ? -151 : device.sockets[0];
+  box(link,0,z-3,30,28,6,black);
+  for (const side of [-1,1]) {
+    box(link+side*6,0,z-7,11,16,4,side<0 ? 0x983537 : 0x62656a);
+    disk(link+side*6,0,z-9,3.2,1,black);
+  }
+  labels(group,z-4.5,true,'#e5e8ea',text=>text('BATTERY',-link,18,3.8,true));
+}
+
 export function equipment(type,modules=fullChassis()) {
   const key = type==='ianos' ? type+modules.map(m=>m===null?'0':'1').join('') : type;
   if (models.has(key)) return models.get(key);
   const device = devices[type], b = builder();
-  if (['blank','brush','fibre','fibreApc','coupler','ianos'].includes(type)) {
-    if (type==='ianos') ianos(b,device,modules);
+  if (['blank','brush','fibre','fibreApc','coupler','ianos','ups','battery'].includes(type)) {
+    if (type==='ups' || type==='battery') powerUnit(b,device,type==='ups');
+    else if (type==='ianos') ianos(b,device,modules);
     else panel(b,type,device);
     const model = b.finish();
     models.set(key,model);

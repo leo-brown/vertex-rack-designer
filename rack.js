@@ -20,6 +20,16 @@ export const devices = {
     width: 443, depth: 144, height: 44, sockets: [-202], inlet: 'DC jack',
     source: 'https://mikrotik.com/product/CRS326-24G-2SplusRM'
   },
+  ups: {
+    brand: 'Salicru', model: 'SLC-3000-TWIN RT3', name: 'TWIN RT3 UPS', type: '2U · 3 kVA',
+    units: 2, width: 438, depth: 600, height: 86, sockets: [-190], inlet: 'IEC C20 input',
+    source: 'https://www.salicru.com/catalog-en/slc-3000-twin-rt3.html'
+  },
+  battery: {
+    brand: 'Salicru', model: 'TWIN RT3 EBM · 6B4BT000004', name: 'RT3 battery', type: '2U · Extension module',
+    units: 2, width: 438, depth: 600, height: 86, sockets: [183], inlet: 'Battery link',
+    source: 'https://www.salicru.com/catalog-en/slc-3000-twin-rt3.html'
+  },
   coupler: {
     brand: 'Copper', model: '24-port coupling panel', name: '24-port coupler', type: 'RJ45 feed-through',
     width: 443, depth: 35, height: 44, sockets: []
@@ -58,7 +68,11 @@ export const isComms = rack => rack.style === 'two-post';
 export const mountingPlane = rack => isComms(rack) ? postDepth/2 : rack.depth/2 - rack.inset;
 export const clearance = rack => isComms(rack) ? null : rack.depth - 2 * rack.inset;
 export const footMargin = (rack, device) => rack.depth/2 + mountingPlane(rack) - device.depth;
-export const position = u => (u - 0.5) * pitch;
+export const span = type => devices[type].units ?? 1;
+export const usedUnits = rack => rack.items.reduce((total,item)=>total+span(item.type),0);
+export const position = (u,units=1) => (u-1+units/2)*pitch;
+export const centreY = item => position(item.u,span(item.type));
+export const unitRange = item => span(item.type)===1 ? 'U'+item.u : 'U'+(item.u+span(item.type)-1)+'–'+item.u;
 
 // Row-major from the front. null is vacant, an empty string is a fitted unlabelled module.
 export const fullChassis = () => Array(6).fill('');
@@ -91,10 +105,15 @@ export function validate(rack) {
       throw Error('Invalid IANOS module configuration.');
     if (item.label !== undefined && (typeof item.label !== 'string' || item.label.length > 40))
       throw Error('Device labels can contain up to 40 characters.');
-    if (!Number.isInteger(item.u) || item.u < 1 || item.u > rack.units)
-      throw Error(`Choose a position between U1 and U${rack.units}.`);
-    if (used.has(item.u)) throw Error(`U${item.u} is occupied.`);
-    used.add(item.u);
+    const size = span(item.type);
+    const highest = rack.units-size+1;
+    if (highest<1) throw Error(`This device requires ${size}U.`);
+    if (!Number.isInteger(item.u) || item.u < 1 || item.u > highest)
+      throw Error(`Choose a position between U1 and U${highest}.`);
+    for (let u=item.u;u<item.u+size;u++) {
+      if (used.has(u)) throw Error(`U${u} is occupied.`);
+      used.add(u);
+    }
     const device = devices[item.type];
     if (!isComms(rack) && device.depth > clearance(rack))
       throw Error(`${device.name} needs ${device.depth} mm between the rails. Increase the depth or reduce the inset.`);
@@ -102,9 +121,9 @@ export function validate(rack) {
   return rack;
 }
 
-export function freeUnit(rack) {
-  for (let u = rack.units; u > 0; u--) {
-    if (!rack.items.some(item => item.u === u)) return u;
+export function freeUnit(rack,size=1) {
+  for (let u = rack.units-size+1; u > 0; u--) {
+    if (!rack.items.some(item => item.u < u+size && item.u+span(item.type) > u)) return u;
   }
   return null;
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newRack, insert, move, validate, readLayout, freeUnit, position, clearance, mountingPlane, footMargin, devices, setModule} from '../rack.js';
+import {newRack, insert, move, validate, readLayout, freeUnit, position, clearance, mountingPlane, footMargin, devices, setModule, usedUnits, centreY, unitRange} from '../rack.js';
 
 test('U1 is at the bottom and a full rack has no vacant position',()=>{
   const rack = insert(newRack(),'olt',42);
@@ -79,4 +79,26 @@ test('IANOS labels and empty bays belong to the individual chassis',()=>{
   assert.throws(()=>setModule(rack,1,0,'x'.repeat(17)),/configuration/);
   assert.throws(()=>validate({...rack,items:[{type:'ianos',u:1,modules:[]}]}),/configuration/);
   assert.throws(()=>validate({...rack,items:[{type:'blank',u:1,modules:Array(6).fill('')}]}),/configuration/);
+});
+
+test('2U power equipment occupies a contiguous pair anchored at the lower U',()=>{
+  const rack = insert(insert(newRack(),'ups',41),'battery',39);
+  assert.equal(usedUnits(rack),4);
+  assert.equal(unitRange(rack.items[0]),'U42–41');
+  assert.equal(centreY(rack.items[0]),41*44.45);
+  assert.equal(freeUnit(rack,2),37);
+  assert.throws(()=>insert(rack,'blank',42),/occupied/);
+  assert.throws(()=>insert(rack,'ups',38),/occupied/);
+  assert.throws(()=>move(rack,39,40),/occupied/);
+  assert.throws(()=>move(rack,41,42),/U41/);
+  assert.throws(()=>validate({...rack,units:41}),/U40/);
+  assert.equal(move(rack,39,1).items[1].u,1);
+  assert.deepEqual(readLayout({version:1,rack}),rack);
+});
+
+test('separated gaps cannot accommodate a 2U battery',()=>{
+  const rack = insert({...newRack(),units:3},'blank',2);
+  assert.equal(freeUnit(rack,2),null);
+  assert.equal(freeUnit(rack),3);
+  assert.throws(()=>insert({...newRack(),units:1},'ups',1),/requires 2U/);
 });
