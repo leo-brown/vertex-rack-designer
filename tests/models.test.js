@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Raycaster, Vector3} from '../vendor/three.module.js';
+import {Matrix4, Raycaster, Vector3} from '../vendor/three.module.js';
 import {frame, equipment, disposeFrame} from '../models.js';
 import {deviceFor,newRack,position,mountingPlane} from '../rack.js';
 
@@ -42,14 +42,38 @@ test('mounting washers have equal horizontal and vertical radii',()=>{
 });
 
 test('OLT rear sockets match the fitted modules and have separate indices',()=>{
-  globalThis.document = {createElement:()=>({getContext:()=>({scale(){},translate(){},fillText(){}})})};
+  globalThis.document = {createElement:()=>({getContext:()=>({scale(){},translate(){},fillText(){},fillRect(){}})})};
   try {
     for (const secondPsu of [true,false,true]) {
       const item = {type:'olt',secondPsu};
       const model = equipment(item.type,item);
       const sockets = model.children.filter(mesh=>mesh.name==='IEC C14');
+      const leds = model.children.filter(mesh=>mesh.name==='AC PSU LED');
+      assert.deepEqual(leds.map(mesh=>mesh.userData.socket),secondPsu?[0,1]:[0]);
+      assert.ok(sockets.every(mesh=>mesh.position.y===deviceFor(item).socketY));
       assert.deepEqual(sockets.map(mesh=>mesh.position.x),deviceFor(item).sockets);
       assert.deepEqual(sockets.map(mesh=>mesh.userData.socket),secondPsu?[0,1]:[0]);
     }
+  } finally { delete globalThis.document; }
+});
+
+test('OLT face has eight PON LEDs and two SFP+ LEDs',()=>{
+  const ctx = {scale(){},translate(){},fillRect(){},fillText(){}};
+  globalThis.document = {createElement:()=>({getContext:()=>ctx})};
+  try {
+    const model = equipment('olt');
+    const lights = [];
+    const matrix = new Matrix4();
+    for (const mesh of model.children) {
+      if (!mesh.isInstancedMesh || mesh.geometry.type!=='CylinderGeometry') continue;
+      for (let i=0;i<mesh.count;i++) {
+        mesh.getMatrixAt(i,matrix);
+        const point = new Vector3().setFromMatrixPosition(matrix);
+        if (point.z>0 && Math.abs(point.x)<221) lights.push(point);
+      }
+    }
+    assert.equal(lights.length,10);
+    assert.equal(lights.filter(p=>p.x<-70).length,8);
+    assert.ok(lights.every(p=>p.y===0));
   } finally { delete globalThis.document; }
 });

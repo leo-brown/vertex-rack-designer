@@ -2,7 +2,7 @@ export const pitch = 44.45;
 export const devices = {
   olt: {
     brand: 'Ubiquiti', model: 'UF-OLT', name: 'UFiber OLT8', type: 'GPON terminal',
-    width: 442.4, depth: 285.6, height: 43.7, sockets: [-79.5],
+    width: 442.4, depth: 285.6, height: 43.7, sockets: [-79.5], socketY: -4,
     source: 'https://dl.ui.com/qsg/UF-OLT/UF-OLT_EN.html'
   },
   router: {

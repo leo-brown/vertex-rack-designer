@@ -22,6 +22,8 @@ function inlet() {
   return new THREE.ExtrudeGeometry(shape,{depth:5,bevelEnabled:false});
 }
 const socketHousing = inlet();
+const handle = new THREE.CylinderGeometry(1.65,1.65,Math.hypot(18,28),20);
+const psuLight = new THREE.MeshBasicMaterial({color:0x66fd64});
 
 function material(color) {
   if (!materials.has(color)) materials.set(color, new THREE.MeshStandardMaterial({
@@ -68,10 +70,11 @@ function labels(group, z, rear, color, paint, height=48) {
   ctx.fillStyle = color;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  paint((text,x,y,size=3,bold=false)=>{
+  paint((text,x,y,size=3,bold=false,ink=color)=>{
+    ctx.fillStyle = ink;
     ctx.font = (bold ? 'bold ' : '') + size + 'px Arial';
     ctx.fillText(text, x, -y);
-  });
+  },ctx);
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
@@ -156,17 +159,19 @@ function front(b, type, device) {
       for (const side of [-1,1]) box(x+side*(width/2-0.6),y,3.7,0.55,6,0.8,metal);
       box(x,y+3.1,3.4,width-3,0.8,0.4,0x4e5358);
     }
-    if (number) markings.push([number,x,y>0 ? 16 : -16,3.4]);
+    const labelY = olt && ethernet ? 18 : 16;
+    if (number) markings.push([number,x,y>0 ? labelY : -labelY,3.4]);
   }
   function pair(x,w,n) {
     cage(x,-7,w,n);
     cage(x,7,w,n+1);
+    if (olt) return;
     disk(x-3,0,3,1.2,1,0x529c6d);
     disk(x+3,0,3,1.2,1,0x67747a);
   }
   function network(x) {
-    cage(x,7,15,'Console','RJ45');
-    cage(x,-7,15,'Mgmt','RJ45');
+    cage(x,7,15,olt?'CONSOLE':'Console','RJ45');
+    cage(x,-7,15,olt?'MGMT':'Mgmt','RJ45');
   }
   ears(b,device.height,face);
   if (type === 'copperSwitch') {
@@ -184,12 +189,18 @@ function front(b, type, device) {
       ['MikroTik',166,8,10,true],['Cloud Router Switch',166,-3,5.4,true],[device.model,166,-12,4.6]);
   } else if (olt) {
     [24.6,53.4,81.9,110.4].forEach((x,i)=>pair(x,14,i*2+1));
-    pair(147,14,9);
+    pair(147,14,1);
     network(184);
-    for (let i=0;i<8;i++) disk(-133+i*6,0,0.6,1.6,1,i===0?0x53caff:0x677789);
-    for (let i=0;i<5;i++) for (const y of [-3,3]) disk(-85+i*10,y,0.6,1.6,1,0x687781);
-    markings.push(['UFiber',-170,4,9,true],['OLT',-170,-6,5],['GPON',66,19,3],['SFP+',147,19,3]);
-    disk(-203,0,0.5,2.5,1,0x5cc8fc);
+    // Eight PON indicators and two SFP+ indicators. Speed keys are printed ink.
+    for (let i=0;i<10;i++) {
+      const x = i<8 ? -133+i*7 : -63+(i-8)*7;
+      disk(x,0,0.55,1.25,0.9,0xe8edef);
+      markings.push([String(i<8 ? i+1 : i-7),x,4.5,3.1,true]);
+    }
+    markings.push(['UFiber',-170,4,9,true],['OLT',-170,-6,5],['PON',-108.5,-4.5,2.8,true],
+      ['SFP+',-48,4.5,2.8,true],['1G',-48,0,2.6,true,'#8acc90'],['10G',-48,-3.6,2.6,true],
+      ['MGMT',-28,4.5,2.8,true],['10/100',-28,0,2.6,true,'#edbd79'],['1000',-28,-3.6,2.6,true,'#8acc90'],
+      ['GPON',66,19,3],['SFP+',147,19,3]);
   } else {
     if (router) {
       cage(-197,-9,20,1);
@@ -218,7 +229,37 @@ function front(b, type, device) {
     disk(led-7,-8,0.6,2,1,black);
     markings.push(['MikroTik',185,router?6:-10,9,true],[device.model,181,router?-3:6,3.5]);
   }
-  labels(group,0.25,false,olt?'#e2e5ed':'#202936',text=>markings.forEach(args=>text(...args)));
+  labels(group,0.25,false,olt?'#e2e5ed':'#202936',(text,ctx)=>{
+    markings.forEach(args=>text(...args));
+    if (olt) {
+      ctx.fillStyle = '#bcc2ca';
+      for (const x of [-133,-103]) ctx.fillRect(x,4.25,19,0.45);
+      for (const x of [-133,-84.45]) ctx.fillRect(x,3,0.45,1.5);
+    }
+  });
+}
+
+function oltSupply({box,disk,add,group},x,z,index) {
+  box(x+11,0,z-1,70,40,2,0x20242a);
+  box(x+11,0,z-2.25,68,38,0.5,0x383a3f);
+  for (let col=0;col<10;col++) for (let row=0;row<5;row++) {
+    if (col>=4 && (row>0 || (col>=5 && col<=7))) continue;
+    disk(x+37-col*6,13-row*6.5,z-2.7,2.05,0.5,black);
+  }
+  const led = new THREE.Mesh(cylinder,psuLight);
+  led.scale.set(3.2,3.2,0.8);
+  led.position.set(x+37,6.5,z-3.1);
+  led.name = 'AC PSU LED';
+  led.userData.socket = index;
+  group.add(led);
+  for (const sign of [-1,1]) {
+    const px = x+28-sign*9;
+    disk(px,sign*14,z-6,2.2,8,black);
+    disk(px,sign*14,z-10,1.8,2,metal);
+  }
+  add(handle,metal,x+28,0,z-10,1,1,1,Math.atan2(18,28));
+  box(x-20,-6,z-5,4,15,5,black);
+  box(x-20,-6,z-8,3,11,2,0x83888d);
 }
 
 function rear(b, type, device) {
@@ -262,39 +303,33 @@ function rear(b, type, device) {
     box(-153,0,z-2,55,2,1,0x464d56);
   }
   for (const [index,x] of device.sockets.entries()) {
-    if (router || olt) {
-      box(x+11,0,z-1,olt?70:62,40,2,olt?dark:0x888f95);
-      if (olt) {
-        box(x+40,0,z-5,5,34,8,0x20252c);
-        disk(x+40,0,z-10,2.5,2,metal);
-        box(x-22,0,z-5,3,29,7,0x181d22);
-      }
-      for (let i=0;i<6;i++) for (let j=0;j<7;j++) {
-        if (olt && i<2 && j>0 && j<6) continue;
-        disk(x+14+i*4,15-j*5,z-2.5,1.6,1,black);
-      }
+    if (olt) oltSupply(b,x,z,index);
+    if (router) {
+      box(x+11,0,z-1,62,40,2,0x888f95);
+      for (let i=0;i<6;i++) for (let j=0;j<7;j++) disk(x+14+i*4,15-j*5,z-2.5,1.6,1,black);
     }
-    box(x,0,z-3,32,25,5,0x24272d);
+    const y = device.socketY ?? 0;
+    box(x,y,z-3,32,25,5,0x24272d);
     const housing = new THREE.Mesh(socketHousing,material(black));
-    housing.position.set(x,0,z-5.5);
+    housing.position.set(x,y,z-5.5);
     housing.rotation.y = Math.PI;
     housing.name = 'IEC C14';
     housing.userData.socket = index;
     group.add(housing);
-    box(x,0,z-5.5,21,15,0.8,0x181a1e);
+    box(x,y,z-5.5,21,15,0.8,0x181a1e);
     for (const side of [-1,1]) {
 
-      box(x+side*6,-2,z-8.5,1.8,4.6,5,metal);
-      disk(x+side*18,0,z-3,2,3,metal);
+      box(x+side*6,y-2,z-8.5,1.8,4.6,5,metal);
+      if (!olt) disk(x+side*18,0,z-3,2,3,metal);
     }
-    box(x,3,z-8.5,1.8,4.6,5,metal);
+    box(x,y+3,z-8.5,1.8,4.6,5,metal);
     if (!olt) {
       for (const side of [-1,1]) box(x+side*15,2,z-11,1,28,1,metal);
       box(x,16,z-11,31,1,1,metal);
     }
   }
-  labels(group,z-(olt?2.25:0.3),true,olt?'#eee':'#212732',text=>{
-    device.sockets.forEach((x,i)=>text('PSU '+(i+1),-x,17,4,true));
+  labels(group,z-(olt?3.1:0.3),true,olt?'#eee':'#212732',text=>{
+    device.sockets.forEach((x,i)=>text('PSU '+(i+1),-x,olt?13:17,olt?3.6:4,true));
     if (olt) text('UF-OLT',-24,0,7,true);
   });
 }

@@ -145,6 +145,7 @@ export function createView(canvas, select) {
       height = 130;
       if (socket != null) {
         orbit.target.x = model.sockets[socket];
+        orbit.target.y += model.socketY ?? 0;
         width = 120;
         height = 80;
       }
@@ -208,7 +209,7 @@ export function createView(canvas, select) {
       const device = deviceFor(item);
       active.scale.set(485,pitch*span(item.type),device.depth+8);
       active.position.set(0,centreY(item),front-device.depth/2);
-      if (marker.visible) marker.position.set(device.sockets[socket],centreY(item),front-device.depth-13);
+      if (marker.visible) marker.position.set(device.sockets[socket],centreY(item)+(device.socketY ?? 0),front-device.depth-13);
     }
     if (appearance !== 'colour') style(appearance);
     if (changed || (!item && !structure.visible)) {
