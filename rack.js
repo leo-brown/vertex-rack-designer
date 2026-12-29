@@ -20,6 +20,11 @@ export const devices = {
     width: 443, depth: 200, height: 44, sockets: [190, 106],
     source: 'https://mikrotik.com/product/crs326_24s_2q_rm'
   },
+  crs518: {
+    brand: 'MikroTik', model: 'CRS518-16XS-2XQ-RM', name: 'CRS518-16XS-2XQ', type: '16 × SFP28 · 2 × QSFP28',
+    width: 443, depth: 268, height: 44, sockets: [172,109],
+    source: 'https://mikrotik.com/product/crs518_16xs_2xq'
+  },
   copperSwitch: {
     brand: 'MikroTik', model: 'CRS326-24G-2S+RM', name: 'CRS326-24G', type: '24 × RJ45 · 2 × SFP+',
     width: 443, depth: 144, height: 44, sockets: [-202], inlet: 'DC jack',

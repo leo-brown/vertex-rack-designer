@@ -109,3 +109,26 @@ test('CCR2004 has two independent rear inlets and two banks of eight copper port
     for(const mark of ['SFP+ 1','SFP+ 2','CONSOLE','USB']) assert.ok(marks.includes(mark));
   } finally {delete globalThis.document;}
 });
+
+test('CRS518 has 16 SFP28 and two QSFP28 cages and a pair of indexed AC inlets',()=>{
+  globalThis.document={createElement:()=>({getContext:()=>({scale(){},translate(){},fillText(){}})})};
+  try {
+    const model=equipment('crs518');
+    const device=deviceFor({type:'crs518'});
+    const sockets=model.children.filter(mesh=>mesh.name==='IEC C14');
+    assert.deepEqual(sockets.map(m=>[m.userData.socket,m.position.x,m.position.z]),[[0,172,-273.5],[1,109,-273.5]]);
+    assert.deepEqual([device.width,device.depth,device.height],[443,268,44]);
+    const widths=[];
+    const matrix=new Matrix4();
+    for(const mesh of model.children) {
+      if(!mesh.isInstancedMesh || mesh.geometry.type!=='BoxGeometry') continue;
+      for(let i=0;i<mesh.count;i++) {
+        mesh.getMatrixAt(i,matrix);
+        const scale=new Vector3().setFromMatrixScale(matrix);
+        if(matrix.elements[14]===3 && Math.abs(scale.y-9.8)<0.001) widths.push(scale.x);
+      }
+    }
+    assert.equal(widths.filter(w=>w===14).length,16);
+    assert.equal(widths.filter(w=>w===19).length,2);
+  } finally {delete globalThis.document;}
+});

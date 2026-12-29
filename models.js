@@ -155,7 +155,7 @@ function ears({add,disk}, height, face,units=1) {
 
 function front(b, type, device) {
   const {box,disk,group} = b;
-  const olt = type === 'olt', router = type === 'router';
+  const olt = type === 'olt', router = type === 'router', crs518 = type==='crs518';
   const face = olt ? 0x303236 : 0xe6e7e9;
   const markings = [];
   function cage(x,y,width,number,kind = 'optic') {
@@ -259,11 +259,32 @@ function front(b, type, device) {
       ['MGMT',-28,4.5,2.8,true],['10/100',-28,0,2.6,true,'#edbd79'],['1000',-28,-3.6,2.6,true,'#8acc90'],
       ['GPON',66,19,3],['SFP+',147,19,3]);
   } else {
-    if (router) {
+    if (crs518) {
+      for (const [i,x] of [-193,-167].entries()) {
+        cage(x,-9,19,0);
+        for (const side of [-1,1]) disk(x+side*2,0,0.6,1.35,1,black);
+        markings.push([String(i+1),x,-16,2.8]);
+      }
+      markings.push(['QSFP28',-180,-19,2.5],['SFP28',-64,-19,2.5]);
+      for(let i=0;i<8;i++) {
+        const x=-138+i*21.2;
+        pair(x,14,0);
+        markings.push([String(i*2+1),x-3.6,-15.5,2.6],[String(i*2+2),x+3.6,-15.5,2.6]);
+      }
+      cage(38,7.6,15,0,'RJ45');
+      cage(38,-7.6,15,0,'RJ45');
+      box(60,-6,1,8.4,15,2,metal);
+      box(60,-6,2.2,6,12.5,0.6,black);
+      box(61,-6,2.8,1.4,10,0.6,0xd8d9de);
+      markings.push(['MGMT',38,-17,2.6],['Console',22,7,2.7],['Reset',51,-16,2.5],['USB',60,-16,2.5]);
+      disk(51,-9,0.6,2,1,black);
+    } else if (router) {
       cage(-197,-9,20,1);
       cage(-171,-9,20,2);
       for (let i=0;i<6;i++) pair(-144+21.5*i,14,i*2+1);
       network(-9);
+    }
+    if (router || crs518) {
       for (let i=0;i<41;i++) {
         const x = -214+i*10.5;
         box(x,18,0.45,6.4,1.1,0.9,black,0.74);
@@ -278,13 +299,14 @@ function front(b, type, device) {
       box(43,-5,2.8,1.4,10,0.6,0xd8d9de);
       markings.push(['Cloud Router Switch',187,12,5.1,true]);
     }
-    const led = router ? 12 : 55;
+    const led = crs518 ? 69 : router ? 12 : 55;
     ['USER','FAULT','PWR 2','PWR 1'].forEach((name,i)=>{
       disk(led,7-i*5,0.7,1.6,1.4,[0x4fa993,0x9b575a,0x536273,0x5b99c9][i]);
       markings.push([name,led+10,7-i*5,2.8]);
     });
-    disk(led-7,-8,0.6,2,1,black);
-    markings.push(['MikroTik',185,router?6:-10,9,true],[device.model,181,router?-3:6,3.5]);
+    if (!crs518) disk(led-7,-8,0.6,2,1,black);
+    if (crs518) markings.push(['MikroTik',202,7,6.6,true],[device.model,199,1,3]);
+    else markings.push(['MikroTik',185,router?6:-10,9,true],[device.model,181,router?-3:6,3.5]);
   }
   labels(group,0.25,false,olt?'#e2e5ed':'#202936',(text,ctx)=>{
     markings.forEach(args=>text(...args));
@@ -322,7 +344,7 @@ function oltSupply({box,disk,add,group},x,z,index) {
 function rear(b, type, device) {
   const {box,disk,group} = b;
   const z = -device.depth;
-  const olt = type === 'olt', router = type === 'router';
+  const olt = type === 'olt', router = type === 'router', crs518 = type==='crs518';
   if (type === 'copperSwitch') {
     const [x] = device.sockets;
     box(x,0,z-1,14,14,2,0x262d36);
@@ -335,18 +357,25 @@ function rear(b, type, device) {
     labels(group,z-0.5,true,'#232b36',text=>text('DC IN',-x,13,3.8,true));
     return;
   }
-  if (type==='ccr2004') {
-    for (const x of [-160,-73]) {
+  if (type==='ccr2004' || crs518) {
+    const fanCentres=crs518 ? [-179,-110,-41,28] : [-160,-73];
+    for (const x of fanCentres) {
+      if (crs518) {
+        box(x+6,0,z-1,61,41,2,0x999fa6);
+        for(const side of [-1,1]) disk(x+23,side*13,z-5,1.6,8,metal);
+        box(x+23,0,z-9,3.2,27,3.2,metal);
+        disk(x+31,0,z-4,3,5,metal);
+      }
       for (let row=-4;row<=4;row++) for (let col=-4;col<=4;col++) {
         const dx=5*col+Math.abs(row%2)*2.5,dy=row*4.33;
         const radius=Math.hypot(dx,dy);
-        if (radius>8 && radius<=18) b.add(ventHole,black,x+dx,dy,z-0.3,4.5,4.5,0.6);
+        if (radius>8 && radius<=18) b.add(ventHole,black,x+dx,dy,z-(crs518?2.3:0.3),4.5,4.5,0.6);
       }
-      for (const side of [-1,1]) disk(x+side*16,side*15,z-0.6,2.4,1.2,0x707985);
+      for (const side of [-1,1]) disk(x+side*16,side*15,z-(crs518?2.6:0.6),2.4,1.2,0x707985);
     }
-    for (const x of [-216,-117,-10,90,216]) disk(x,16,z-0.5,2.1,1,0x717982);
+    if (!crs518) for (const x of [-216,-117,-10,90,216]) disk(x,16,z-0.5,2.1,1,0x717982);
   }
-  const fans = type==='ccr2004' ? [] : olt ? [173,127,83] : router ? [-29,40,108,176] : [4,52,114];
+  const fans = type==='ccr2004' || crs518 ? [] : olt ? [173,127,83] : router ? [-29,40,108,176] : [4,52,114];
   for (const x of fans) {
     if (router) {
       box(x,0,z-1,60,41,2,0x90969e);
@@ -380,6 +409,13 @@ function rear(b, type, device) {
       for(const side of [-1,1]) disk(x+21,side*15,z-7,1.5,12,metal);
       box(x+21,0,z-13,3,31,3,metal);
     }
+    if (crs518) {
+      box(x+17,0,z-1,62,40,2,0x9198a1);
+      for (let row=-3;row<=3;row++) for (let col=0;col<5;col++)
+        b.add(ventHole,black,x+18+col*5+Math.abs(row%2)*2.5,row*4.33,z-2.3,4.6,4.6,0.6);
+      for (const side of [-1,1]) disk(x+17,side*15,z-8,1.6,14,metal);
+      box(x+17,0,z-15,3,31,3,metal);
+    }
     if (router) {
       box(x+11,0,z-1,62,40,2,0x888f95);
       for (let i=0;i<6;i++) for (let j=0;j<7;j++) disk(x+14+i*4,15-j*5,z-2.5,1.6,1,black);
@@ -404,7 +440,7 @@ function rear(b, type, device) {
       box(x,16,z-11,31,1,1,metal);
     }
   }
-  if (type==='ccr2004') return;
+  if (type==='ccr2004' || crs518) return;
   labels(group,z-(olt?3.1:0.3),true,olt?'#eee':'#212732',text=>{
     device.sockets.forEach((x,i)=>text('PSU '+(i+1),-x,olt?13:17,olt?3.6:4,true));
     if (olt) text('UF-OLT',-24,0,7,true);
@@ -653,6 +689,8 @@ export function equipment(type,{modules=fullChassis(),secondPsu}={}) {
     if (type==='ccr2004') {
       for (let row=-1;row<=1;row++) for (let i=0;i<28;i++)
         b.box(side*222,4*row,-57-i*5+Math.abs(row)*2.5,0.5,2.8,2.8,dark);
+    } else if (type==='crs518') {
+      for(const z of [-9,-79,-199]) b.box(side*222,15,z,0.6,3,3,0x7e858e);
     } else for (let i=0;i<24;i++) b.box(side*185,device.height/2+0.1,-28-i*4,22,0.3,1.9,dark);
   }
   front(b,type,device);

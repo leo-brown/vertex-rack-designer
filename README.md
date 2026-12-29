@@ -42,6 +42,7 @@ Choose **New room** in Projects and enter the floor dimensions and ceiling heigh
 | [MikroTik CCR2216-1G-12XS-2XQ](https://mikrotik.com/product/ccr2216_1g_12xs_2xq) | 443 × 367 × 44 | 2 |
 | [MikroTik CCR2004-16G-2S+](https://mikrotik.com/product/ccr2004_16g_2splus) | 443 × 210 × 44 | 2 |
 | [MikroTik CRS326-24S+2Q+RM](https://mikrotik.com/product/crs326_24s_2q_rm) | 443 × 200 × 44 | 2 |
+| [MikroTik CRS518-16XS-2XQ-RM](https://mikrotik.com/product/crs518_16xs_2xq) | [443 × 268 × 44](https://cdn.mikrotik.com/web-assets/product_files/CRS518_16XS_2XQ_dimensions_230916.pdf) | 2 |
 
 The OLT8’s left status LED is independent of its eight PON and two SFP+ indicators. Select **Off**, **Blue · Registered** (default), **Flashing blue** or **White** in the device inspector. These are simulated display settings.
 
