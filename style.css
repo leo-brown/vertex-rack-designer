@@ -168,7 +168,12 @@ dialog p,dialog .actions { margin-top:16px }
 #room-count { font-weight:600; color:#126a70 }
 #room-error,#room-status { color:#b6313b }
 #projection { color:#915414 }
-#open-linked { width:100% }
+#open-linked,#managers { width:100% }
+#room-editor #managers { margin:5px 0 9px }
+#row-error { color:#b6313b }
+#row-preview { font-weight:600; color:#126a70; overflow-wrap:anywhere }
+#row-order { overflow-wrap:anywhere }
+#plan .manager { background:#526487; font-size:clamp(8px,1vw,12px) }
 #room-hint { position:absolute; bottom:15px; left:5%; width:90%; text-align:center; pointer-events:none; color:#425975 }
 #floor { position:absolute; inset:100px 45px 72px; display:grid; place-items:center }
 #plan { position:relative; background:white; box-shadow:0 0 0 3px #5c728f,0 10px 28px #1a345624 }

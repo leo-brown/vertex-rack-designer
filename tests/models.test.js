@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Matrix4, Raycaster, Vector3} from '../vendor/three.module.js';
-import {frame, equipment, disposeFrame, setStatusLight} from '../models.js';
+import {cableManager, frame, equipment, disposeFrame, setStatusLight} from '../models.js';
 import {deviceFor,newRack,position,mountingPlane} from '../rack.js';
 
 // The rail number texture is incidental to the geometry being tested.
@@ -144,5 +144,31 @@ test('RS822RP+ uses the chassis depth, four tray locks and separate vertical AC 
     assert.deepEqual(sockets.map(m=>[m.userData.socket,m.position.x,m.position.z]),[[0,194,-489.1],[1,109,-489.1]]);
     for (const mesh of sockets) assert.ok(Math.abs(mesh.rotation.z)>1);
     for(let i=0;i<4;i++) assert.ok(hit(model,(i-1.5)*107+1,-7)>7);
+  } finally { delete globalThis.document; }
+});
+
+
+test('open manager has two columns of through holes and the narrow door is closed',()=>{
+  for (const width of [120,200]) {
+    const channel=cableManager({width,height:1950,depth:300});
+    channel.updateMatrixWorld(true);
+    for (const x of [-48,48]) {
+      if (width===200) assert.equal(hit(channel,x,65),undefined);
+      else assert.ok(hit(channel,x,65)>140);
+    }
+    assert.ok(Number.isFinite(hit(channel,0,65)));
+    channel.children.forEach(mesh=>mesh.dispose());
+  }
+});
+
+test('fibre CCR2004 has twelve SFP+ labels, two 25G cages and two power inlets',()=>{
+  const labels=[];
+  globalThis.document={createElement:()=>({getContext:()=>({scale(){},translate(){},fillText(t){labels.push(t);}})})};
+  try {
+    const model=equipment('ccr2004Fibre');
+    assert.equal(labels.filter(text=>/^SFP\+ /.test(text)).length,12);
+    assert.equal(labels.filter(text=>/^25G /.test(text)).length,2);
+    const sockets=model.children.filter(mesh=>mesh.name==='IEC C14');
+    assert.deepEqual(sockets.map(mesh=>mesh.position.x),[190,110]);
   } finally { delete globalThis.document; }
 });

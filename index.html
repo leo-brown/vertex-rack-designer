@@ -90,6 +90,7 @@
       <section id="inspection" hidden>
         <h2>Selected device</h2>
         <h3 id="model"></h3>
+        <label class="device-label" id="variant-field" hidden>CCR2004 variant<select id="ccr-variant"></select></label>
         <label class="device-label">Device label<input id="device-label" maxlength="40" placeholder="Optional"></label>
         <div class="heading"><button class="link" id="face">View front</button><button class="link" id="inspect">View rear</button></div>
         <label id="status-field" class="device-label" hidden>Status LED<select id="olt-status"></select></label>
@@ -161,6 +162,7 @@
           </div>
           <label>Front faces<select id="facing"></select></label>
           <div class="actions"><button type="button" id="unplace" class="danger">Remove</button><button class="primary">Apply</button></div>
+          <button id="managers" type="button">Cable managers for this row</button>
           <button id="open-linked" type="button">Open rack</button>
         </form>
         <p id="room-status" role="status"></p>
@@ -215,6 +217,19 @@
       <p id="style-hint"></p>
       <p id="error" role="alert"></p>
       <div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary">Save rack</button></div>
+    </form>
+  </dialog>
+  <dialog id="manager-dialog">
+    <form id="manager-settings">
+      <h2>Row cable managers</h2>
+      <p id="row-order"></p>
+      <label>Before first rack<select id="row-start"></select></label>
+      <label>Between racks<select id="row-between"></select></label>
+      <label>After last rack<select id="row-end"></select></label>
+      <label>Depth (mm)<input id="row-depth" type="number" min="60" max="1500" required></label>
+      <p id="row-preview"></p>
+      <p id="row-error" role="alert"></p>
+      <div class="actions"><button type="button" id="row-cancel">Cancel</button><button class="primary">Apply to row</button></div>
     </form>
   </dialog>
   <dialog id="room-dialog">

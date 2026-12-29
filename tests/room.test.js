@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newRack,frameHeight,baseHeight,pitch,validate,growRack,readLayout} from '../rack.js';
-import {newRoom,footprint,checkRoom,firstFree,projectionWarnings,roomFile,readRoom} from '../room.js';
+import {rackRow,fitManagers,newRoom,footprint,checkRoom,firstFree,projectionWarnings,roomFile,readRoom} from '../room.js';
 
 const racks=new Map([['a',newRack('First')],['b',{...newRack('Second'),style:'two-post'}]]);
 const first={id:'a',turn:1,x:0,z:0};
@@ -56,4 +56,39 @@ test('growing a populated rack keeps both ends anchored and preserves metadata',
   assert.equal(r.items[1].u,42);
   assert.throws(()=>growRack(r,45,2,false),/split/);
   assert.equal(growRack(r,45,1,false).items[0].u,4);
+});
+
+
+test('cable managers follow a row in all four orientations and round-trip',()=>{
+  const map=new Map(['a','b','c'].map(id=>[id,{...newRack(id),style:'two-post'}]));
+  const options={start:120,between:200,end:120,depth:300};
+  for (const turn of [0,1,2,3]) {
+    const [along,across]=turn%2?['z','x']:['x','z'];
+    const places=[...map.keys()].map((id,i)=>({id,turn,[along]:600*i,[across]:100}));
+    const room={...newRoom('Lab'),places};
+    const next=fitManagers(room,map,1,options);
+    assert.deepEqual(next.places.map(p=>p[along]),[120,920,1720,0,720,1520,2320]);
+    assert.deepEqual(next.places.slice(3).map(p=>p[across]),[350,350,350,350]);
+    assert.equal(rackRow(next,map,0).row.length,7);
+    assert.deepEqual(readRoom(roomFile(next,map),map),next);
+    assert.deepEqual(readRoom({version:1,room:next},map,true),next);
+    assert.deepEqual(fitManagers(next,map,2,options),next);
+    assert.deepEqual(fitManagers(next,map,1,{...options,start:0,between:0,end:0}),room);
+  }
+});
+
+test('a reserved gap ends a row and invalid expansions leave the layout unchanged',()=>{
+  const map=new Map(['a','b','c'].map(id=>[id,newRack(id)]));
+  const room={...newRoom('Lab'),places:[
+    {id:'a',x:0,z:0,turn:0},{...space,x:600,depth:800},{id:'b',x:1000,z:0,turn:0},{id:'c',x:1600,z:0,turn:0}
+  ]};
+  const settings={start:0,between:200,end:120,depth:300};
+  const next=fitManagers(room,map,2,settings);
+  assert.deepEqual(next.places.slice(0,3),room.places.slice(0,3));
+  assert.deepEqual(next.places.slice(3).map(p=>p.x),[1800,1600,2400]);
+  assert.equal(next.places[4].z,500);
+  assert.throws(()=>fitManagers(room,map,0,settings),/overlaps/);
+  assert.throws(()=>fitManagers({...room,width:2300},map,2,settings),/outside/);
+  assert.throws(()=>fitManagers(room,map,2,{...settings,end:300}),/manager/);
+  assert.equal(room.places[3].x,1600);
 });

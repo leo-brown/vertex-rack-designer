@@ -1,6 +1,6 @@
 import {fragment} from './navigation.js';
 import {roomView} from './room-view.js';
-import {checkRoom,newRoom,footprint,readRoom,roomFile,firstFree,projectionWarnings,faces} from './room.js';
+import {rackRow,fitManagers,managerSize,checkRoom,newRoom,footprint,readRoom,roomFile,firstFree,projectionWarnings,faces} from './room.js';
 
 const $=id=>document.getElementById(id);
 const number=n=>n.toLocaleString('en-GB');
@@ -37,7 +37,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed}) {
       rect({...r,x:0,z:0},'white');
       for(const p of r.places) {
         const b=footprint(p,racks);
-        rect({...b,width:b.width*.97,depth:b.depth*.97},p.id?'#21486d':'#ffbd58');
+        rect({...b,width:b.width*.97,depth:b.depth*.97},p.id?'#21486d':p.manager?'#526487':'#ffbd58');
       }
       const info=document.createElement('span'), title=document.createElement('strong');
       title.textContent=r.name;
@@ -109,13 +109,15 @@ export function setupRooms({rooms,rackMap,save,openRack,changed}) {
     const r=room();
     $('room-name').textContent=r.name;
     $('room-size').textContent=[r.width,r.depth,r.height].map(number).join(' × ')+' mm';
-    $('room-count').textContent=quantity(count(r),'rack')+' · '+quantity(r.places.length-count(r),'reserved space');
+    const managers=r.places.filter(p=>p.manager).length;
+    $('room-count').textContent=[quantity(count(r),'rack'),managers && quantity(managers,'cable manager'),
+      quantity(r.places.length-count(r)-managers,'reserved space')].filter(Boolean).join(' · ');
     const choices=[...racks].filter(([id])=>!r.places.some(p=>p.id===id));
     $('available').replaceChildren(...choices.map(([id,r])=>new Option(r.name+' · '+r.units+'U',id)));
     $('add-rack').disabled=$('available').disabled=!choices.length;
     if (!choices.length) $('available').add(new Option('All racks placed'));
     $('placements').replaceChildren(new Option('Select a placement…','-1'),...r.places.map((p,i)=>
-      new Option(footprint(p,racks).name+(p.space?' · Reserved':''),i)));
+      new Option(footprint(p,racks).name+(p.space?' · Reserved':p.manager?' · '+p.x+', '+p.z:''),i)));
     $('projection').textContent=projectionWarnings(r,racks).join(' ');
     inspector();
   }
@@ -125,12 +127,12 @@ export function setupRooms({rooms,rackMap,save,openRack,changed}) {
     $('placement').hidden=!p;
     if (!p) return;
     const b=footprint(p,racks);
-    $('place-info').textContent=(b.rack?b.rack.name+' · '+b.rack.units+'U · '+(b.rack.style==='two-post'?'2-post':'4-post'):'Reserved')+
+    $('place-info').textContent=(b.rack?b.rack.name+' · '+b.rack.units+'U · '+(b.rack.style==='two-post'?'2-post':'4-post'):p.manager?managerSize(p.width)+' cable manager · '+mm(p.height)+' tall':'Reserved')+
       ' · '+b.width+' × '+mm(b.depth);
     $('alias').value=p.label || p.space || '';
     $('alias').placeholder=b.rack?.name || '';
     $('alias').required=!!p.space;
-    $('open-linked').hidden=!!p.space;
+    $('open-linked').hidden=$('managers').hidden=!p.id;
     $('reserved-size').hidden=!!p.id;
     $('space-width').value=p.width??'';
     $('space-depth').value=p.depth??'';
@@ -167,6 +169,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed}) {
     e.preventDefault();
     const p={...currentPlace(),x:$('pos-x').valueAsNumber,z:$('pos-z').valueAsNumber,turn:Number($('facing').value)};
     const name=$('alias').value.trim();
+    if (p.manager) Object.assign(p,{width:$('space-width').valueAsNumber,depth:$('space-depth').valueAsNumber});
     if (p.space) Object.assign(p,{space:name,width:$('space-width').valueAsNumber,depth:$('space-depth').valueAsNumber});
     else if (name) p.label=name;
     else delete p.label;
@@ -176,6 +179,61 @@ export function setupRooms({rooms,rackMap,save,openRack,changed}) {
   $('open-linked').onclick=()=>{
     const id=currentPlace().id;
     openRack([...racks.keys()].indexOf(id),{room:current+1,from:mode,roomGrid:grid.checked,roomLabels:labels.checked});
+  };
+
+  const form=$('manager-settings'), dialog=$('manager-dialog');
+  const start=$('row-start'), between=$('row-between'), end=$('row-end'), depth=$('row-depth');
+  for (const field of [start,between,end]) {
+    field.add(new Option('None',0));
+    field.add(new Option('S · 120 mm · Covered',120));
+    field.add(new Option('M · 200 mm · Open',200));
+  }
+  $('row-cancel').onclick=()=>dialog.close();
+  $('managers').onclick=()=>{
+    let layout;
+    try { layout=rackRow(room(),racks,selected); }
+    catch (err) { status(err.message); return; }
+    const {row,axis}=layout;
+    const frames=row.filter(p=>p.id);
+    const existing=row.find(p=>p.manager);
+    const names=frames.map(p=>footprint(p,racks).name);
+    $('row-order').textContent=(axis==='x'?'From left to right':'From far wall to entrance')+
+      ' · '+names.join(' → ')+'. The row starts at '+mm(row[0][axis])+'.';
+    start.value=existing?(row[0].width??0):120;
+    between.disabled=frames.length===1;
+    between.value=existing?(row.slice(1,-1).find(p=>p.manager)?.width??0):200;
+    end.value=existing?(row.at(-1).width??0):120;
+    depth.value=existing?.depth??300;
+    const settings=()=>({start:+start.value,between:+between.value,end:+end.value,depth:depth.valueAsNumber});
+    form.oninput=()=>{
+      const preview=[];
+      let length=0;
+      function spacer(width) {
+        if (width) preview.push(managerSize(width));
+        length+=width;
+      }
+      frames.forEach((p,i)=>{
+        spacer(i?+between.value:+start.value);
+        preview.push(names[i]);
+        length+=racks.get(p.id).width;
+      });
+      spacer(+end.value);
+      $('row-preview').textContent=preview.join(' – ')+' · '+mm(length);
+      $('row-error').textContent='';
+      try { fitManagers(room(),racks,selected,settings()); }
+      catch (err) { $('row-error').textContent=err.message; }
+    };
+    form.oninput();
+    form.onsubmit=e=>{
+      e.preventDefault();
+      try {
+        const id=currentPlace().id;
+        const next=fitManagers(room(),racks,selected,settings());
+        commit(next,next.places.findIndex(p=>p.id===id));
+        dialog.close();
+      } catch(err) { $('row-error').textContent=err.message; }
+    };
+    dialog.showModal();
   };
 
   function settings(kind) {
@@ -237,7 +295,8 @@ export function setupRooms({rooms,rackMap,save,openRack,changed}) {
     resizePlan();
     plan.replaceChildren(...r.places.map((p,i)=>{
       const b=footprint(p,racks),el=document.createElement('button');
-      el.textContent=labels.checked?b.name:'';
+      el.textContent=labels.checked?(p.manager?managerSize(p.width):b.name):'';
+      if (p.manager) el.className='manager';
       el.title=b.name+' · '+b.width+' × '+mm(b.depth);
       el.setAttribute('aria-label',b.name);
       el.dataset.turn=p.turn;

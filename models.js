@@ -187,7 +187,34 @@ function front(b, type, device) {
     cage(x,-7,15,olt?'MGMT':'Mgmt','RJ45');
   }
   ears(b,device.height,face);
-  if (type === 'ccr2004') {
+  if (type === 'ccr2004Fibre') {
+    // Stacked SFP28 pair, then a single line of twelve 10G cages.
+    cage(-201,-7,14,0);
+    cage(-201,7,14,0);
+    markings.push(['25G 1',-201,-16,3],['25G 2',-201,15,3]);
+    for (let i=0;i<12;i++) {
+      const x=-181+i*19.8;
+      cage(x,-9,14,0);
+      markings.push(['SFP+ '+(i+1),x,-18,2.6]);
+      for (const side of [-1,1]) {
+        box(x+side*5,0,0.5,3,3,1,dark);
+        markings.push([side<0?'ACT':'10G',x+side*5,4,2.2]);
+      }
+    }
+    for (let i=0;i<68;i++) {
+      const end=i<7 || i>59;
+      box(-209+i*4.1,end?18:14,0.3,1.9,end?3:9,0.6,black,-0.35);
+    }
+    cage(62,8,15,0,'RJ45');
+    cage(62,-8,15,0,'RJ45');
+    disk(75,-10,0.5,1.8,1,black);
+    markings.push(['CONSOLE',79,10,2.6],['MGMT / BOOT',62,-18,2.6],['RES',75,-17,2.4],
+      ['Cloud Core Router',194,14,5.3,true],[device.model,200,8,3],['MikroTik',201,-13,7,true]);
+    ['USER','FAULT','PWR 2','PWR 1'].forEach((name,i)=>{
+      disk(83,4-i*5,0.6,1.55,1.3,[0x678451,0x984f45,0x3478aa,0x3478aa][i]);
+      markings.push([name,91,4-i*5,2.5]);
+    });
+  } else if (type === 'ccr2004') {
     for (const [i,x] of [-190,-168.5].entries()) {
       cage(x,-9,14,0);
       markings.push(['SFP+ '+(i+1),x,-18,2.7]);
@@ -374,8 +401,14 @@ function rear(b, type, device) {
     labels(group,z-0.5,true,'#232b36',text=>text('DC IN',-x,13,3.8,true));
     return;
   }
-  if (type==='ccr2004' || crs518) {
-    const fanCentres=crs518 ? [-179,-110,-41,28] : [-160,-73];
+  const fibre=type==='ccr2004Fibre';
+  if (fibre) {
+    box(-62,0,z-1.5,160,39,3,0x858d96);
+    for (let i=0;i<23;i++) box(-141+i*7.15,0,z-11,1.8,39,22,metal);
+  }
+  const honeycomb=type==='ccr2004' || fibre || crs518;
+  if (honeycomb) {
+    const fanCentres=crs518 ? [-179,-110,-41,28] : fibre ? [-165,52] : [-160,-73];
     for (const x of fanCentres) {
       if (crs518) {
         box(x+6,0,z-1,61,41,2,0x999fa6);
@@ -390,9 +423,9 @@ function rear(b, type, device) {
       }
       for (const side of [-1,1]) disk(x+side*16,side*15,z-(crs518?2.6:0.6),2.4,1.2,0x707985);
     }
-    if (!crs518) for (const x of [-216,-117,-10,90,216]) disk(x,16,z-0.5,2.1,1,0x717982);
+    if (!crs518 && !fibre) for (const x of [-216,-117,-10,90,216]) disk(x,16,z-0.5,2.1,1,0x717982);
   }
-  const fans = type==='ccr2004' || crs518 ? [] : olt ? [173,127,83] : router ? [-29,40,108,176] : [4,52,114];
+  const fans = honeycomb ? [] : olt ? [173,127,83] : router ? [-29,40,108,176] : [4,52,114];
   for (const x of fans) {
     if (router) {
       box(x,0,z-1,60,41,2,0x90969e);
@@ -777,6 +810,8 @@ export function equipment(type,{modules=fullChassis(),secondPsu}={}) {
     if (type==='ccr2004') {
       for (let row=-1;row<=1;row++) for (let i=0;i<28;i++)
         b.box(side*222,4*row,-57-i*5+Math.abs(row)*2.5,0.5,2.8,2.8,dark);
+    } else if (type==='ccr2004Fibre') {
+      for (const z of [-40,-105,-170]) b.box(side*95,22.2,z,190,0.6,12,color);
     } else if (type==='crs518') {
       for(const z of [-9,-79,-199]) b.box(side*222,15,z,0.6,3,3,0x7e858e);
     } else for (let i=0;i<24;i++) b.box(side*185,device.height/2+0.1,-28-i*4,22,0.3,1.9,dark);
@@ -897,4 +932,58 @@ export function disposeFrame(group) {
     else geometries.add(mesh.geometry);
   }
   for (const geometry of geometries) geometry.dispose();
+}
+
+// Reuse a perforated section across the full channel. The openings pass
+// through the backplate so the room and cables can be seen from either side.
+function managerPanel() {
+  const panel=new THREE.Shape();
+  panel.moveTo(-98,-65);
+  panel.lineTo(98,-65);
+  panel.lineTo(98,65);
+  panel.lineTo(-98,65);
+  panel.closePath();
+  for (const x of [-48,48]) {
+    const hole=new THREE.Path();
+    hole.absarc(x,17,24,0,Math.PI,false);
+    hole.absarc(x,-17,24,Math.PI,Math.PI*2,false);
+    hole.closePath();
+    panel.holes.push(hole);
+  }
+  return new THREE.ExtrudeGeometry(panel,{depth:3,curveSegments:8,bevelEnabled:false});
+}
+const perforated=managerPanel();
+
+export function cableManager({width,depth,height:h}) {
+  const {add,box,disk,finish}=builder();
+  const steel=0x242933, edge=0x343a44, front=depth/2, back=-front;
+  const covered=width===120;
+  if (covered) {
+    box(0,h/2,back+2,width-4,h,4,steel);
+    box(0,h/2,front-10,width-10,h-32,9,black);
+    box(0,h/2,front-5,width-14,h-40,6,edge);
+    box(-32,h/2,front-1.6,23,68,1,0x636873);
+    box(-32,h/2,front-1,20,65,1,black);
+    box(-37,h/2,front-0.5,4,57,1,0x49515b);
+  } else {
+    const count=Math.max(1,Math.round(h/(3*pitch))), step=h/count;
+    for (let i=0;i<count;i++) {
+      const y=step*(i+.5);
+      add(perforated,steel,0,y,back,1,step/130,1);
+      disk(0,y,back+4,3,2,0x68717a);
+    }
+  }
+  for (const side of [-1,1]) {
+    const x=side*(width/2-4);
+    box(x,h/2,back+12,7,h,24,steel);
+    for (let y=30;y<h-25;y+=pitch) {
+      box(x,y,-7,6,13,depth-18,steel);
+      box(x-side*5,y,front-19,16,26,6,edge);
+      box(x-side*11,y,front-26,4,22,10,steel);
+    }
+    const y=side===1?h-8:8;
+    box(0,y,0,width,16,depth,steel);
+    for (const sign of [-1,1]) disk(sign*(width/2-11),y,front-1,3,2,0x66707c);
+  }
+  return finish();
 }

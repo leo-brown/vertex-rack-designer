@@ -3,7 +3,7 @@ import * as T from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
 import {footprint} from './room.js';
 import {baseHeight,centreY,mountingPlane} from './rack.js';
-import {frame,equipment,disposeFrame,setStatusLight,moduleLabels} from './models.js';
+import {cableManager,frame,equipment,disposeFrame,setStatusLight,moduleLabels} from './models.js';
 
 export function roomView(canvas,onSelect) {
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
@@ -112,6 +112,14 @@ export function roomView(canvas,onSelect) {
       targets.push(target);
       const highlight=block(x,5,z,b.width+38,8,b.depth+38,0x2070ee);
       groups.push({target,highlight});
+      if (p.manager) {
+        const channel=cableManager(p);
+        channel.position.set(x,0,z);
+        channel.rotation.y=p.turn*Math.PI/2;
+        root.add(channel);
+        cleanup.push(()=>channel.children.forEach(mesh=>mesh.dispose()));
+        return; // Keep the adjacent rack badges readable.
+      }
       if (r) {
         const g=new T.Group(),f=frame(r);
         g.add(f);

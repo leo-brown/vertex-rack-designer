@@ -143,6 +143,8 @@ function render() {
   if (item) {
     const device = deviceFor(item);
     $('model').textContent = device.brand+' '+device.model;
+    $('variant-field').hidden = !variants.includes(item.type);
+    $('ccr-variant').value = item.type;
     $('device-label').value = item.label || '';
     $('status-field').hidden = item.type!=='olt';
     if (item.type==='olt') $('olt-status').value = item.statusLed ?? defaultStatus;
@@ -444,6 +446,19 @@ $('move').onsubmit = event=>{
   const u = $('destination').valueAsNumber;
   try { apply(move(rack(),selected,u),u); }
   catch (error) { notify(error.message); }
+};
+const variants=['ccr2004','ccr2004Fibre'];
+for (const id of variants) $('ccr-variant').add(new Option(devices[id].model,id));
+$('ccr-variant').onchange = event=>{
+  const item=current(), type=event.target.value;
+  if (!variants.includes(item?.type) || !variants.includes(type)) return;
+  try {
+    const items=rack().items.map(part=>part===item ? {...part,type} : part);
+    apply(validate({...rack(),items}),selected);
+  } catch (error) {
+    event.target.value=item.type;
+    notify(error.message);
+  }
 };
 $('device-label').onchange = event=>{
   const item = current();

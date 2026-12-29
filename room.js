@@ -1,4 +1,4 @@
-import {frameHeight,footMargin,devices} from './rack.js';
+import {frameHeight,footMargin,devices,isComms} from './rack.js';
 
 export const faces = ['Towards entrance','Right','Towards far wall','Left'];
 export const newRoom = name=>({name,width:5000,depth:4000,height:2700,places:[]});
@@ -9,8 +9,8 @@ export function footprint(p,racks) {
   const across = p.turn%2===1;
   return {
     x:p.x,z:p.z,width:across?depth:width,depth:across?width:depth,
-    height:r ? frameHeight(r) : 0,
-    name:p.label || r?.name || p.space, rack:r
+    height:r ? frameHeight(r) : p.height ?? 0,
+    name:p.label || r?.name || (p.manager ? managerSize(p.width)+' cable manager' : p.space), rack:r
   };
 }
 
@@ -29,7 +29,11 @@ export function checkRoom(room,racks) {
   for (const p of room.places) {
     if (!p || !Number.isInteger(p.x) || !Number.isInteger(p.z) || !valid(p.turn,0,3) ||
         (p.label!==undefined && !named(p.label))) throw Error('Invalid position, orientation or label.');
-    if (p.id!==undefined) {
+    if (p.manager!==undefined) {
+      if (p.manager!==true || p.id!==undefined || p.space!==undefined || ![120,200].includes(p.width) ||
+          !valid(p.height,100,20000) || !valid(p.depth,60,1500))
+        throw Error('Use a 120 or 200 mm cable manager, 60–1500 mm deep and at least 100 mm high.');
+    } else if (p.id!==undefined) {
       if (!racks.has(p.id)) throw Error('A rack is missing from Projects.');
       if (ids.has(p.id)) throw Error('Each rack can only be placed once in a room.');
       ids.add(p.id);
@@ -94,8 +98,68 @@ export function readRoom(data,racks,stored=false) {
       const choices=[...racks].filter(([,r])=>r.name===p.rack);
       if (choices.length!==1) throw Error('Expected one project named “'+p.rack+'”. Check the rack names.');
       place.id=choices[0][0];
+    } else if (p.manager===true) {
+      Object.assign(place,{manager:true,width:p.width,depth:p.depth,height:p.height});
     } else Object.assign(place,{space:p.space,width:p.width,depth:p.depth});
     return place;
   });
   return checkRoom({name,width,depth,height,places},racks);
+}
+
+export const managerSize = width=>width===120?'S':'M';
+
+// A row runs from the left wall or far wall towards increasing plan coordinates.
+// Centre on two-post uprights, or line up with the fronts of four-post frames.
+function managerOffset(p,r,depth) {
+  const across=p.turn%2;
+  const offset=isComms(r) ? (r.depth-depth)/2 : p.turn<2 ? r.depth-depth : 0;
+  return (across?p.x:p.z)+Math.round(offset);
+}
+
+export function rackRow(room,racks,index) {
+  const anchor=room.places[index], rack=racks.get(anchor?.id);
+  if (!rack) throw Error('Select a rack to fit cable managers.');
+  const [axis,cross]=anchor.turn%2 ? ['z','x'] : ['x','z'];
+  const candidates=room.places.filter(p=>{
+    if (p.turn!==anchor.turn) return false;
+    if (p.manager) return p[cross]===managerOffset(anchor,rack,p.depth);
+    const r=racks.get(p.id);
+    return r && r.style===rack.style && r.depth===rack.depth && p[cross]===anchor[cross];
+  }).sort((a,b)=>a[axis]-b[axis]);
+  const end=p=>p[axis]+(racks.get(p.id)??p).width;
+  let lo=candidates.indexOf(anchor), hi=lo;
+  while (lo>0 && end(candidates[lo-1])===candidates[lo][axis]) lo--;
+  while (hi+1<candidates.length && end(candidates[hi])===candidates[hi+1][axis]) hi++;
+  const row=candidates.slice(lo,hi+1);
+  if (row.some((p,i)=>p.manager && row[i-1]?.manager))
+    throw Error('Separate adjacent managers before fitting this row.');
+  return {row,axis,cross};
+}
+
+export function fitManagers(room,racks,index,{start,between,end,depth}) {
+  const {row,axis,cross}=rackRow(room,racks,index);
+  const frames=row.filter(p=>p.id);
+  const old=row.filter(p=>p.manager);
+  const places=room.places.filter(p=>!old.includes(p));
+  let pos=row[0][axis];
+  function insert(width,p,previous) {
+    if (width===0) return;
+    const r=racks.get(p.id);
+    places.push({...previous,manager:true,width,depth,height:Math.round(frameHeight(r)),
+      turn:p.turn,[axis]:pos,[cross]:managerOffset(p,r,depth)});
+    pos+=width;
+  }
+  const before=p=>row[row.indexOf(p)-1];
+  for (const [i,p] of frames.entries()) {
+    const prev=before(p);
+    insert(i?between:start,p,prev?.manager?prev:undefined);
+    places[places.indexOf(p)]={...p,[axis]:pos};
+    pos+=racks.get(p.id).width;
+  }
+  insert(end,frames.at(-1),row.at(-1).manager?row.at(-1):undefined);
+  const next=checkRoom({...room,places},racks);
+  const warnings=projectionWarnings(room,racks);
+  const conflict=projectionWarnings(next,racks).find(message=>!warnings.includes(message));
+  if (conflict) throw Error(conflict);
+  return next;
 }
