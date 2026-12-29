@@ -1,3 +1,4 @@
+import {cameraMemory} from './navigation.js';
 import * as THREE from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
 import {frame, equipment, disposeFrame, moduleLabels, setStatusLight} from './models.js';
@@ -117,11 +118,14 @@ export function createView(canvas, select) {
   }
   const render = ()=>renderer.render(scene,camera);
   orbit.addEventListener('change',render);
-  orbit.addEventListener('start',()=>{
-    cameraMode='free';
-    for (const el of document.querySelectorAll('[data-view]')) el.setAttribute('aria-pressed','false');
-  });
-  function orient(mode, item, socket) {
+  const memory=cameraMemory(camera,orbit,render);
+  let project;
+  function restoreCamera() {
+    const detail=cameraMode==='detail' || cameraMode==='face';
+    const suffix=detail ? '/'+selected?.u+'/'+(selectedSocket??'panel') : '';
+    memory.restore('rack/'+project+'/'+cameraMode+suffix);
+  }
+  function orient(mode, item, socket, restore=true) {
     cameraMode = mode;
     const inspecting = mode==='detail' || mode==='face';
     structure.visible = !inspecting;
@@ -159,6 +163,7 @@ export function createView(canvas, select) {
     camera.position.copy(orbit.target).addScaledVector(direction,distance+nearOffset);
     orbit.update();
     render();
+    if (restore) restoreCamera();
   }
   function resize() {
     const {clientWidth:w, clientHeight:h} = canvas;
@@ -166,7 +171,7 @@ export function createView(canvas, select) {
     renderer.setSize(w,h,false);
     camera.aspect = w/h;
     camera.updateProjectionMatrix();
-    if (rack && cameraMode !== 'free') orient(cameraMode,selected,selectedSocket);
+    if (rack && !memory.moved) orient(cameraMode,selected,selectedSocket,false);
     else render();
   }
   new ResizeObserver(resize).observe(canvas);
@@ -253,12 +258,15 @@ export function createView(canvas, select) {
     if (hit) select(hit.object.parent.userData.u);
   });
   function fit() {
-    orient(structure.visible ? (cameraMode==='free'?'iso':cameraMode) :
-      cameraMode==='face'?'face':'detail',selected,selectedSocket);
+    memory.reset();
+    orient(cameraMode,selected,selectedSocket,false);
   }
   function updateLabels(item) {
     objects.find(obj=>obj.userData.u===item.u)?.getObjectByName('Module labels')?.writeLabels(item.modules);
     render();
   }
-  return {update,orient,style,setGrid,fit,updateLabels,stopFlashing};
+  return {update,orient,style,setGrid,fit,updateLabels,stopFlashing,
+    get mode(){return cameraMode;},
+    setProject(id){project=id;resize();}
+  };
 }

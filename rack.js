@@ -30,6 +30,11 @@ export const devices = {
     width: 443, depth: 144, height: 44, sockets: [-202], inlet: 'DC jack',
     source: 'https://mikrotik.com/product/CRS326-24G-2SplusRM'
   },
+  rs822rp: {
+    brand: 'Synology', model: 'RS822RP+', name: 'RS822RP+', type: 'RackStation · 4-bay NAS',
+    width: 430.5, depth: 483.6, height: 44, sockets: [194,109], fourPost:true,
+    source: 'https://global.download.synology.com/download/Document/Hardware/HIG/RackStation/22-year/RS822RP%2B/enu/RS822RP%2B_HIG_enu.pdf'
+  },
   ups: {
     brand: 'Salicru', model: 'SLC-3000-TWIN RT3', name: 'TWIN RT3 UPS', type: '2U · 3 kVA',
     units: 2, width: 438, depth: 600, height: 86, sockets: [-190], inlet: 'IEC C20 input',

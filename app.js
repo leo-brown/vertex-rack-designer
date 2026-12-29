@@ -1,3 +1,4 @@
+import {fragment,navigation} from './navigation.js';
 import {setupRooms} from './room-editor.js';
 import {readRoom} from './room.js';
 import {devices, growRack, deviceFor, setOltPower, statusModes, defaultStatus, newRack, span, usedUnits, unitRange, limits, clearance, isComms, postDepth, footMargin, setModule, moduleLabelLimit, validate, freeUnit, insert, move, readLayout} from './rack.js';
@@ -9,7 +10,9 @@ const mm = n => n.toLocaleString('en-GB') + ' mm';
 const styleName = rack => isComms(rack) ? '2-post comms' : '4-post standard';
 let racks = [newRack()], index = 0, selected = null, socket = null, type = 'olt';
 let creating = false, view;
-let rackIds=[], rooms=[], designer;
+let rackIds=[], rooms=[], designer, returnRoom;
+let appearance='colour';
+const pages=navigation(currentPage,restorePage);
 function rackMap() {
   return new Map(racks.map((r,i)=>{
     rackIds[i] ??= crypto.randomUUID?.() ?? 'rack-'+i;
@@ -47,6 +50,7 @@ function orient(mode) {
     el.setAttribute('aria-pressed',el.dataset.view===mode);
   if (mode !== 'detail' && mode !== 'face') $('camera').value = mode;
   view?.orient(mode,current(),socket);
+  pages.changed();
 }
 
 function select(u) {
@@ -155,6 +159,7 @@ function render() {
       });
     }
     $('depth').textContent = mm(device.depth);
+    $('mount-warning').hidden = !device.fourPost || !isComms(r);
     const margin = isComms(r) || r.openRear ? footMargin(r,device) : clearance(r)-device.depth;
     $('clearance-label').textContent = isComms(r) ? (margin<0 ? 'Past rear of feet' : 'To rear of feet') :
       margin<0 ? 'Rear overhang' : r.openRear ? 'To rear of frame' : 'Rear clearance';
@@ -186,6 +191,7 @@ function render() {
     }));
   }
   view?.update(r,selected,socket);
+  pages.changed();
 }
 
 function apply(next,u = null) {
@@ -196,6 +202,8 @@ function apply(next,u = null) {
 
 function showGallery() {
   designer.gallery();
+  returnRoom=null;
+  pages.changed();
   view?.stopFlashing();
   $('paste-layout').hidden = $('gallery').hidden = false;
   document.querySelector('main').hidden = true;
@@ -233,15 +241,62 @@ document.querySelector('.brand').onclick = event=>{
   showGallery();
 };
 
-function openRack(i) {
+function openRack(i,options={}) {
+  designer.close();
+  const room=rooms[options.room-1];
+  const place=room?.places.findIndex(p=>p.id===rackIds[i]);
+  returnRoom=place>=0?{id:options.room,place,mode:options.from,grid:options.roomGrid,labels:options.roomLabels}:null;
+  $('back-room').hidden=!returnRoom;
   $('new-room').hidden=true;
   $('paste-layout').hidden = $('gallery').hidden = true;
   document.querySelector('main').hidden = false;
   $('browse').hidden = $('export').hidden = false;
   window.scrollTo(0,0);
   index = i;
-  apply(rack());
-  orient('iso');
+  save();
+  view?.setProject(rackIds[i]);
+  selected=rack().items.some(item=>item.u===options.u) ? options.u : null;
+  const mode=!current() && ['face','detail'].includes(options.mode) ? 'iso' : options.mode || 'iso';
+  socket=mode==='detail' && Number.isInteger(options.socket) &&
+    deviceFor(current()).sockets[options.socket]!=null ? options.socket : null;
+  if (options.library && Object.hasOwn(devices,options.library)) type=options.library;
+  for (const card of $('catalog').children) card.setAttribute('aria-pressed',card.dataset.device===type);
+  render();
+  setStyle(options.style || appearance);
+  $('grid').checked=options.grid??$('grid').checked;
+  view?.setGrid($('grid').checked);
+  orient(mode);
+}
+$('back-room').onclick=()=>{
+  if (!returnRoom) return;
+  view?.stopFlashing();
+  designer.open(returnRoom.id-1,returnRoom.place,returnRoom.mode,returnRoom);
+};
+
+function currentPage() {
+  if (designer.active()) return designer.hash();
+  if (!$('gallery').hidden) return '#projects';
+  return fragment('rack',rackIds[index],view?.mode || 'iso',{
+    u:selected, socket, style:appearance==='colour'?null:appearance, grid:$('grid').checked?null:0,
+    library:type==='olt'?null:type, room:returnRoom?.id,from:returnRoom?.mode,
+    roomGrid:returnRoom?.grid===false?0:null,roomLabels:returnRoom?.labels===false?0:null
+  });
+}
+function restorePage(page) {
+  view?.stopFlashing();
+  // Native fullscreen needs a user gesture. On reload, use our CSS equivalent.
+  const roomPage=page.kind==='room' && rooms[page.id-1];
+  const rackPage=page.kind==='rack' && rackIds.includes(page.id);
+  if (document.fullscreenElement && (!page.full ||
+      document.fullscreenElement!==(roomPage ? $('room-stage') : document.querySelector('main .workspace'))))
+    document.exitFullscreen().catch(()=>{});
+  roomFull(!!(roomPage && page.full));
+  rackFull(!!(rackPage && page.full));
+  if (roomPage) {
+    designer.open(page.id-1,page.place-1,page.mode,page);
+  } else if (rackPage) {
+    openRack(rackIds.indexOf(page.id),{...page,library:page.library || 'olt'});
+  } else showGallery();
 }
 
 function showStyle() {
@@ -368,6 +423,7 @@ for (const [id,device] of Object.entries(devices)) {
   const el = button('',()=>{
     const previousSize = span(type);
     type = id;
+    pages.changed();
     for (const card of $('catalog').children) card.setAttribute('aria-pressed',card===el);
     if (previousSize!==span(type)) chooseUnit();
     else fit();
@@ -422,16 +478,21 @@ for (const el of document.querySelectorAll('[data-view]')) el.onclick = ()=>{
   render();
   orient(el.dataset.view);
 };
-for (const el of document.querySelectorAll('[data-style]')) el.onclick = ()=>{
-  for (const other of document.querySelectorAll('[data-style]')) other.setAttribute('aria-pressed',other===el);
-  view?.style(el.dataset.style);
-};
-$('grid').onchange = event=>view?.setGrid(event.target.checked);
+function setStyle(mode) {
+  appearance=mode;
+  for (const el of document.querySelectorAll('[data-style]')) el.setAttribute('aria-pressed',el.dataset.style===mode);
+  view?.style(mode);
+  pages.changed();
+}
+for (const el of document.querySelectorAll('[data-style]')) el.onclick=()=>setStyle(el.dataset.style);
+$('grid').onchange = event=>{view?.setGrid(event.target.checked);pages.changed();};
 $('fit-view').onclick = ()=>view?.fit();
 $('camera').onchange = event=>orient(event.target.value);
 function setupFullscreen(workspace,button) {
   function fullscreen(active) {
+    if (workspace.classList.contains('full-screen')===active) return;
     workspace.classList.toggle('full-screen',active);
+    pages.changed();
     button.textContent = active ? 'Exit full screen' : 'Full screen';
     button.setAttribute('aria-pressed',active);
   }
@@ -447,9 +508,10 @@ function setupFullscreen(workspace,button) {
   document.addEventListener('keydown',event=>{
     if (event.key==='Escape' && !document.fullscreenElement) fullscreen(false);
   });
+  return fullscreen;
 }
-setupFullscreen(document.querySelector('main .workspace'),$('fullscreen'));
-setupFullscreen($('room-stage'),$('room-fullscreen'));
+const rackFull=setupFullscreen(document.querySelector('main .workspace'),$('fullscreen'));
+const roomFull=setupFullscreen($('room-stage'),$('room-fullscreen'));
 
 try {
   const saved = JSON.parse(localStorage.getItem(key));
@@ -466,11 +528,11 @@ try {
 } catch {
   notify('Could not restore the saved racks. Import a layout to continue.');
 }
-designer=setupRooms({rooms,rackMap,save,openRack});
+designer=setupRooms({rooms,rackMap,save,openRack,changed:pages.changed});
 try {
   view = createView($('scene'),select);
   previews();
 } catch {
   notify('3D view requires WebGL. Rack editing and export are available.');
 }
-showGallery();
+pages.restore();

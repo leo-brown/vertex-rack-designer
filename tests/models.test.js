@@ -132,3 +132,17 @@ test('CRS518 has 16 SFP28 and two QSFP28 cages and a pair of indexed AC inlets',
     assert.equal(widths.filter(w=>w===19).length,2);
   } finally {delete globalThis.document;}
 });
+
+test('RS822RP+ uses the chassis depth, four tray locks and separate vertical AC inlets',()=>{
+  globalThis.document={createElement:()=>({getContext:()=>({scale(){},translate(){},fillText(){}})})};
+  try {
+    const model=equipment('rs822rp');
+    model.updateMatrixWorld(true);
+    const nas=deviceFor({type:'rs822rp'});
+    assert.deepEqual([nas.width,nas.depth,nas.height],[430.5,483.6,44]);
+    const sockets=model.children.filter(m=>m.name==='IEC C14');
+    assert.deepEqual(sockets.map(m=>[m.userData.socket,m.position.x,m.position.z]),[[0,194,-489.1],[1,109,-489.1]]);
+    for (const mesh of sockets) assert.ok(Math.abs(mesh.rotation.z)>1);
+    for(let i=0;i<4;i++) assert.ok(hit(model,(i-1.5)*107+1,-7)>7);
+  } finally { delete globalThis.document; }
+});

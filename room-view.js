@@ -1,3 +1,4 @@
+import {cameraMemory} from './navigation.js';
 import * as T from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
 import {footprint} from './room.js';
@@ -15,6 +16,7 @@ export function roomView(canvas,onSelect) {
   orbit.screenSpacePanning=true;
   const render=()=>renderer.render(scene,camera);
   orbit.addEventListener('change',render);
+  const memory=cameraMemory(camera,orbit,render);
   scene.add(new T.HemisphereLight(0xffffff,0xbfcde2,2.2));
   for (const [x,y,z,power] of [[-4,6,3,2.1],[4,3,-2,1.6]]) {
     const lamp=new T.DirectionalLight(0xffffff,power);
@@ -175,7 +177,8 @@ export function roomView(canvas,onSelect) {
     camera.aspect=w/h;
     camera.updateProjectionMatrix();
     scaleTags();
-    fit();
+    if (memory.moved) render();
+    else fit();
   }
   new ResizeObserver(resize).observe(canvas);
   resize();
@@ -189,7 +192,15 @@ export function roomView(canvas,onSelect) {
     const hit=ray.intersectObjects(tags.filter(t=>t.visible),false)[0] || ray.intersectObjects(targets,false)[0];
     if (hit) onSelect(hit.object.userData.index);
   });
-  return {draw,select,fit,clear,resize,options(showGrid,showLabels){
+  return {draw,select,clear,
+    open(id,preset) {
+      mode=preset;
+      resize();
+      fit(preset);
+      memory.restore('room/'+id+'/'+preset);
+    },
+    fit() { memory.reset(); fit(); },
+    options(showGrid,showLabels){
     grid.visible=showGrid;
     for(const tag of tags)tag.visible=showLabels;
     render();

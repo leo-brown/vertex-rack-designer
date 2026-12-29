@@ -1,3 +1,4 @@
+import {fragment} from './navigation.js';
 import {roomView} from './room-view.js';
 import {checkRoom,newRoom,footprint,readRoom,roomFile,firstFree,projectionWarnings,faces} from './room.js';
 
@@ -7,7 +8,7 @@ const mm=n=>number(n)+' mm';
 const count=room=>room.places.filter(p=>p.id).length;
 const quantity=(n,noun)=>n+' '+noun+(n===1?'':'s');
 
-export function setupRooms({rooms,rackMap,save,openRack}) {
+export function setupRooms({rooms,rackMap,save,openRack,changed}) {
   const plan=$('plan'), canvas=$('room-scene');
   const grid=$('room-grid'), labels=$('room-labels');
   const status=message=>$('room-status').textContent=message;
@@ -51,9 +52,12 @@ export function setupRooms({rooms,rackMap,save,openRack}) {
     $('room-editor').hidden=true;
     $('new').hidden=$('import').hidden=false;
   }
-  function open(i,selection=-1,preset='orbit') {
+  function open(i,selection=-1,preset='orbit',options={}) {
+    if (!rooms[i]) return;
+    grid.checked=options.grid??true;
+    labels.checked=options.labels??true;
     current=i;
-    selected=selection;
+    selected=Number.isInteger(selection) && rooms[i].places[selection]?selection:-1;
     racks=rackMap();
     $('gallery').hidden=$('new-room').hidden=$('paste-layout').hidden=true;
     $('new').hidden=$('import').hidden=$('back-room').hidden=true;
@@ -80,7 +84,8 @@ export function setupRooms({rooms,rackMap,save,openRack}) {
     for (const b of document.querySelectorAll('[data-room]')) b.setAttribute('aria-pressed',b.dataset.room===mode);
     $('room-hint').textContent=isPlan()?'Drag to move · 10 mm snap · Teal edge faces front · Entrance below':'Drag to orbit · Scroll to zoom · Select a rack · Move racks in Plan';
     paint();
-    if (!isPlan()) { view.resize(); view.fit(mode); }
+    if (!isPlan()) view.open(current+1,mode);
+    changed();
   }
   function paint() {
     if (isPlan()) drawPlan();
@@ -90,7 +95,7 @@ export function setupRooms({rooms,rackMap,save,openRack}) {
     } else view.options(grid.checked,labels.checked);
   }
   for (const b of document.querySelectorAll('[data-room]')) b.onclick=()=>changeView(b.dataset.room);
-  grid.onchange=labels.onchange=paint;
+  grid.onchange=labels.onchange=()=>{paint();changed();};
   $('room-fit').onclick=()=>view.fit(mode);
   function select(index) {
     selected=index;
@@ -98,6 +103,7 @@ export function setupRooms({rooms,rackMap,save,openRack}) {
     inspector();
     if (isPlan()) highlight();
     else view.select(index);
+    changed();
   }
   function controls() {
     const r=room();
@@ -141,6 +147,7 @@ export function setupRooms({rooms,rackMap,save,openRack}) {
     controls();
     dirty=true;
     paint();
+    changed();
   }
   function add(p) {
     const r=room(), placed=firstFree(r,racks,{...p,turn:0});
@@ -168,11 +175,8 @@ export function setupRooms({rooms,rackMap,save,openRack}) {
   $('unplace').onclick=()=>commit({...room(),places:room().places.filter((_,i)=>i!==selected)},-1);
   $('open-linked').onclick=()=>{
     const id=currentPlace().id;
-    close();
-    openRack([...racks.keys()].indexOf(id));
-    $('back-room').hidden=false;
+    openRack([...racks.keys()].indexOf(id),{room:current+1,from:mode,roomGrid:grid.checked,roomLabels:labels.checked});
   };
-  $('back-room').onclick=()=>open(current,selected,mode);
 
   function settings(kind) {
     const reserve=kind==='reserve', create=kind==='new';
@@ -274,7 +278,10 @@ export function setupRooms({rooms,rackMap,save,openRack}) {
     highlight();
   }
   return {
-    gallery,active,
+    gallery,active,close,open,
+    hash:()=>fragment('room',current+1,mode,{
+      place:selected<0?null:selected+1,grid:grid.checked?null:0,labels:labels.checked?null:0
+    }),
     importRoom:data=>addRoom(readRoom(data,rackMap())),
     exportRoom:()=>roomFile(room(),racks),
     checkRack(id,next) {

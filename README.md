@@ -25,6 +25,12 @@ Open http://127.0.0.1:8080/ in a browser with WebGL 2. No build step, external a
 
 Height counts usable positions. Two-post frames have a fixed 2U base and 1U top plate outside that count. Four-post frames offer these plates as an option. When growing a rack, choose the first new position and whether to fill the gap with blanking plates. Devices at and above that position shift up together.
 
+## Returning to a view
+
+The URL fragment identifies the current project, view and selection. For example, `#room/1/plan` opens the first room in plan view. Refresh to resume a view, or use the browser's Back and Forward buttons to move between panes. Opening the plain site address resumes the last page in this browser. The logo and `#projects` open the gallery.
+
+Camera position, pan and zoom are saved locally for each view. **Fit view** clears the saved camera for that view. Full screen resumes inside the browser window after a reload. Links refer to local projects and do not transfer layouts or camera coordinates to another browser.
+
 ## Design a data room
 
 Choose **New room** in Projects and enter the floor dimensions and ceiling height in millimetres. Add existing rack projects, or reserve a named rectangle of floor space. Changes save locally in the same browser as the racks.
@@ -42,7 +48,10 @@ Choose **New room** in Projects and enter the floor dimensions and ceiling heigh
 | [MikroTik CCR2216-1G-12XS-2XQ](https://mikrotik.com/product/ccr2216_1g_12xs_2xq) | 443 × 367 × 44 | 2 |
 | [MikroTik CCR2004-16G-2S+](https://mikrotik.com/product/ccr2004_16g_2splus) | 443 × 210 × 44 | 2 |
 | [MikroTik CRS326-24S+2Q+RM](https://mikrotik.com/product/crs326_24s_2q_rm) | 443 × 200 × 44 | 2 |
+| Synology RackStation RS822RP+ | 430.5 × 483.6 × 44 | 2 |
 | [MikroTik CRS518-16XS-2XQ-RM](https://mikrotik.com/product/crs518_16xs_2xq) | [443 × 268 × 44](https://cdn.mikrotik.com/web-assets/product_files/CRS518_16XS_2XQ_dimensions_230916.pdf) | 2 |
+
+The [Synology RS822RP+ hardware guide](https://global.download.synology.com/download/Document/Hardware/HIG/RackStation/22-year/RS822RP%2B/enu/RS822RP%2B_HIG_enu.pdf) gives a 430.5 × 483.6 × 44 mm chassis and 480 × 518.6 × 44 mm including the ears. The designer measures depth from the mounting plane and models the handles projecting forward. Synology specifies four-post mounting. Two-post layouts show a support warning.
 
 The OLT8’s left status LED is independent of its eight PON and two SFP+ indicators. Select **Off**, **Blue · Registered** (default), **Flashing blue** or **White** in the device inspector. These are simulated display settings.
 

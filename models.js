@@ -341,6 +341,23 @@ function oltSupply({box,disk,add,group},x,z,index) {
   box(x-20,-6,z-8,3,11,2,0x83888d);
 }
 
+function powerInlet({box,group},x,y,z,index,vertical=false) {
+  const angle=vertical ? Math.PI/2 : 0;
+  box(x,y,z-3,32,25,5,0x24272d,angle);
+  const housing=new THREE.Mesh(socketHousing,material(black));
+  housing.position.set(x,y,z-5.5);
+  housing.rotation.y=Math.PI;
+  housing.rotateZ(angle);
+  housing.name='IEC C14';
+  housing.userData.socket=index;
+  group.add(housing);
+  box(x,y,z-5.5,21,15,0.8,0x181a1e,angle);
+  for(const dx of [-6,0,6]) {
+    const dy=dx===0?3:-2;
+    box(x+(vertical?dy:dx),y+(vertical?dx:dy),z-8.5,1.8,4.6,5,metal,angle);
+  }
+}
+
 function rear(b, type, device) {
   const {box,disk,group} = b;
   const z = -device.depth;
@@ -421,20 +438,8 @@ function rear(b, type, device) {
       for (let i=0;i<6;i++) for (let j=0;j<7;j++) disk(x+14+i*4,15-j*5,z-2.5,1.6,1,black);
     }
     const y = device.socketY ?? 0;
-    box(x,y,z-3,32,25,5,0x24272d);
-    const housing = new THREE.Mesh(socketHousing,material(black));
-    housing.position.set(x,y,z-5.5);
-    housing.rotation.y = Math.PI;
-    housing.name = 'IEC C14';
-    housing.userData.socket = index;
-    group.add(housing);
-    box(x,y,z-5.5,21,15,0.8,0x181a1e);
-    for (const side of [-1,1]) {
-
-      box(x+side*6,y-2,z-8.5,1.8,4.6,5,metal);
-      if (!olt) disk(x+side*18,0,z-3,2,3,metal);
-    }
-    box(x,y+3,z-8.5,1.8,4.6,5,metal);
+    powerInlet(b,x,y,z,index);
+    if (!olt) for (const side of [-1,1]) disk(x+side*18,0,z-3,2,3,metal);
     if (!olt && type!=='ccr2004') {
       for (const side of [-1,1]) box(x+side*15,2,z-11,1,28,1,metal);
       box(x,16,z-11,31,1,1,metal);
@@ -667,13 +672,96 @@ function powerUnit(b,device,ups) {
   labels(group,z-4.5,true,'#e5e8ea',text=>text('BATTERY',-link,18,3.8,true));
 }
 
+// The ears extend forward of the mounting plane. Keep the chassis depth
+// independent so rear clearance and power inspection use the same origin.
+function rackStation(b,device) {
+  const {box,disk,group}=b;
+  const {width,depth,height}=device, z=-depth;
+  const bezel=0x24282d, tray=0x34393e, steel=0x9ba5ae;
+  box(0,0,z/2,width,height,depth,metal);
+  box(0,0,-1,width,height,2,black);
+  box(0,14,0.9,width,15,2,bezel);
+  ears(b,height,bezel);
+  for(const side of [-1,1]) {
+    box(side*218,0,1,7,height,2,bezel);
+    for(const y of [-16,16]) box(side*219,y,17,6,5,32,tray);
+    box(side*219,0,32,6,36,6,tray);
+    for(let i=0;i<14;i++) for(const y of [13,17])
+      box(side*(88+i*7),y,2,6.3,3,0.6,black);
+    for(let i=0;i<6;i++) disk(side*201,21.9,-20-i*85,2.4,0.4,steel);
+  }
+  const status=[[-32,'PWR'],[-21,'POWER'],[-2,'ALERT'],[21,'1'],[29,'2'],[37,'3'],[45,'4'],[56,'MUTE'],[67,'STATUS']];
+  for(const [x] of status) {
+    disk(x,16,2.2,x===-21?3.1:2.1,1,black);
+    disk(x,16,2.9,x===-21?2.2:1.3,0.5,x===-32?0x43afff:x===67?0x66ce77:0x717a7e);
+  }
+  labels(group,2.1,false,'#e2e6eb',text=>{
+    text('Synology',-72,14,5,true);
+    text(device.model,-48,14,3.2);
+    for(const [x,mark] of status) text(mark,x,10,2.1);
+  });
+  for(let i=0;i<4;i++) {
+    const x=(i-1.5)*107;
+    box(x,-7,1.4,105,25,3,tray);
+    for(const y of [-10,-4]) box(x-34,y,3.2,19,3.8,1,black);
+    box(x+11,-7,3.5,78,22,2,black);
+    box(x+11,-7,5,75,19,2.5,bezel);
+    box(x+46,-7,6,2,17,2,0x525b61);
+    disk(x+1,-7,6.6,4.2,1.2,black);
+    disk(x+1,-7,7.4,3.2,0.8,steel);
+    box(x+1,-7,8,1.2,4,0.6,black);
+    box(x+29,3,6.5,7,1,1,0x628b60);
+  }
+  // Facing the rear, both power supplies are on the left.
+  for(const [i,x] of device.sockets.entries()) {
+    box(x-23,0,z-1,83,42,2,0x828c95);
+    powerInlet(b,x,0,z,i,true);
+    disk(x+8,-17,z-3,1.6,1,0x6de390);
+    for(const edge of [-1,1]) disk(x-42+edge*17,16,z-6,1.3,10,metal);
+    box(x-42,16,z-11,36,2.6,2.6,metal);
+  }
+  for(const x of [152,67,11,-96]) {
+    disk(x,0,z-2.5,18.7,1,black);
+    for(let i=0;i<7;i++) {
+      const a=2*Math.PI*i/7;
+      box(x+12*Math.cos(a),12*Math.sin(a),z-3.3,11,6.5,0.8,0x515960,a+0.55);
+    }
+    disk(x,0,z-4,8,1,steel);
+    for (const sign of [-1,1]) disk(x+16*sign,-16*sign,z-2.6,2.4,1.6,steel);
+  }
+  box(-42,-9,z-1,61,14,2,steel);
+  for(let i=0;i<4;i++) {
+    const x=-20-i*14.6;
+    box(x,-9,z-2.5,13,10,1,black);
+    box(x,-4,z-3,5,3,1,black);
+    for(let j=0;j<8;j++) box(x-3.5+j,-12,z-3.2,0.6,2.3,0.5,0xd6b966);
+  }
+  box(-42,10,z-2,19,10,4,dark);
+  for(const sign of [-1,1]) disk(-42+sign*13,10,z-3,2,5,steel);
+  for(let i=0;i<9;i++) disk(-42+(i%5)*3-6+(i>4?1.5:0),i>4?8:12,z-4,0.65,1,metal);
+  box(-167,11,z-1,87,18,2,steel);
+  for(let i=0;i<13;i++) box(-193+i*4.5,9,z-2.3,2.8,12,0.8,dark);
+  for (const x of [-143,-163,-192]) {
+    box(x,-12,z-1,17,8,2,steel);
+    box(x,-12,z-2.2,14,6,0.8,black);
+    box(x,-11,z-3,12,1.5,0.8,x===-192?dark:0x246bc1);
+  }
+  disk(-125,-14,z-1,1.5,2,black);
+  labels(group,z-2.2,true,'#1a232e',text=>{
+    for(let i=0;i<4;i++) text('LAN '+(i+1),20+i*14.6,-18,2.5);
+    text('USB',153,-5,3);
+    text('eSATA',192,-5,3);
+  });
+}
+
 export function equipment(type,{modules=fullChassis(),secondPsu}={}) {
   const device = deviceFor({type,secondPsu});
   const key = type==='ianos' ? type+modules.map(m=>m===null?'0':'1').join('') : type==='olt' && secondPsu ? 'olt-dual' : type;
   if (models.has(key)) return models.get(key);
   const b = builder();
-  if (['blank','brush','fibre','fibreApc','coupler','ianos','ups','battery'].includes(type)) {
-    if (type==='ups' || type==='battery') powerUnit(b,device,type==='ups');
+  if (['blank','brush','fibre','fibreApc','coupler','ianos','ups','battery','rs822rp'].includes(type)) {
+    if (type==='rs822rp') rackStation(b,device);
+    else if (type==='ups' || type==='battery') powerUnit(b,device,type==='ups');
     else if (type==='ianos') ianos(b,device,modules);
     else panel(b,type,device);
     const model = b.finish();
