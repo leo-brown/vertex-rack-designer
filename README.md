@@ -33,7 +33,9 @@ Open http://127.0.0.1:8080/ in a browser with WebGL 2. No build step, external a
 
 The library also includes a [MikroTik CRS326-24G-2S+RM](https://mikrotik.com/product/CRS326-24G-2SplusRM) with 24 copper ports, two SFP+ cages and a rear DC jack (443 × 144 × 44 mm).
 
-The passive 1U models are illustrative. Assumed depths are 35 mm for the 24-port RJ45 feed-through panel, 300 mm for the 144-fibre panels (72 LC or LC/APC duplex adapters), 15 mm for the brush passthrough, and 2 mm for the blanking plate.
+The [IANOS Standard 1U chassis](https://www.hubersuhner.com/en/shop/product/fiber-cable-management/chassis/85102690/ianos-standard-chassis-1u) measures 482 × 328 × 44 mm including the mounting ears. Each of its six [double ribbon splice modules](https://www.hubersuhner.com/en/shop/product/fiber-cable-management/modules/85247274/ianos-double-ribbon-splice-module-12xsm-lcd-apc-g-657-a2-ns-tia-hs-inkl) holds 12 LC/APC duplex adapters. Select an IANOS chassis and choose **View front** to see the label holders. Tick a bay to fit a module, then type its label (up to 16 characters). Unticking removes the module and its label. Layout files store six entries in front view order, left to right from the top. A vacant bay is `null` and an unlabelled fitted module is `""`.
+
+The other passive 1U models are illustrative. Assumed depths are 35 mm for the 24-port RJ45 feed-through panel, 300 mm for the 144-fibre panels (72 LC or LC/APC duplex adapters), 15 mm for the brush passthrough, and 2 mm for the blanking plate.
 
 Active equipment models use product dimensions and reference photos. Fine details and connector positions are approximate. The fit check covers the chassis only. Allow additional space for handles, connectors and cable bends. Cable routing and electrical simulation are future work.
 

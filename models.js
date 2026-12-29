@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import {devices, pitch, position, mountingPlane, isComms, postDepth} from './rack.js';
+import {devices, pitch, position, mountingPlane, isComms, postDepth, fullChassis} from './rack.js';
 
 const cube = new THREE.BoxGeometry();
 const cylinder = new THREE.CylinderGeometry(0.5, 0.5, 1, 24);
@@ -305,13 +305,84 @@ function panel(b,type,device) {
   }
 }
 
-export function equipment(type) {
-  if (models.has(type)) return models.get(type);
+const bayX = i => i%2 ? 108 : -108;
+const bayY = i => (1-Math.floor(i/2))*13.6;
+const tagDepth = 38;
+
+function ianos(b,device,modules) {
+  const {box} = b;
+  const shell = 0xbfc1c4;
+  ears(b,device.height,shell);
+  box(0,0,-device.depth/2-6,442,44,device.depth-12,shell);
+  box(0,0,-7,440,42,10,0x10151a);
+  for (const side of [-1,1]) {
+    box(side*219,0,0,4,44,24,shell);
+    box(0,side*21.5,0,436,1,24,shell);
+  }
+  box(0,0,1,2,42,18,metal);
+  for (const y of [-6.8,6.8]) box(0,y,1,434,0.8,18,dark);
+  modules.forEach((label,i)=>{
+    if (label===null) return;
+    const x=bayX(i), y=bayY(i), side=Math.sign(x);
+    box(x,y,2,212,12.6,8,black);
+    box(x,y-5.9,12,211,0.8,28,0x232833);
+    box(x+side*104,y,12,7,11.4,26,0x234b84);
+    box(x+side*104,y,25,8,3,6,0x37649a);
+    for (let pair=0;pair<12;pair++) {
+      const centre = x+(pair-5.5)*14.8+(pair<6?-9:9);
+      box(centre,y,10,13.6,9.8,10,0x167d50);
+      for (const offset of [-3.2,3.2]) {
+        box(centre+offset,y,15.4,5.3,5.8,1,0x082d22);
+        box(centre+offset,y+3.3,15.4,3,1.5,1,0x082d22);
+      }
+    }
+    // The tag clips sit in front of each module, between its two groups of adapters.
+    box(x,y,20,6,11,32,black);
+    box(x,y,tagDepth-2,24,12.6,4,0x171b21);
+    box(x,y,tagDepth+0.3,21.5,10.8,0.6,0xffc62a);
+  });
+}
+
+// Labels belong to an instance. Only unlabelled geometry is shared between racks.
+export function moduleLabels(model,modules) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 2048;
+  canvas.height = 208;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(canvas.width/440,canvas.height/44);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#201908';
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(440,44),
+    new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false}));
+  mesh.position.z = tagDepth+0.8;
+  mesh.name = 'Module labels';
+  model.add(mesh);
+  mesh.writeLabels = values=>{
+    ctx.clearRect(0,0,440,44);
+    values.forEach((label,i)=>{
+      if (!label) return;
+      const lines = label.length>8 ? [label.slice(0,8),label.slice(8)] : [label];
+      ctx.font = 'bold '+(lines.length===1?4.6:3.7)+'px Arial';
+      lines.forEach((line,j)=>ctx.fillText(line,220+bayX(i),22-bayY(i)+(j-(lines.length-1)/2)*4.4,19.5));
+    });
+    map.needsUpdate = true;
+  };
+  mesh.writeLabels(modules);
+}
+
+export function equipment(type,modules=fullChassis()) {
+  const key = type==='ianos' ? type+modules.map(m=>m===null?'0':'1').join('') : type;
+  if (models.has(key)) return models.get(key);
   const device = devices[type], b = builder();
-  if (['blank','brush','fibre','fibreApc','coupler'].includes(type)) {
-    panel(b,type,device);
+  if (['blank','brush','fibre','fibreApc','coupler','ianos'].includes(type)) {
+    if (type==='ianos') ianos(b,device,modules);
+    else panel(b,type,device);
     const model = b.finish();
-    models.set(type,model);
+    models.set(key,model);
     return model;
   }
   const color = type === 'olt' ? 0x383c42 : 0xd9dce0;
@@ -325,7 +396,7 @@ export function equipment(type) {
   front(b,type,device);
   rear(b,type,device);
   const model = b.finish();
-  models.set(type,model);
+  models.set(key,model);
   return model;
 }
 

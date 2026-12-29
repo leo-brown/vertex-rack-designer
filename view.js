@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
-import {frame, equipment, disposeFrame} from './models.js';
+import {frame, equipment, disposeFrame, moduleLabels} from './models.js';
 import {devices, pitch, position, mountingPlane, isComms, footMargin} from './rack.js';
 
 function bounds(rack) {
@@ -50,7 +50,7 @@ export function previews(racks, cards) {
       const structure = frame(rack);
       scene.add(structure);
       const objects = rack.items.map(item=>{
-        const model = equipment(item.type).clone();
+        const model = equipment(item.type,item.modules).clone();
         model.position.set(0,position(item.u),mountingPlane(rack));
         scene.add(model);
         return model;
@@ -182,13 +182,20 @@ export function createView(canvas, select) {
     }
     for (const object of objects) {
       scene.remove(object);
+      const labels = object.getObjectByName('Module labels');
+      if (labels) {
+        labels.material.map.dispose();
+        labels.material.dispose();
+        labels.geometry.dispose();
+      }
       object.children.forEach(mesh=>{if (mesh.isInstancedMesh) mesh.dispose();});
     }
     const front = mountingPlane(rack);
     objects = rack.items.map(item=>{
-      const mesh = equipment(item.type).clone();
+      const mesh = equipment(item.type,item.modules).clone();
       mesh.position.set(0,position(item.u),front);
       mesh.userData.u = item.u;
+      if (item.modules) moduleLabels(mesh,item.modules);
       scene.add(mesh);
       return mesh;
     });
@@ -227,5 +234,9 @@ export function createView(canvas, select) {
     orient(structure.visible ? (cameraMode==='free'?'iso':cameraMode) :
       cameraMode==='face'?'face':'detail',selected,selectedSocket);
   }
-  return {update,orient,style,setGrid,fit};
+  function updateLabels(item) {
+    objects.find(obj=>obj.userData.u===item.u)?.getObjectByName('Module labels')?.writeLabels(item.modules);
+    render();
+  }
+  return {update,orient,style,setGrid,fit,updateLabels};
 }

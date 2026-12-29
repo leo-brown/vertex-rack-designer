@@ -1,4 +1,4 @@
-import {devices, newRack, limits, clearance, isComms, postDepth, footMargin, validate, freeUnit, insert, move, readLayout} from './rack.js';
+import {devices, newRack, limits, clearance, isComms, postDepth, footMargin, setModule, moduleLabelLimit, validate, freeUnit, insert, move, readLayout} from './rack.js';
 import {createView, previews} from './view.js';
 
 const $ = id => document.getElementById(id);
@@ -57,6 +57,40 @@ function fit() {
   $('place').disabled = !!message;
 }
 
+function moduleTotal() {
+  const count = current().modules.filter(label=>label!==null).length;
+  $('module-total').textContent = count+' / 6 · '+(count*24)+'F';
+}
+
+// Keep the input nodes in place so typing and tabbing do not interrupt the camera or focus.
+for (const [i,position] of ['Top left','Top right','Middle left','Middle right','Bottom left','Bottom right'].entries()) {
+  const bay = document.createElement('div');
+  const label = document.createElement('label');
+  const fitted = document.createElement('input');
+  fitted.type = 'checkbox';
+  const text = document.createElement('input');
+  text.type = 'text';
+  text.maxLength = moduleLabelLimit;
+  text.setAttribute('aria-label',position+' module label');
+  label.append(fitted,position);
+  bay.append(label,text);
+  $('bays').append(bay);
+  function updateModule(event) {
+    racks[index] = setModule(rack(),selected,i,fitted.checked ? text.value : null);
+    save();
+    moduleTotal();
+    if (event?.target===text) view?.updateLabels(current());
+    else view?.update(rack(),selected,socket);
+  }
+  fitted.onchange = ()=>{
+    text.disabled = !fitted.checked;
+    text.placeholder = fitted.checked ? 'Label' : 'Empty';
+    if (!fitted.checked) text.value = '';
+    updateModule();
+  };
+  text.oninput = updateModule;
+}
+
 function render() {
   const r = rack();
   const item = current();
@@ -87,6 +121,18 @@ function render() {
     const device = devices[item.type];
     $('model').textContent = device.brand+' '+device.model;
     $('device-label').value = item.label || '';
+    $('module-editor').hidden = !item.modules;
+    if (item.modules) {
+      $('module-spec').href = device.moduleSource;
+      moduleTotal();
+      item.modules.forEach((label,i)=>{
+        const [toggle,text] = $('bays').children[i].querySelectorAll('input');
+        toggle.checked = label!==null;
+        text.value = label ?? '';
+        text.disabled = !toggle.checked;
+        text.placeholder = toggle.checked ? 'Label' : 'Empty';
+      });
+    }
     $('depth').textContent = mm(device.depth);
     const margin = isComms(r) ? footMargin(r,device) : clearance(r)-device.depth;
     $('clearance-label').textContent = !isComms(r) ? 'Rear clearance' :

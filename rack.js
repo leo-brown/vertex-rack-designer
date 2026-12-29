@@ -24,6 +24,12 @@ export const devices = {
     brand: 'Copper', model: '24-port coupling panel', name: '24-port coupler', type: 'RJ45 feed-through',
     width: 443, depth: 35, height: 44, sockets: []
   },
+  ianos: {
+    brand: 'HUBER+SUHNER', model: 'IANOS Standard 1U', name: 'IANOS 1U', type: '6 double bays · LC/APC',
+    width: 482, depth: 328, height: 44, sockets: [],
+    source: 'https://www.hubersuhner.com/en/shop/product/fiber-cable-management/chassis/85102690/ianos-standard-chassis-1u',
+    moduleSource: 'https://www.hubersuhner.com/en/shop/product/fiber-cable-management/modules/85247274/ianos-double-ribbon-splice-module-12xsm-lcd-apc-g-657-a2-ns-tia-hs-inkl'
+  },
   fibre: {
     brand: 'Fibre', model: '144F patch panel', name: '144F panel', type: '72 × LC duplex',
     width: 443, depth: 300, height: 44, sockets: []
@@ -54,6 +60,19 @@ export const clearance = rack => isComms(rack) ? null : rack.depth - 2 * rack.in
 export const footMargin = (rack, device) => rack.depth/2 + mountingPlane(rack) - device.depth;
 export const position = u => (u - 0.5) * pitch;
 
+// Row-major from the front. null is vacant, an empty string is a fitted unlabelled module.
+export const fullChassis = () => Array(6).fill('');
+export const moduleLabelLimit = 16;
+
+export function setModule(rack,u,index,label) {
+  const item = rack.items.find(item=>item.u===u);
+  if (item?.type!=='ianos' || !Number.isInteger(index) || index<0 || index>=6)
+    throw Error('Invalid module position.');
+  const modules = [...(item.modules ?? fullChassis())];
+  modules[index] = label;
+  return validate({...rack,items:rack.items.map(other=>other===item ? {...item,modules} : other)});
+}
+
 export function validate(rack) {
   if (!rack || typeof rack.name !== 'string' || !rack.name.trim() || rack.name.length > 80 ||
       !Array.isArray(rack.items)) throw Error('Invalid rack layout.');
@@ -66,6 +85,10 @@ export function validate(rack) {
   const used = new Set();
   for (const item of rack.items) {
     if (!item || !Object.hasOwn(devices, item.type)) throw Error('Unknown device.');
+    if (item.modules !== undefined && (item.type!=='ianos' || !Array.isArray(item.modules) ||
+        item.modules.length!==6 || item.modules.some(label=>label!==null &&
+        (typeof label!=='string' || label.length>moduleLabelLimit))))
+      throw Error('Invalid IANOS module configuration.');
     if (item.label !== undefined && (typeof item.label !== 'string' || item.label.length > 40))
       throw Error('Device labels can contain up to 40 characters.');
     if (!Number.isInteger(item.u) || item.u < 1 || item.u > rack.units)
@@ -87,7 +110,8 @@ export function freeUnit(rack) {
 }
 
 export function insert(rack, type, u) {
-  return validate({...rack, items: [...rack.items, {type, u}]});
+  const item = type==='ianos' ? {type,u,modules:fullChassis()} : {type,u};
+  return validate({...rack, items: [...rack.items,item]});
 }
 
 export function move(rack, from, to) {
@@ -99,6 +123,10 @@ export function readLayout(data) {
   // Layouts saved before the style selector always used four posts.
   const rack = validate({style:'four-post', ...data.rack});
   const {name, style, units, width, depth, inset, items} = rack;
-  return {name, style, units, width, depth, inset,
-    items:items.map(({type,u,label})=>label ? {type,u,label} : {type,u})};
+  return {name, style, units, width, depth, inset,items:items.map(({type,u,label,modules})=>{
+    const item = {type,u};
+    if (label) item.label = label;
+    if (type==='ianos') item.modules = modules ? [...modules] : fullChassis();
+    return item;
+  })};
 }

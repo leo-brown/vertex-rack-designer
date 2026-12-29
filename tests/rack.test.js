@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newRack, insert, move, validate, readLayout, freeUnit, position, clearance, mountingPlane, footMargin, devices} from '../rack.js';
+import {newRack, insert, move, validate, readLayout, freeUnit, position, clearance, mountingPlane, footMargin, devices, setModule} from '../rack.js';
 
 test('U1 is at the bottom and a full rack has no vacant position',()=>{
   const rack = insert(newRack(),'olt',42);
@@ -65,4 +65,18 @@ test('labels survive layout import and moves without importing extra fields',()=
   assert.deepEqual(move(layout,3,2).items,[{type:'fibre',u:2,label:'Panel A'}]);
   rack.items[0].label = 'a'.repeat(41);
   assert.throws(()=>validate(rack),/40 characters/);
+});
+
+test('IANOS labels and empty bays belong to the individual chassis',()=>{
+  const rack = insert(insert(newRack(),'ianos',1),'ianos',2);
+  const edited = setModule(setModule(rack,1,0,'North'),1,3,null);
+  const layout = readLayout(JSON.parse(JSON.stringify({version:1,rack:move(edited,1,5)})));
+  assert.deepEqual(layout.items[0],{type:'ianos',u:5,modules:['North','','',null,'','']});
+  assert.deepEqual(layout.items[1].modules,Array(6).fill(''));
+  assert.equal(rack.items[0].modules[0],'');
+  assert.throws(()=>setModule(rack,1,6,'bad'),/position/);
+  assert.throws(()=>setModule(rack,1,0,42),/configuration/);
+  assert.throws(()=>setModule(rack,1,0,'x'.repeat(17)),/configuration/);
+  assert.throws(()=>validate({...rack,items:[{type:'ianos',u:1,modules:[]}]}),/configuration/);
+  assert.throws(()=>validate({...rack,items:[{type:'blank',u:1,modules:Array(6).fill('')}]}),/configuration/);
 });
