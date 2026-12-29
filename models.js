@@ -2,7 +2,8 @@ import * as THREE from './vendor/three.module.js';
 import {devices, pitch, position, mountingPlane, isComms, postDepth, fullChassis} from './rack.js';
 
 const cube = new THREE.BoxGeometry();
-const cylinder = new THREE.CylinderGeometry(0.5, 0.5, 1, 24);
+// Orient the axis before instance scaling so depth never flattens the circular face.
+const cylinder = new THREE.CylinderGeometry(0.5,0.5,1,32).rotateX(Math.PI/2);
 const materials = new Map();
 const metal = 0xbac1c9, black = 0x10151b, dark = 0x303944;
 const models = new Map();
@@ -44,9 +45,7 @@ function builder() {
     add(cube,color,x,y,z,w,h,d,angle);
   }
   function disk(x,y,z,r,d,color) {
-    add(cylinder,color,x,y,z,r*2,d,r*2);
-    const matrices = batches.get(cylinder.uuid + color).matrices;
-    matrices.at(-1).multiply(new THREE.Matrix4().makeRotationX(Math.PI/2));
+    add(cylinder,color,x,y,z,r*2,r*2,d);
   }
   function finish() {
     for (const {geometry,color,matrices} of batches.values()) {
@@ -56,7 +55,7 @@ function builder() {
     }
     return group;
   }
-  return {box,disk,finish,group};
+  return {add,box,disk,finish,group};
 }
 
 function labels(group, z, rear, color, paint) {
@@ -83,14 +82,55 @@ function labels(group, z, rear, color, paint) {
   group.add(mesh);
 }
 
-function ears({box,disk}, height, face) {
+const fixingX = 232.55;
+const fixingY = 15.875;
+
+// One reusable 1U flange per profile. Rotate it 180° for the opposite upright.
+function drilledPlate(width,height,depth,offset,rows,radius) {
+  const shape = new THREE.Shape();
+  const x=width/2, y=height/2;
+  shape.moveTo(-x,-y);
+  shape.lineTo(x,-y);
+  shape.lineTo(x,y);
+  shape.lineTo(-x,y);
+  shape.closePath();
+  for (const row of rows) {
+    const hole = new THREE.Path();
+    hole.absarc(offset,row,radius,0,2*Math.PI,true);
+    shape.holes.push(hole);
+  }
+  return new THREE.ExtrudeGeometry(shape,{depth,curveSegments:16,bevelEnabled:false})
+    .translate(0,0,-depth/2);
+}
+
+const railFace = drilledPlate(25,pitch,4,fixingX-237.5,[-fixingY,0,fixingY],3.4);
+const earProfiles = new Map();
+
+function screwHead() {
+  const face = new THREE.Shape();
+  face.absarc(0,0,4.4,0,2*Math.PI,false);
+  const slot = new THREE.Path();
+  slot.moveTo(-0.6,3);
+  for (const [x,y] of [[0.6,3],[0.6,0.6],[3,0.6],[3,-0.6],[0.6,-0.6],[0.6,-3],
+                       [-0.6,-3],[-0.6,-0.6],[-3,-0.6],[-3,0.6],[-0.6,0.6]]) slot.lineTo(x,y);
+  slot.closePath();
+  face.holes.push(slot);
+  return new THREE.ExtrudeGeometry(face,{depth:1.4,bevelSegments:3,bevelSize:0.28,bevelThickness:0.38});
+}
+const screw = screwHead();
+
+function ears({add,disk}, height, face) {
+  if (!earProfiles.has(height)) {
+    earProfiles.set(height,drilledPlate(20.6,height,2,fixingX-231,[-fixingY,fixingY],3.6));
+  }
   for (const side of [-1,1]) {
-    box(side*231,0,1,20.6,height,2,face);
-    for (const y of [-15.875,15.875]) {
-      box(side*232.55,y,2.2,11,6,0.6,dark);
-      disk(side*232.55,y,3,4.6,2,0x79828b);
-      box(side*232.55,y,4.1,6,0.9,0.4,black,0.6);
-      box(side*232.55,y,4.1,6,0.9,0.4,black,-0.97);
+    add(earProfiles.get(height),face,side*231,0,1,1,1,1,side<0?Math.PI:0);
+    for (const y of [-fixingY,fixingY]) {
+      const x = side*fixingX;
+      disk(x,y,-2,2.9,8,0x717c89);
+      disk(x,y,2.3,5.4,0.6,0x414954);
+      disk(x,y,2.65,4.1,0.2,black);
+      add(screw,0x909aa6,x,y,3.0,1,1,1,0.6);
     }
   }
 }
@@ -305,12 +345,30 @@ function panel(b,type,device) {
   }
 }
 
+function duplexHousing() {
+  const shape = new THREE.Shape();
+  shape.moveTo(-6.6,-4.7);
+  for (const [x,y] of [[6.6,-4.7],[6.6,4.7],[-6.6,4.7]]) shape.lineTo(x,y);
+  shape.closePath();
+  for (const centre of [-3.2,3.2]) {
+    const port = new THREE.Path();
+    port.moveTo(centre-2.65,-3.8);
+    for (const [x,y] of [[-2.65,1.3],[-2.1,1.3],[-2.1,2.35],[-1.25,2.35],[-1.25,3.6],
+                         [1.25,3.6],[1.25,2.35],[2.1,2.35],[2.1,1.3],[2.65,1.3],[2.65,-3.8]]) {
+      port.lineTo(centre+x,y);
+    }
+    port.closePath();
+    shape.holes.push(port);
+  }
+  return new THREE.ExtrudeGeometry(shape,{depth:9,bevelSize:0.12,bevelThickness:0.14,bevelSegments:2});
+}
+const duplex = duplexHousing();
 const bayX = i => i%2 ? 108 : -108;
 const bayY = i => (1-Math.floor(i/2))*13.6;
 const tagDepth = 38;
 
 function ianos(b,device,modules) {
-  const {box} = b;
+  const {add,box} = b;
   const shell = 0xbfc1c4;
   ears(b,device.height,shell);
   box(0,0,-device.depth/2-6,442,44,device.depth-12,shell);
@@ -326,15 +384,18 @@ function ianos(b,device,modules) {
     const x=bayX(i), y=bayY(i), side=Math.sign(x);
     box(x,y,2,212,12.6,8,black);
     box(x,y-5.9,12,211,0.8,28,0x232833);
-    box(x+side*104,y,12,7,11.4,26,0x234b84);
-    box(x+side*104,y,25,8,3,6,0x37649a);
+    const blue = 0x17448d, latch=x+side*104;
+    box(latch,y,10,6,11,15,blue);
+    for (const edge of [-1,1]) box(latch,y+edge*4,28,4.6,2.2,25,blue);
+    box(latch,y,40,5,10,3.4,blue);
+    for (let j=0;j<6;j++) box(latch,y-5.3,21+j*3,4,1,1.4,0x123975);
     for (let pair=0;pair<12;pair++) {
       const centre = x+(pair-5.5)*14.8+(pair<6?-9:9);
-      box(centre,y,10,13.6,9.8,10,0x167d50);
+      add(duplex,0x21834a,centre,y,6,1,1,1);
       for (const offset of [-3.2,3.2]) {
-        box(centre+offset,y,15.4,5.3,5.8,1,0x082d22);
-        box(centre+offset,y+3.3,15.4,3,1.5,1,0x082d22);
+        box(centre+offset,y-1.8,13,4.7,3.4,6,0xbfc5bd);
       }
+      box(centre,y-3,16.8,11.9,1.2,3.5,0xd4d9ce);
     }
     // The tag clips sit in front of each module, between its two groups of adapters.
     box(x,y,20,6,11,32,black);
@@ -402,12 +463,13 @@ export function equipment(type,modules=fullChassis()) {
 
 function railNumbers(units) {
   const canvas = document.createElement('canvas');
-  canvas.width = 32;
+  canvas.width = 64;
   canvas.height = units*128;
   const ctx = canvas.getContext('2d');
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = 'bold 22px Arial';
+  ctx.scale(2,1);
+  ctx.font = 'bold 20px Arial';
   ctx.fillStyle = 'white';
   for (let u=1; u<=units; u++) ctx.fillText(String(u),16,(units-u+0.5)*128);
   const map = new THREE.CanvasTexture(canvas);
@@ -443,7 +505,7 @@ function commsBase(group, width, depth, steel) {
 export function frame(rack) {
   const {width,depth,units} = rack;
   const h = pitch*units;
-  const {box,disk,finish,group} = builder();
+  const {add,box,disk,finish,group} = builder();
   const numbers = railNumbers(units);
   const strip = new THREE.PlaneGeometry(11,h);
   const comms = isComms(rack);
@@ -463,12 +525,10 @@ export function frame(rack) {
     if (comms) box(side*248,h/2,0,4,h,postDepth-8,steel);
     for (const end of [-1,1]) {
       const z = end*mountingPlane(rack);
-      if (comms) {
-        box(side*237.5,h/2,z-end*2,25,h,4,0x38414e);
-      } else {
-        box(x,h/2,z-end*11,22,h,22,steel);
-        box(side*238,h/2,z-end*2,26,h,4,0x5b6979);
-        box(side*251,h/2,z-end*12,4,h,24,steel);
+      if (!comms) {
+        const postWidth = Math.min(22,width/2-238);
+        box(side*(width/2-1-postWidth/2),h/2,z-end*13,postWidth,h,18,steel);
+        box(side*249,h/2,z-end*14,4,h,20,steel);
         box(side*(width/2-2),h/2,z-end*11,2,h,22,0x485567);
       }
       const labels = new THREE.Mesh(strip,numbers);
@@ -476,7 +536,7 @@ export function frame(rack) {
       if (end<0) labels.rotation.y = Math.PI;
       group.add(labels);
       for (let u=1;u<=units;u++) {
-        for (const dy of [-15.875,0,15.875]) box(side*232.55,position(u)+dy,z,9.4,9.4,1,black);
+        add(railFace,comms?0x38414e:0x5b6979,side*237.5,position(u),z-end*2,1,1,1,side<0?Math.PI:0);
         box(side*245.5,u*pitch,z+end*0.6,9,1.1,0.5,0xf4f6fa);
       }
     }
