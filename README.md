@@ -14,8 +14,10 @@ Open http://127.0.0.1:8080/ in a browser with WebGL 2. No build step, external a
 
 ## Design a rack
 
+- The **Projects** gallery shows your saved racks. Search by name or select a preview to open a rack. Use **All projects** to return.
 - **New rack** creates a separate layout. **Edit** changes the rack dimensions. The default is a 42U, 600 × 800 mm four-post frame. U1 is at the bottom. The 19-inch mounting width stays fixed while the outer width, height, depth and symmetric rail inset are adjustable.
 - Select a device, choose a vacant U and press **Add device**. Select a row or click a device to move it, remove it or inspect its panels. The designer checks occupancy and chassis depth against the space between the rails.
+- Switch between colour, shaded and wireframe views, toggle the floor grid, fit the view or open full screen. The front and rear rails show each U position.
 - **View front** and **View rear** isolate a device. Select an IEC inlet to inspect it. The socket meshes have local coordinates and a socket index for future cable connections.
 - Layouts save in browser storage for the current origin. **Export JSON** saves one layout to a file. **Import** validates it and creates a separate rack. Keep these files outside the repository.
 

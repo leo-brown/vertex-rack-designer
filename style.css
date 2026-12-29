@@ -6,7 +6,7 @@
   --line:#dce4ef;
   --muted:#63758b;
 }
-body,h2,h3,p { margin:0 }
+body,h1,h2,h3,p { margin:0 }
 button,select,input {
   font:inherit; color:inherit; border:1px solid #ced9e7; background:white;
   border-radius:7px; padding:9px 12px; min-width:0;
@@ -20,6 +20,7 @@ button[aria-pressed=true] { background:#eaf2ff; border-color:#6599ee; color:#175
 button.link,a { color:var(--blue); border:0; padding:4px 0; background:none; font-size:13px; text-decoration:none }
 button.link:hover,a:hover { text-decoration:underline }
 button.danger { color:#b33b40 }
+[hidden] { display:none !important }
 header,.brand,.actions,.heading,.dimensions,form:not(#configure),.toolbar,.modes {
   display:flex; align-items:center; gap:10px;
 }
@@ -61,11 +62,35 @@ form button { margin-left:auto }
 .workspace { position:relative; min-height:0; background:radial-gradient(ellipse at 50% 40%,#f7faff,#dfe9f5); overflow:hidden }
 canvas { display:block; width:100%; height:100%; touch-action:none; cursor:grab }
 canvas:active { cursor:grabbing }
-.toolbar { position:absolute; top:20px; left:20px; right:20px; justify-content:space-between; pointer-events:none }
-.toolbar button { pointer-events:auto; border:0; padding:8px 16px }
-.modes,#fullscreen { background:white; padding:4px; gap:2px; border-radius:10px; box-shadow:0 2px 9px #193c6316 }
+.toolbar { position:absolute; top:20px; left:20px; right:20px; justify-content:center; flex-wrap:wrap; pointer-events:none; gap:7px }
+.toolbar button { pointer-events:auto; border:0; padding:8px 11px }
+.modes,.toolbar>button,.grid-toggle { background:white; padding:4px; gap:2px; border-radius:10px; box-shadow:0 2px 9px #193c6316 }
 .modes button[aria-pressed=true] { color:white; background:var(--blue) }
-#fullscreen { font-size:22px; width:40px; height:40px }
+.toolbar>button,.grid-toggle { padding:9px 12px; font-size:13px; pointer-events:auto }
+.grid-toggle { display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:550 }
+.grid-toggle input { margin:0; accent-color:var(--blue) }
+.workspace.full-screen { position:fixed; inset:0; z-index:10; height:100dvh; width:100vw }
+body:has(.full-screen) { overflow:hidden }
+.hint { display:flex; align-items:center; justify-content:space-between; padding:0 18px }
+.hint select { pointer-events:auto; font-size:12px; padding:6px }
+#rack-title { overflow-wrap:anywhere }
+#gallery { max-width:1500px; margin:auto; padding:32px }
+body:has(#gallery:not([hidden])) { background:#f2f6fc; min-height:100dvh }
+#gallery h1 { font-size:30px; letter-spacing:-1px }
+#search { width:min(45%,360px) }
+#projects { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr)); gap:22px; margin:24px 0 }
+#projects button { padding:0; overflow:hidden; text-align:left; display:flex; flex-direction:column; border-color:var(--line); border-radius:12px }
+#projects button:hover { background:white; border-color:#8fb5f5; box-shadow:0 5px 18px #14274114 }
+#projects img { width:100%; aspect-ratio:3/2; background:radial-gradient(ellipse at 50% 40%,#f7faff,#dfe9f5); object-fit:contain }
+#projects strong { margin:16px 18px 4px; font-size:16px; overflow-wrap:anywhere }
+#projects span { margin:0 18px 16px; color:var(--muted); font-weight:400 }
+@media(max-width:780px) {
+  #gallery { padding:18px }
+  .toolbar button,.grid-toggle { font-size:12px; padding:6px 9px }
+  .hint span { display:none }
+  .hint { justify-content:end }
+  #gallery h1 { font-size:24px }
+}
 .hint,#notice { position:absolute; bottom:18px; left:0; right:0; text-align:center; color:#516580; font-size:12px; pointer-events:none }
 #notice:not(:empty) { bottom:44px; background:white; color:#932d32; padding:10px; margin:0 16px; border-radius:8px }
 #bar { background:linear-gradient(to right,var(--blue) var(--used),#e6edf5 var(--used)); height:5px; border-radius:5px; margin:15px 0 19px }
@@ -90,7 +115,7 @@ dialog p,dialog .actions { margin-top:16px }
   .actions { gap:6px; flex-wrap:wrap }
   header button,header select { font-size:12px; padding:8px; max-width:120px }
   main { display:flex; flex-direction:column }
-  .workspace { order:-1; height:55dvh; min-height:385px }
+  .workspace { order:-1; height:60dvh; min-height:430px }
   .workspace:fullscreen { height:100dvh }
   .toolbar { top:12px; left:12px; right:12px }
   .right { display:block }

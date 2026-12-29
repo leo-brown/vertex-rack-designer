@@ -238,10 +238,28 @@ export function equipment(type) {
   return model;
 }
 
+function railNumbers(units) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 32;
+  canvas.height = units*128;
+  const ctx = canvas.getContext('2d');
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 22px Arial';
+  ctx.fillStyle = 'white';
+  for (let u=1; u<=units; u++) ctx.fillText(String(u),16,(units-u+0.5)*128);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false});
+}
+
 export function frame(rack) {
   const {width,depth,inset,units} = rack;
   const h = pitch*units;
-  const {box,finish} = builder();
+  const {box,finish,group} = builder();
+  const numbers = railNumbers(units);
+  const strip = new THREE.PlaneGeometry(11,h);
   const steel = 0x333e4b;
   for (const side of [-1,1]) {
     const x = side*(width/2-12);
@@ -250,10 +268,14 @@ export function frame(rack) {
       box(x,h/2,z-end*11,22,h,22,steel);
       box(side*238,h/2,z-end*2,26,h,4,0x5b6979);
       box(side*251,h/2,z-end*12,4,h,24,steel);
+      const labels = new THREE.Mesh(strip,numbers);
+      labels.position.set(side*245.5,h/2,z+end*0.9);
+      if (end<0) labels.rotation.y = Math.PI;
+      group.add(labels);
       box(side*(width/2-2),h/2,z-end*11,2,h,22,0x485567);
       for (let u=1;u<=units;u++) {
         for (const dy of [-15.875,0,15.875]) box(side*232.55,position(u)+dy,z,9.4,9.4,1,black);
-        box(side*246,u*pitch,z+end*0.6,7,1.1,0.5,metal);
+        box(side*245.5,u*pitch,z+end*0.6,9,1.1,0.5,0xf4f6fa);
       }
     }
     for (const y of [-12,h+12]) {
@@ -264,4 +286,12 @@ export function frame(rack) {
     for (const z of [-depth/2+30,depth/2-30]) box(x,-30,z,30,12,30,black);
   }
   return finish();
+}
+
+export function disposeFrame(group) {
+  const labels = group.children.find(mesh=>mesh.material.map);
+  labels.material.map.dispose();
+  labels.material.dispose();
+  labels.geometry.dispose();
+  for (const mesh of group.children) if (mesh.isInstancedMesh) mesh.dispose();
 }

@@ -12,17 +12,25 @@
   <header>
     <div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Vertex <span>Rack Designer</span></div>
     <div class="actions">
-      <select id="layouts" aria-label="Saved racks"></select>
+      <button id="browse" hidden>All projects</button>
       <button id="new">+ New rack</button>
       <button id="import">Import</button>
       <input type="file" id="file" accept=".json" hidden>
-      <button class="primary" id="export">Export JSON</button>
+      <button class="primary" id="export" hidden>Export JSON</button>
     </div>
   </header>
-  <main>
+  <section id="gallery" aria-labelledby="project-heading">
+    <div class="heading">
+      <h1 id="project-heading">Projects</h1>
+      <input id="search" type="search" placeholder="Search racks…" aria-label="Search racks">
+    </div>
+    <div id="projects"></div>
+    <p id="gallery-status" role="status"></p>
+  </section>
+  <main hidden>
     <aside class="left">
       <section>
-        <div class="heading"><h2>Rack settings</h2><button id="settings" class="link">Edit</button></div>
+        <div class="heading"><h2 id="rack-title">Rack settings</h2><button id="settings" class="link">Edit</button></div>
         <div class="summary" id="dimensions"></div>
         <div class="dimensions"><span>Rail spacing</span><strong id="spacing"></strong></div>
       </section>
@@ -45,9 +53,27 @@
           <button data-view="front">Front</button>
           <button data-view="rear">Rear</button>
         </div>
-        <button id="fullscreen" title="Full screen" aria-label="Full screen">⛶</button>
+        <div class="modes" aria-label="Surface appearance">
+          <button data-style="colour" aria-pressed="true">Colour</button>
+          <button data-style="shaded" aria-pressed="false">Shaded</button>
+          <button data-style="wireframe" aria-pressed="false">Wireframe</button>
+        </div>
+        <label class="grid-toggle"><input id="grid" type="checkbox" checked>Grid</label>
+        <button id="fit-view">Fit view</button>
+        <button id="fullscreen" aria-pressed="false">Full screen</button>
       </div>
-      <div class="hint">Drag to orbit · Scroll to zoom · Click to select</div>
+      <div class="hint">
+        <span>Drag to orbit · Scroll to zoom · Click to select</span>
+        <select id="camera" aria-label="Camera view">
+          <option value="iso">Perspective</option>
+          <option value="front">Front</option>
+          <option value="rear">Rear</option>
+          <option value="left">Left</option>
+          <option value="right">Right</option>
+          <option value="top">Top</option>
+          <option value="bottom">Underside</option>
+        </select>
+      </div>
       <p id="notice" role="status"></p>
     </section>
     <aside class="right">

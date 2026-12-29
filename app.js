@@ -10,7 +10,7 @@ const rack = () => racks[index];
 const current = () => rack().items.find(item=>item.u===selected);
 
 function notify(message='') {
-  $('notice').textContent = message;
+  $('notice').textContent = $('gallery-status').textContent = message;
 }
 
 function save() {
@@ -33,6 +33,7 @@ function button(text,action) {
 function orient(mode) {
   for (const el of document.querySelectorAll('[data-view]'))
     el.setAttribute('aria-pressed',el.dataset.view===mode);
+  if (mode !== 'detail' && mode !== 'face') $('camera').value = mode;
   view?.orient(mode,current(),socket);
 }
 
@@ -59,8 +60,7 @@ function fit() {
 function render() {
   const r = rack();
   const item = current();
-  $('layouts').replaceChildren(...racks.map((layout,i)=>new Option(layout.name,i)));
-  $('layouts').value = index;
+  $('rack-title').textContent = r.name;
   $('dimensions').textContent = `${r.units}U  ·  ${r.width} × ${r.depth} mm`;
   $('spacing').textContent = mm(clearance(r));
   $('usage').textContent = `${r.items.length} / ${r.units} U`;
@@ -106,7 +106,43 @@ function apply(next,u = null) {
   select(u);
 }
 
+function showGallery() {
+  $('gallery').hidden = false;
+  document.querySelector('main').hidden = true;
+  $('browse').hidden = $('export').hidden = true;
+  $('search').value = '';
+  const list = $('projects');
+  list.replaceChildren();
+  const images = racks.map((layout,i)=>{
+    const card = button('',()=>openRack(i));
+    const image = document.createElement('img');
+    image.alt = '';
+    const name = document.createElement('strong');
+    name.textContent = layout.name;
+    const meta = document.createElement('span');
+    meta.textContent = `${layout.units}U · ${layout.width} × ${layout.depth} mm · ${layout.items.length} ${layout.items.length === 1 ? 'device' : 'devices'}`;
+    card.append(image,name,meta);
+    list.append(card);
+    return image;
+  });
+  if (view) previews(racks,images);
+  $('gallery-status').textContent = $('notice').textContent;
+  window.scrollTo(0,0);
+}
+
+$('search').oninput = event=>{
+  const query = event.target.value.trim().toLowerCase();
+  const cards = [...$('projects').children];
+  cards.forEach(card=>{card.hidden = !card.textContent.toLowerCase().includes(query);});
+  $('gallery-status').textContent = cards.every(card=>card.hidden) ? 'No matching racks.' : '';
+};
+$('browse').onclick = showGallery;
+
 function openRack(i) {
+  $('gallery').hidden = true;
+  document.querySelector('main').hidden = false;
+  $('browse').hidden = $('export').hidden = false;
+  window.scrollTo(0,0);
   index = i;
   apply(rack());
   orient('iso');
@@ -132,10 +168,13 @@ $('configure').onsubmit = event => {
   for (const field of Object.keys(limits)) next[field] = form[field].valueAsNumber;
   try {
     validate(next);
-    if (creating) index = racks.length;
+    if (creating) racks.push(next);
     $('dialog').close();
-    apply(next,creating?null:selected);
-    orient('iso');
+    if (creating) openRack(racks.length-1);
+    else {
+      apply(next,selected);
+      orient('iso');
+    }
   } catch (error) {
     $('error').textContent = error.message;
   }
@@ -144,7 +183,6 @@ $('configure').onsubmit = event => {
 $('new').onclick = ()=>configure(true);
 $('settings').onclick = ()=>configure(false);
 $('cancel').onclick = ()=>$('dialog').close();
-$('layouts').onchange = event=>openRack(Number(event.target.value));
 $('export').onclick = ()=>{
   const data = JSON.stringify({version:1,rack:rack()},null,2);
   const a = document.createElement('a');
@@ -203,9 +241,31 @@ for (const el of document.querySelectorAll('[data-view]')) el.onclick = ()=>{
   render();
   orient(el.dataset.view);
 };
-$('fullscreen').onclick = ()=>document.fullscreenElement ? document.exitFullscreen() :
-  document.querySelector('.workspace').requestFullscreen();
-if (!document.fullscreenEnabled) $('fullscreen').hidden = true;
+for (const el of document.querySelectorAll('[data-style]')) el.onclick = ()=>{
+  for (const other of document.querySelectorAll('[data-style]')) other.setAttribute('aria-pressed',other===el);
+  view?.style(el.dataset.style);
+};
+$('grid').onchange = event=>view?.setGrid(event.target.checked);
+$('fit-view').onclick = ()=>view?.fit();
+$('camera').onchange = event=>orient(event.target.value);
+const workspace = document.querySelector('.workspace');
+function fullscreen(active) {
+  workspace.classList.toggle('full-screen',active);
+  $('fullscreen').textContent = active ? 'Exit full screen' : 'Full screen';
+  $('fullscreen').setAttribute('aria-pressed',active);
+}
+$('fullscreen').onclick = async ()=>{
+  if (document.fullscreenElement) await document.exitFullscreen();
+  else if (workspace.classList.contains('full-screen')) fullscreen(false);
+  else {
+    try { await workspace.requestFullscreen(); }
+    catch { fullscreen(true); }
+  }
+};
+document.addEventListener('fullscreenchange',()=>fullscreen(document.fullscreenElement===workspace));
+document.addEventListener('keydown',event=>{
+  if (event.key==='Escape' && !document.fullscreenElement) fullscreen(false);
+});
 
 try {
   const saved = JSON.parse(localStorage.getItem(key));
@@ -225,4 +285,4 @@ try {
 } catch {
   notify('3D view requires WebGL. Rack editing and export are available.');
 }
-render();
+showGallery();

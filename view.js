@@ -1,6 +1,6 @@
 import * as THREE from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
-import {frame, equipment} from './models.js';
+import {frame, equipment, disposeFrame} from './models.js';
 import {devices, pitch, position} from './rack.js';
 
 function light(scene) {
@@ -12,20 +12,51 @@ function light(scene) {
   }
 }
 
-export function previews() {
+export function previews(racks, cards) {
   const renderer = new THREE.WebGLRenderer({alpha:true, antialias:true});
   renderer.setSize(310,130);
   const scene = new THREE.Scene();
   light(scene);
   const camera = new THREE.OrthographicCamera(-300,300,126,-126,1,3000);
   camera.position.set(470,340,1500);
-  for (const [type, device] of Object.entries(devices)) {
+  if (!racks) for (const [type, device] of Object.entries(devices)) {
     const model = equipment(type);
     camera.lookAt(0,0,-device.depth/2);
     scene.add(model);
     renderer.render(scene,camera);
     document.querySelector('[data-device="'+type+'"] img').src = renderer.domElement.toDataURL();
     scene.remove(model);
+  }
+  if (racks) {
+    renderer.setSize(480,320);
+    camera.position.set(1800,1250,3500);
+    camera.far = 10000;
+    for (const [i,rack] of racks.entries()) {
+      const h = pitch*rack.units;
+      const size = Math.max(h+100+0.3*rack.depth,(rack.width+0.6*rack.depth)/1.5);
+      camera.left = -size*.75;
+      camera.right = size*.75;
+      camera.top = size*.5;
+      camera.bottom = -size*.5;
+      camera.lookAt(0,h/2,0);
+      camera.updateProjectionMatrix();
+      const structure = frame(rack);
+      scene.add(structure);
+      const objects = rack.items.map(item=>{
+        const model = equipment(item.type).clone();
+        model.position.set(0,position(item.u),rack.depth/2-rack.inset);
+        scene.add(model);
+        return model;
+      });
+      renderer.render(scene,camera);
+      cards[i].src = renderer.domElement.toDataURL();
+      disposeFrame(structure);
+      scene.remove(structure);
+      for (const object of objects) {
+        scene.remove(object);
+        object.children.forEach(mesh=>{if (mesh.isInstancedMesh) mesh.dispose();});
+      }
+    }
   }
   renderer.dispose();
   renderer.forceContextLoss();
@@ -40,7 +71,7 @@ export function createView(canvas, select) {
   const orbit = new OrbitControls(camera,canvas);
   orbit.minDistance = 90;
   orbit.maxDistance = 18000;
-  orbit.maxPolarAngle = Math.PI*0.55;
+  orbit.maxPolarAngle = Math.PI;
   orbit.screenSpacePanning = true;
   const grid = new THREE.GridHelper(10000,100,0xb4c6d9,0xcbd9e8);
   grid.position.y = -37;
@@ -54,6 +85,28 @@ export function createView(canvas, select) {
     new THREE.MeshBasicMaterial({color:0x1475ff,side:THREE.DoubleSide}));
   scene.add(marker);
   let rack, structure, objects = [], cameraMode = 'iso', selected, selectedSocket;
+  let showGrid = true, appearance = 'colour';
+  const shaded = new THREE.MeshStandardMaterial({color:0xa9b7cb,roughness:.65});
+  const wire = new THREE.MeshBasicMaterial({color:0x21436b,wireframe:true});
+  function style(mode) {
+    appearance = mode;
+    for (const object of [structure,...objects]) {
+      for (const mesh of object.children) {
+        if (mesh.material.map) {
+          mesh.visible = object === structure || mode !== 'wireframe';
+          continue;
+        }
+        mesh.originalMaterial ??= mesh.material;
+        mesh.material = mode==='wireframe' ? wire : mode==='shaded' ? shaded : mesh.originalMaterial;
+      }
+    }
+    render();
+  }
+  function setGrid(enabled) {
+    showGrid = enabled;
+    grid.visible = enabled && structure.visible;
+    render();
+  }
   const render = ()=>renderer.render(scene,camera);
   orbit.addEventListener('change',render);
   orbit.addEventListener('start',()=>{
@@ -63,15 +116,18 @@ export function createView(canvas, select) {
   function orient(mode, item, socket) {
     cameraMode = mode;
     const inspecting = mode==='detail' || mode==='face';
-    structure.visible = grid.visible = !inspecting;
+    structure.visible = !inspecting;
+    grid.visible = showGrid && !inspecting;
     active.visible = !inspecting && !!item;
     for (const object of objects) object.visible = !inspecting || object.userData.u === item?.u;
     const h = rack.units*pitch;
     const direction = new THREE.Vector3(...({
-      iso:[0.85,0.48,1.65],front:[0,0,1],rear:[0,0,-1],detail:[0,0,-1],face:[0,0,1]
+      iso:[0.85,0.48,1.65],front:[0,0,1],rear:[0,0,-1],detail:[0,0,-1],face:[0,0,1],left:[-1,0,0],right:[1,0,0],top:[0,1,0.001],bottom:[0,-1,0.001]
     }[mode])).normalize();
     let width = mode==='iso' ? rack.width+0.6*rack.depth : rack.width;
     let height = h+80+(mode==='iso'?rack.depth*.32:0);
+    if (mode==='left' || mode==='right') width = rack.depth;
+    if (mode==='top' || mode==='bottom') height = rack.depth;
     orbit.target.set(0,h/2,0);
     if (inspecting && item) {
       const model = devices[item.type];
@@ -84,7 +140,12 @@ export function createView(canvas, select) {
         height = 80;
       }
     }
-    const distance = Math.max(height,width/camera.aspect)*(canvas.clientHeight<600 ? .70 : .58)/Math.tan(camera.fov*Math.PI/360);
+    const padding = canvas.clientHeight < 600 ? .84 : .65;
+    if (!inspecting && !['top','bottom','iso'].includes(mode)) {
+      const depth = mode==='left' || mode==='right' ? rack.width : rack.depth;
+      height += depth*.26;
+    }
+    const distance = Math.max(height,width/camera.aspect)*padding/Math.tan(camera.fov*Math.PI/360);
     camera.position.copy(orbit.target).addScaledVector(direction,distance);
     orbit.update();
     render();
@@ -106,7 +167,7 @@ export function createView(canvas, select) {
     if (changed) {
       if (structure) {
         scene.remove(structure);
-        structure.children.forEach(mesh=>mesh.dispose());
+        disposeFrame(structure);
       }
       structure = frame(rack);
       scene.add(structure);
@@ -134,6 +195,7 @@ export function createView(canvas, select) {
       active.position.set(0,position(u),front-device.depth/2);
       if (marker.visible) marker.position.set(device.sockets[socket],position(u),front-device.depth-13);
     }
+    if (appearance !== 'colour') style(appearance);
     if (changed || (!item && !structure.visible)) {
       orient('iso',item);
       document.querySelector('[data-view="iso"]').setAttribute('aria-pressed','true');
@@ -153,5 +215,9 @@ export function createView(canvas, select) {
     const hit = ray.intersectObjects(objects.filter(obj=>obj.visible),true)[0];
     if (hit) select(hit.object.parent.userData.u);
   });
-  return {update,orient};
+  function fit() {
+    orient(structure.visible ? (cameraMode==='free'?'iso':cameraMode) :
+      cameraMode==='face'?'face':'detail',selected,selectedSocket);
+  }
+  return {update,orient,style,setGrid,fit};
 }
