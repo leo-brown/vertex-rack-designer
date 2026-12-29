@@ -1,0 +1,9 @@
+*.json
+!package.json
+*.stl
+*.step
+*.3mf
+*.zip
+.DS_Store
+.env*
+node_modules/

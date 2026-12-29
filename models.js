@@ -1,0 +1,267 @@
+import * as THREE from './vendor/three.module.js';
+import {devices, pitch, position} from './rack.js';
+
+const cube = new THREE.BoxGeometry();
+const cylinder = new THREE.CylinderGeometry(0.5, 0.5, 1, 24);
+const materials = new Map();
+const metal = 0xbac1c9, black = 0x10151b, dark = 0x303944;
+const models = new Map();
+
+function inlet() {
+  const shape = new THREE.Shape();
+  const corners = [[-13,-10],[13,-10],[13,10],[-13,10]];
+  const opening = [[-10,-7],[10,-7],[10,3],[6,7],[-6,7],[-10,3]];
+  const hole = new THREE.Path();
+  for (const [path,points] of [[shape,corners],[hole,opening]]) {
+    path.moveTo(...points[0]);
+    for (const point of points.slice(1)) path.lineTo(...point);
+    path.closePath();
+  }
+  shape.holes.push(hole);
+  return new THREE.ExtrudeGeometry(shape,{depth:5,bevelEnabled:false});
+}
+const socketHousing = inlet();
+
+function material(color) {
+  if (!materials.has(color)) materials.set(color, new THREE.MeshStandardMaterial({
+    color, metalness: 0.24, roughness: 0.53
+  }));
+  return materials.get(color);
+}
+
+// A device is built once. Instancing keeps repeated ports, screws and rail holes inexpensive.
+function builder() {
+  const batches = new Map();
+  const group = new THREE.Group();
+  function add(geometry, color, x, y, z, w, h, d, angle = 0) {
+    const key = geometry.uuid + color;
+    if (!batches.has(key)) batches.set(key, {geometry, color, matrices:[]});
+    const matrix = new THREE.Matrix4().makeRotationZ(angle);
+    matrix.scale(new THREE.Vector3(w,h,d)).setPosition(x,y,z);
+    batches.get(key).matrices.push(matrix);
+  }
+  function box(x,y,z,w,h,d,color,angle) {
+    add(cube,color,x,y,z,w,h,d,angle);
+  }
+  function disk(x,y,z,r,d,color) {
+    add(cylinder,color,x,y,z,r*2,d,r*2);
+    const matrices = batches.get(cylinder.uuid + color).matrices;
+    matrices.at(-1).multiply(new THREE.Matrix4().makeRotationX(Math.PI/2));
+  }
+  function finish() {
+    for (const {geometry,color,matrices} of batches.values()) {
+      const mesh = new THREE.InstancedMesh(geometry, material(color), matrices.length);
+      matrices.forEach((matrix,i)=>mesh.setMatrixAt(i,matrix));
+      group.add(mesh);
+    }
+    return group;
+  }
+  return {box,disk,finish,group};
+}
+
+function labels(group, z, rear, color, paint) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 2048;
+  canvas.height = 192;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(4,4);
+  ctx.translate(256,24);
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  paint((text,x,y,size=3,bold=false)=>{
+    ctx.font = (bold ? 'bold ' : '') + size + 'px Arial';
+    ctx.fillText(text, x, -y);
+  });
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(512,48),
+    new THREE.MeshBasicMaterial({map, transparent:true, depthWrite:false}));
+  mesh.position.z = z;
+  if (rear) mesh.rotation.y = Math.PI;
+  group.add(mesh);
+}
+
+function front(b, type, device) {
+  const {box,disk,group} = b;
+  const olt = type === 'olt', router = type === 'router';
+  const face = olt ? 0x303236 : 0xe6e7e9;
+  const markings = [];
+  function cage(x,y,width,number,kind = 'optic') {
+    const ethernet = kind === 'RJ45';
+    const height = ethernet ? 12.8 : 9.8;
+    box(x,y,1.4,width+2,height+2,3,metal);
+    box(x,y,3,width,height,0.6,black);
+    box(x,y+height/2-0.8,3.5,width-1,0.65,0.5,0x7d8994);
+    box(x,y-height/2+0.7,3.6,width-1,0.8,0.6,0x4e545b);
+    if (ethernet) {
+      box(x,y-5,3.6,6,3,1,black);
+      for (let i=0;i<8;i++) box(x-3.5+i,y+3.8,3.5,0.5,2.6,0.5,0xc6a157);
+    } else {
+      for (const side of [-1,1]) box(x+side*(width/2-0.6),y,3.7,0.55,6,0.8,metal);
+      box(x,y+3.1,3.4,width-3,0.8,0.4,0x4e5358);
+    }
+    if (number) markings.push([number,x,y>0 ? 16 : -16,3.4]);
+  }
+  function pair(x,w,n) {
+    cage(x,-7,w,n);
+    cage(x,7,w,n+1);
+    disk(x-3,0,3,1.2,1,0x529c6d);
+    disk(x+3,0,3,1.2,1,0x67747a);
+  }
+  function network(x) {
+    cage(x,7,15,'Console','RJ45');
+    cage(x,-7,15,'Mgmt','RJ45');
+  }
+  for (const side of [-1,1]) {
+    box(side*231,0,-1,20.6,device.height,2,face);
+    for (const y of [-15.875,15.875]) {
+      box(side*232.55,y,0.2,11,6,0.6,dark);
+      disk(side*232.55,y,1,4.6,2,0x79828b);
+      box(side*232.55,y,2.1,6,0.9,0.4,black,0.6);
+      box(side*232.55,y,2.1,6,0.9,0.4,black,-0.97);
+    }
+  }
+  if (olt) {
+    [24.6,53.4,81.9,110.4].forEach((x,i)=>pair(x,14,i*2+1));
+    pair(147,14,9);
+    network(184);
+    for (let i=0;i<8;i++) disk(-133+i*6,0,0.6,1.6,1,i===0?0x53caff:0x677789);
+    for (let i=0;i<5;i++) for (const y of [-3,3]) disk(-85+i*10,y,0.6,1.6,1,0x687781);
+    markings.push(['UFiber',-170,4,9,true],['OLT',-170,-6,5],['GPON',66,19,3],['SFP+',147,19,3]);
+    disk(-203,0,0.5,2.5,1,0x5cc8fc);
+  } else {
+    if (router) {
+      cage(-197,-9,20,1);
+      cage(-171,-9,20,2);
+      for (let i=0;i<6;i++) pair(-144+21.5*i,14,i*2+1);
+      network(-9);
+      for (let i=0;i<41;i++) {
+        const x = -214+i*10.5;
+        box(x,18,0.45,6.4,1.1,0.9,black,0.74);
+        box(x+5,18,0.45,6.4,1.1,0.9,black,-0.74);
+      }
+    } else {
+      for (let i=0;i<12;i++) pair(-198.6+14.5*i+Math.floor(i/4)*5,12.7,i*2+1);
+      pair(-4,19,1);
+      network(21);
+      box(43,-5,1,9,15,2,metal);
+      box(43,-5,2.2,6,12.5,0.6,black);
+      box(43,-5,2.8,1.4,10,0.6,0xd8d9de);
+      markings.push(['Cloud Router Switch',187,12,5.1,true]);
+    }
+    const led = router ? 12 : 55;
+    ['USER','FAULT','PWR 2','PWR 1'].forEach((name,i)=>{
+      disk(led,7-i*5,0.7,1.6,1.4,[0x4fa993,0x9b575a,0x536273,0x5b99c9][i]);
+      markings.push([name,led+10,7-i*5,2.8]);
+    });
+    disk(led-7,-8,0.6,2,1,black);
+    markings.push(['MikroTik',185,router?6:-10,9,true],[device.model,181,router?-3:6,3.5]);
+  }
+  labels(group,0.25,false,olt?'#e2e5ed':'#202936',text=>markings.forEach(args=>text(...args)));
+}
+
+function rear(b, type, device) {
+  const {box,disk,group} = b;
+  const z = -device.depth;
+  const olt = type === 'olt', router = type === 'router';
+  const fans = olt ? [173,127,83] : router ? [-29,40,108,176] : [4,52,114];
+  for (const x of fans) {
+    if (router) {
+      box(x,0,z-1,60,41,2,0x90969e);
+      box(x+24,0,z-5,5,36,8,metal);
+      disk(x+24,0,z-10,2,3,black);
+    }
+    disk(x,0,z-3,17.5,2,black);
+    for (let i=0;i<9;i++) {
+      const a = i*Math.PI*2/9;
+      box(x+10*Math.cos(a),10*Math.sin(a),z-4.2,13,4,1,0x515b67,a+0.4);
+    }
+    for (const r of [6,10,14,17]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r,0.55,6,32),material(olt?0x888f96:metal));
+      ring.position.set(x,0,z-5);
+      group.add(ring);
+    }
+    disk(x,0,z-5,5,2,0x6f7882);
+    for (const y of [-16,16]) for (const side of [-1,1]) disk(x+side*17,y,z-3,2,2,metal);
+  }
+  if (olt) {
+    box(-153,0,z-1,70,38,2,0x242729);
+    box(-153,0,z-2,55,2,1,0x464d56);
+  }
+  for (const [index,x] of device.sockets.entries()) {
+    if (router || olt) {
+      box(x+11,0,z-1,62,40,2,olt?dark:0x888f95);
+      for (let i=0;i<6;i++) for (let j=0;j<7;j++) disk(x+14+i*4,15-j*5,z-2.5,1.6,1,black);
+    }
+    box(x,0,z-3,32,25,5,0x24272d);
+    const housing = new THREE.Mesh(socketHousing,material(black));
+    housing.position.set(x,0,z-5.5);
+    housing.rotation.y = Math.PI;
+    housing.name = 'IEC C14';
+    housing.userData.socket = index;
+    group.add(housing);
+    box(x,0,z-5.5,21,15,0.8,0x181a1e);
+    for (const side of [-1,1]) {
+
+      box(x+side*6,-2,z-8.5,1.8,4.6,5,metal);
+      disk(x+side*18,0,z-3,2,3,metal);
+    }
+    box(x,3,z-8.5,1.8,4.6,5,metal);
+    if (!olt) {
+      for (const side of [-1,1]) box(x+side*15,2,z-11,1,28,1,metal);
+      box(x,16,z-11,31,1,1,metal);
+    }
+  }
+  labels(group,z-0.3,true,olt?'#eee':'#212732',text=>{
+    device.sockets.forEach((x,i)=>text('PSU '+(i+1),-x,17,4,true));
+    if (olt) text('UF-OLT',-24,0,7,true);
+  });
+}
+
+export function equipment(type) {
+  if (models.has(type)) return models.get(type);
+  const device = devices[type], b = builder();
+  const color = type === 'olt' ? 0x383c42 : 0xd9dce0;
+  b.box(0,0,-device.depth/2,device.width,device.height,device.depth,color);
+  b.box(0,0,-1,device.width,device.height,2,type==='olt'?0x303236:0xe6e7e9);
+  for (const side of [-1,1]) {
+    b.box(side*(device.width/2+0.4),0,-device.depth/2,0.8,device.height-3,device.depth-4,color);
+    for (const z of [-22, -device.depth+22]) b.box(side*204,device.height/2,z,4,1,4,metal);
+    for (let i=0;i<24;i++) b.box(side*185,device.height/2+0.1,-28-i*4,22,0.3,1.9,dark);
+  }
+  front(b,type,device);
+  rear(b,type,device);
+  const model = b.finish();
+  models.set(type,model);
+  return model;
+}
+
+export function frame(rack) {
+  const {width,depth,inset,units} = rack;
+  const h = pitch*units;
+  const {box,finish} = builder();
+  const steel = 0x333e4b;
+  for (const side of [-1,1]) {
+    const x = side*(width/2-12);
+    for (const end of [-1,1]) {
+      const z = end*(depth/2-inset);
+      box(x,h/2,z-end*11,22,h,22,steel);
+      box(side*238,h/2,z-end*2,26,h,4,0x5b6979);
+      box(side*251,h/2,z-end*12,4,h,24,steel);
+      box(side*(width/2-2),h/2,z-end*11,2,h,22,0x485567);
+      for (let u=1;u<=units;u++) {
+        for (const dy of [-15.875,0,15.875]) box(side*232.55,position(u)+dy,z,9.4,9.4,1,black);
+        box(side*246,u*pitch,z+end*0.6,7,1.1,0.5,metal);
+      }
+    }
+    for (const y of [-12,h+12]) {
+      box(x,y,0,24,24,depth,steel);
+      box(0,y,side*(depth/2-12),width-48,24,24,steel);
+      box(x,y+12,0,14,1,depth-45,0x475769);
+    }
+    for (const z of [-depth/2+30,depth/2-30]) box(x,-30,z,30,12,30,black);
+  }
+  return finish();
+}

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vertex Rack Designer</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Vertex <span>Rack Designer</span></div>
+    <div class="actions">
+      <select id="layouts" aria-label="Saved racks"></select>
+      <button id="new">+ New rack</button>
+      <button id="import">Import</button>
+      <input type="file" id="file" accept=".json" hidden>
+      <button class="primary" id="export">Export JSON</button>
+    </div>
+  </header>
+  <main>
+    <aside class="left">
+      <section>
+        <div class="heading"><h2>Rack settings</h2><button id="settings" class="link">Edit</button></div>
+        <div class="summary" id="dimensions"></div>
+        <div class="dimensions"><span>Rail spacing</span><strong id="spacing"></strong></div>
+      </section>
+      <section>
+        <h2>Device library</h2>
+        <div id="catalog"></div>
+        <form id="add">
+          <label for="unit">Mount at</label>
+          <div class="stepper">U<input type="number" id="unit" min="1" required></div>
+          <button class="primary" id="place">Add device</button>
+        </form>
+        <p id="fit" role="status"></p>
+      </section>
+    </aside>
+    <section class="workspace" aria-label="3D rack">
+      <canvas id="scene" aria-label="Interactive 3D rack. Drag to orbit, scroll to zoom, click to select a device."></canvas>
+      <div class="toolbar">
+        <div class="modes">
+          <button data-view="iso" aria-pressed="true">3D</button>
+          <button data-view="front">Front</button>
+          <button data-view="rear">Rear</button>
+        </div>
+        <button id="fullscreen" title="Full screen" aria-label="Full screen">⛶</button>
+      </div>
+      <div class="hint">Drag to orbit · Scroll to zoom · Click to select</div>
+      <p id="notice" role="status"></p>
+    </section>
+    <aside class="right">
+      <section>
+        <div class="heading"><h2>Rack contents</h2><span id="usage"></span></div>
+        <div id="bar"></div>
+        <div id="contents"></div>
+      </section>
+      <section id="inspection" hidden>
+        <h2>Selected device</h2>
+        <h3 id="model"></h3>
+        <div class="heading"><button class="link" id="face">View front</button><button class="link" id="inspect">View rear</button></div>
+        <div class="dimensions"><span>Chassis depth</span><strong id="depth"></strong></div>
+        <div class="dimensions"><span>Rear clearance</span><strong id="clearance"></strong></div>
+        <form id="move">
+          <label for="destination">Position</label>
+          <div class="stepper">U<input id="destination" type="number" min="1" required></div>
+          <button>Move</button>
+        </form>
+        <h3>Rear power</h3>
+        <div id="power"></div>
+        <div class="heading"><a target="_blank" rel="noopener" id="spec">Specifications ↗</a><button class="link danger" id="remove">Remove</button></div>
+      </section>
+    </aside>
+  </main>
+  <dialog id="dialog">
+    <form id="configure">
+      <h2 id="title"></h2>
+      <label>Rack name<input name="name" required maxlength="80"></label>
+      <div class="fields">
+        <label>Height (U)<input name="units" type="number" required></label>
+        <label>Width (mm)<input name="width" type="number" required></label>
+        <label>Depth (mm)<input name="depth" type="number" required></label>
+        <label>Rail inset (mm)<input name="inset" type="number" required></label>
+      </div>
+      <p>Front and rear rails are set in equally from the frame edges.</p>
+      <p id="error" role="alert"></p>
+      <div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary">Save rack</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

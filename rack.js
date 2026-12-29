@@ -1,0 +1,70 @@
+export const pitch = 44.45;
+export const devices = {
+  olt: {
+    brand: 'Ubiquiti', model: 'UF-OLT', name: 'UFiber OLT8', type: 'GPON terminal',
+    width: 442.4, depth: 285.6, height: 43.7, sockets: [-79.5],
+    source: 'https://dl.ui.com/qsg/UF-OLT/UF-OLT_EN.html'
+  },
+  router: {
+    brand: 'MikroTik', model: 'CCR2216-1G-12XS-2XQ', name: 'CCR2216', type: 'Cloud Core Router',
+    width: 443, depth: 367, height: 44, sockets: [173, 110],
+    source: 'https://mikrotik.com/product/ccr2216_1g_12xs_2xq'
+  },
+  switch: {
+    brand: 'MikroTik', model: 'CRS326-24S+2Q+RM', name: 'CRS326-24S+2Q', type: 'Cloud Router Switch',
+    width: 443, depth: 200, height: 44, sockets: [190, 106],
+    source: 'https://mikrotik.com/product/crs326_24s_2q_rm'
+  }
+};
+
+export function newRack(name = 'Rack 1') {
+  return {name, units: 42, width: 600, depth: 800, inset: 42, items: []};
+}
+
+export const limits = {units:[1,60], width:[500,1200], depth:[200,1500], inset:[0,200]};
+export const clearance = rack => rack.depth - 2 * rack.inset;
+export const position = u => (u - 0.5) * pitch;
+
+export function validate(rack) {
+  if (!rack || typeof rack.name !== 'string' || !rack.name.trim() || rack.name.length > 80 ||
+      !Array.isArray(rack.items)) throw Error('Invalid rack layout.');
+  for (const [key,[min,max]] of Object.entries(limits)) {
+    if (!Number.isInteger(rack[key]) || rack[key] < min || rack[key] > max)
+      throw Error(`${key} must be between ${min} and ${max}.`);
+  }
+  if (clearance(rack) < 100) throw Error('Leave at least 100 mm between the mounting rails.');
+  const used = new Set();
+  for (const item of rack.items) {
+    if (!item || !Object.hasOwn(devices, item.type)) throw Error('Unknown device.');
+    if (!Number.isInteger(item.u) || item.u < 1 || item.u > rack.units)
+      throw Error(`Choose a position between U1 and U${rack.units}.`);
+    if (used.has(item.u)) throw Error(`U${item.u} is occupied.`);
+    used.add(item.u);
+    const device = devices[item.type];
+    if (device.depth > clearance(rack))
+      throw Error(`${device.name} needs ${device.depth} mm between the rails. Increase the depth or reduce the inset.`);
+  }
+  return rack;
+}
+
+export function freeUnit(rack) {
+  for (let u = rack.units; u > 0; u--) {
+    if (!rack.items.some(item => item.u === u)) return u;
+  }
+  return null;
+}
+
+export function insert(rack, type, u) {
+  return validate({...rack, items: [...rack.items, {type, u}]});
+}
+
+export function move(rack, from, to) {
+  return validate({...rack, items: rack.items.map(item => item.u === from ? {...item, u:to} : item)});
+}
+
+export function readLayout(data) {
+  if (data?.version !== 1) throw Error('Choose a Vertex Rack Designer layout file.');
+  const rack = validate(data.rack);
+  const {name, units, width, depth, inset, items} = rack;
+  return {name, units, width, depth, inset, items:items.map(({type,u})=>({type,u}))};
+}

@@ -1,0 +1,228 @@
+import {devices, newRack, limits, clearance, validate, freeUnit, insert, move, readLayout} from './rack.js';
+import {createView, previews} from './view.js';
+
+const $ = id => document.getElementById(id);
+const key = 'vertex-rack-designer-v1';
+const mm = n => n.toLocaleString('en-GB') + ' mm';
+let racks = [newRack()], index = 0, selected = null, socket = null, type = 'olt';
+let creating = false, view;
+const rack = () => racks[index];
+const current = () => rack().items.find(item=>item.u===selected);
+
+function notify(message='') {
+  $('notice').textContent = message;
+}
+
+function save() {
+  try {
+    localStorage.setItem(key,JSON.stringify({racks,index}));
+    notify();
+  } catch {
+    notify('Local storage unavailable. Export your layout to keep it.');
+  }
+}
+
+function button(text,action) {
+  const el = document.createElement('button');
+  el.type = 'button';
+  el.textContent = text;
+  el.onclick = action;
+  return el;
+}
+
+function orient(mode) {
+  for (const el of document.querySelectorAll('[data-view]'))
+    el.setAttribute('aria-pressed',el.dataset.view===mode);
+  view?.orient(mode,current(),socket);
+}
+
+function select(u) {
+  selected = u;
+  socket = null;
+  render();
+}
+
+function fit() {
+  const device = devices[type];
+  const u = $('unit').valueAsNumber;
+  let message = '';
+  try {
+    if (freeUnit(rack())===null) throw Error('This rack is full.');
+    insert(rack(),type,u);
+  } catch (error) {
+    message = error.message;
+  }
+  $('fit').textContent = message;
+  $('place').disabled = !!message;
+}
+
+function render() {
+  const r = rack();
+  const item = current();
+  $('layouts').replaceChildren(...racks.map((layout,i)=>new Option(layout.name,i)));
+  $('layouts').value = index;
+  $('dimensions').textContent = `${r.units}U  ·  ${r.width} × ${r.depth} mm`;
+  $('spacing').textContent = mm(clearance(r));
+  $('usage').textContent = `${r.items.length} / ${r.units} U`;
+  $('bar').style.setProperty('--used',100*r.items.length/r.units+'%');
+  $('unit').max = $('destination').max = r.units;
+  $('unit').value = freeUnit(r) ?? '';
+  fit();
+  const list = $('contents');
+  list.replaceChildren();
+  if (!r.items.length) list.textContent = 'Choose a device and mounting position to start.';
+  for (const part of [...r.items].sort((a,b)=>b.u-a.u)) {
+    const el = button(devices[part.type].name,()=>select(part.u));
+    const tag = document.createElement('span');
+    tag.textContent = 'U'+part.u;
+    el.prepend(tag);
+    el.setAttribute('aria-pressed',part.u===selected);
+    list.append(el);
+  }
+  $('inspection').hidden = !item;
+  if (item) {
+    const device = devices[item.type];
+    $('model').textContent = device.brand+' '+device.model;
+    $('depth').textContent = mm(device.depth);
+    $('clearance').textContent = mm(clearance(r)-device.depth);
+    $('destination').value = item.u;
+    $('spec').href = device.source;
+    $('power').replaceChildren(...device.sockets.map((x,i)=>{
+      const el = button('PSU '+(i+1)+' · IEC C14',()=>{
+        socket = i;
+        render();
+        orient('detail');
+      });
+      el.setAttribute('aria-pressed',i===socket);
+      return el;
+    }));
+  }
+  view?.update(r,selected,socket);
+}
+
+function apply(next,u = null) {
+  racks[index] = next;
+  save();
+  select(u);
+}
+
+function openRack(i) {
+  index = i;
+  apply(rack());
+  orient('iso');
+}
+
+function configure(isNew) {
+  creating = isNew;
+  const values = isNew ? newRack('Rack '+(racks.length+1)) : rack();
+  $('title').textContent = isNew ? 'New rack' : 'Edit rack';
+  $('error').textContent = '';
+  const inputs = $('configure').elements;
+  inputs.name.value = values.name;
+  for (const [field,[min,max]] of Object.entries(limits)) {
+    Object.assign(inputs[field],{min,max,value:values[field]});
+  }
+  $('dialog').showModal();
+}
+
+$('configure').onsubmit = event => {
+  event.preventDefault();
+  const form = event.target.elements;
+  const next = {name:form.name.value.trim(),items:creating?[]:rack().items};
+  for (const field of Object.keys(limits)) next[field] = form[field].valueAsNumber;
+  try {
+    validate(next);
+    if (creating) index = racks.length;
+    $('dialog').close();
+    apply(next,creating?null:selected);
+    orient('iso');
+  } catch (error) {
+    $('error').textContent = error.message;
+  }
+};
+
+$('new').onclick = ()=>configure(true);
+$('settings').onclick = ()=>configure(false);
+$('cancel').onclick = ()=>$('dialog').close();
+$('layouts').onchange = event=>openRack(Number(event.target.value));
+$('export').onclick = ()=>{
+  const data = JSON.stringify({version:1,rack:rack()},null,2);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([data],{type:'application/json'}));
+  a.download = rack().name+'.json';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+$('import').onclick = ()=>$('file').click();
+$('file').onchange = async event=>{
+  const file = event.target.files[0];
+  if (!file) return;
+  try {
+    const layout = readLayout(JSON.parse(await file.text()));
+    racks.push(layout);
+    openRack(racks.length-1);
+  } catch (error) {
+    notify('Import failed. '+error.message);
+  }
+  event.target.value = '';
+};
+
+for (const [id,device] of Object.entries(devices)) {
+  const el = button('',()=>{
+    type = id;
+    for (const card of $('catalog').children) card.setAttribute('aria-pressed',card===el);
+    fit();
+  });
+  el.dataset.device = id;
+  el.setAttribute('aria-pressed',id===type);
+  el.innerHTML = `<img alt=""><span><small>${device.brand}</small><strong>${device.name}</strong><small>${device.type}</small></span>`;
+  $('catalog').append(el);
+}
+$('unit').oninput = fit;
+$('add').onsubmit = event=>{
+  event.preventDefault();
+  const u = $('unit').valueAsNumber;
+  apply(insert(rack(),type,u),u);
+};
+$('move').onsubmit = event=>{
+  event.preventDefault();
+  const u = $('destination').valueAsNumber;
+  try { apply(move(rack(),selected,u),u); }
+  catch (error) { notify(error.message); }
+};
+$('remove').onclick = ()=>apply({...rack(),items:rack().items.filter(item=>item.u!==selected)});
+for (const [id,mode] of [['inspect','detail'],['face','face']]) {
+  $(id).onclick = ()=>{
+    socket = null;
+    render();
+    orient(mode);
+  };
+}
+for (const el of document.querySelectorAll('[data-view]')) el.onclick = ()=>{
+  socket = null;
+  render();
+  orient(el.dataset.view);
+};
+$('fullscreen').onclick = ()=>document.fullscreenElement ? document.exitFullscreen() :
+  document.querySelector('.workspace').requestFullscreen();
+if (!document.fullscreenEnabled) $('fullscreen').hidden = true;
+
+try {
+  const saved = JSON.parse(localStorage.getItem(key));
+  if (saved) {
+    const restored = saved.racks.map(validate);
+    if (restored[saved.index]) {
+      racks = restored;
+      index = saved.index;
+    }
+  }
+} catch {
+  notify('Could not restore the saved racks. Import a layout to continue.');
+}
+try {
+  view = createView($('scene'),select);
+  previews();
+} catch {
+  notify('3D view requires WebGL. Rack editing and export are available.');
+}
+render();
