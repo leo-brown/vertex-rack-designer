@@ -89,7 +89,7 @@ test('two-post feet span the centre and both sides, forward and back',()=>{
   model.updateMatrixWorld(true);
   for (const z of [-365,365]) for (const x of [-225,0,225]) {
     const ray = new Raycaster(new Vector3(x,10,z),new Vector3(0,-1,0));
-    assert.ok(Math.abs(ray.intersectObject(model)[0]?.point.y+28)<0.001);
+    assert.ok(Math.abs(ray.intersectObject(model)[0]?.point.y+2*44.45-8)<0.001);
   }
   disposeFrame(model);
 });

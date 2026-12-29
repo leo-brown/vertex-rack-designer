@@ -118,7 +118,7 @@ body:has(#gallery:not([hidden])) { background:#f2f6fc; min-height:100dvh }
 dialog { border:none; padding:26px; border-radius:14px; width:min(410px,94vw); color:inherit; box-shadow:0 18px 75px #0d254737 }
 dialog::backdrop { background:#12274366 }
 dialog label { display:grid; gap:5px; margin-top:16px; font-size:13px }
-#open-field { display:flex; align-items:center; gap:6px; cursor:pointer }
+#plates-field,#open-field { display:flex; align-items:center; gap:6px; cursor:pointer }
 #open-field input { margin:0; accent-color:var(--blue) }
 .fields,.styles { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 14px }
 .styles { padding:0; margin:16px 0 0; border:0; font-size:13px }
@@ -149,4 +149,52 @@ dialog p,dialog .actions { margin-top:16px }
   #catalog { grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); max-height:none }
   aside section { padding:18px }
   .hint { bottom:8px }
+}
+
+#rooms { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr)); gap:16px; margin-top:22px }
+#rooms:empty { display:none }
+#rooms button { display:flex; align-items:center; gap:18px; padding:15px; text-align:left; font-weight:400; color:var(--muted); overflow-wrap:anywhere }
+#rooms strong { display:block; margin-bottom:5px; font-size:17px; color:#142741 }
+#rooms svg { flex:none; width:33%; height:98px; background:#eaf1f9; border-radius:6px; padding:6px }
+#room-editor { display:grid; grid-template-columns:minmax(0,1fr) 315px; height:calc(100dvh - 72px) }
+#room-editor aside { display:block; grid-column:auto }
+#room-editor section { padding:17px 19px }
+#room-editor aside .actions { margin:12px 0 6px; display:grid; grid-template-columns:minmax(0,1fr) auto }
+#room-editor aside button { margin:0 }
+#room-editor label:not(.grid-toggle) { display:grid; gap:4px; margin-top:10px; color:#526782; font-size:12px }
+#room-editor aside input,#room-editor aside select { width:100%; color:#183452; padding:8px; font-size:14px }
+#room-editor h2 { overflow-wrap:anywhere }
+#room-editor p,#placements { margin-top:9px }
+#room-count { font-weight:600; color:#126a70 }
+#room-error,#room-status { color:#b6313b }
+#projection { color:#915414 }
+#open-linked { width:100% }
+#room-hint { position:absolute; bottom:15px; left:5%; width:90%; text-align:center; pointer-events:none; color:#425975 }
+#floor { position:absolute; inset:100px 45px 72px; display:grid; place-items:center }
+#plan { position:relative; background:white; box-shadow:0 0 0 3px #5c728f,0 10px 28px #1a345624 }
+#plan::before,#plan::after { position:absolute; font-size:12px; font-weight:600; color:#455e7c; white-space:nowrap }
+#plan::before { content:attr(data-width); top:-26px; left:50%; transform:translateX(-50%) }
+#plan::after { content:attr(data-depth); left:-26px; top:50%; writing-mode:vertical-rl; transform:translateY(-50%) rotate(180deg) }
+#plan.lines { background-image:linear-gradient(#dce6f0 1px,transparent 1px),linear-gradient(90deg,#dce6f0 1px,transparent 1px) }
+#plan button { position:absolute; touch-action:none; cursor:grab; padding:0; border-radius:3px; background:#193d60; color:white; border:1px solid white; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+#plan button::after { content:""; position:absolute; inset:0; border:0 solid #39d7c2; border-bottom-width:5px; border-radius:2px }
+#plan [data-turn="1"]::after { border-width:0 5px 0 0 }
+#plan [data-turn="2"]::after { border-width:5px 0 0 }
+#plan [data-turn="3"]::after { border-width:0 0 0 5px }
+#plan .space { color:#774300; background:repeating-linear-gradient(135deg,#ffedc6 0 6px,#ffe0a2 6px 8px); border:1px dashed #b7750d }
+#plan .space::after { display:none }
+#plan button[aria-pressed=true] { z-index:1; outline:3px solid #2168ee; outline-offset:1px }
+#plan button:active { cursor:grabbing }
+#plan button.invalid { background:#b3323d; color:white; outline-color:#b3323d }
+@media(max-width:1050px) {
+  #room-stage { height:100%; min-height:0 }
+  header .actions { flex-wrap:wrap }
+}
+@media(max-width:780px) {
+  #room-editor { display:block; height:auto }
+  #room-stage { height:62dvh; min-height:420px }
+  #room-stage:fullscreen,#room-stage.full-screen { height:100dvh }
+  #floor { inset:126px 28px 68px }
+  #plan button { font-size:10px }
+  #room-hint { font-size:11px }
 }

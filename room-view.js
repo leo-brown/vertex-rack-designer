@@ -1,0 +1,197 @@
+import * as T from './vendor/three.module.js';
+import {OrbitControls} from './vendor/OrbitControls.js';
+import {footprint} from './room.js';
+import {baseHeight,centreY,mountingPlane} from './rack.js';
+import {frame,equipment,disposeFrame,setStatusLight,moduleLabels} from './models.js';
+
+export function roomView(canvas,onSelect) {
+  const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
+  renderer.setPixelRatio(Math.min(2,devicePixelRatio));
+  const scene=new T.Scene();
+  const camera=new T.PerspectiveCamera(41,1,5,500000);
+  const orbit=new OrbitControls(camera,canvas);
+  orbit.maxPolarAngle=Math.PI/2-0.012;
+  orbit.minDistance=250;
+  orbit.screenSpacePanning=true;
+  const render=()=>renderer.render(scene,camera);
+  orbit.addEventListener('change',render);
+  scene.add(new T.HemisphereLight(0xffffff,0xbfcde2,2.2));
+  for (const [x,y,z,power] of [[-4,6,3,2.1],[4,3,-2,1.6]]) {
+    const lamp=new T.DirectionalLight(0xffffff,power);
+    lamp.position.set(x,y,z);
+    scene.add(lamp);
+  }
+
+  const root=new T.Group(), unit=new T.BoxGeometry(), plane=new T.PlaneGeometry();
+  scene.add(root);
+  let room,grid,groups=[],targets=[],tags=[],cleanup=[],mode='orbit';
+  const materials=new Map();
+  function block(x,y,z,w,h,d,color,opacity=1) {
+    const key=color+':'+opacity;
+    if (!materials.has(key)) materials.set(key,new T.MeshStandardMaterial({
+      color,roughness:0.85,opacity,transparent:opacity<1,depthWrite:opacity===1
+    }));
+    const box=new T.Mesh(unit,materials.get(key));
+    box.scale.set(w,h,d);
+    box.position.set(x,y,z);
+    root.add(box);
+    return box;
+  }
+  function badge(text,x,y,z,reserved) {
+    const c=document.createElement('canvas');
+    c.width=512; c.height=128;
+    const ctx=c.getContext('2d');
+    ctx.font='bold 61px sans-serif';
+    const width=Math.min(506,ctx.measureText(text).width+86);
+    ctx.fillStyle=reserved?'#96600c':'#142d4b';
+    ctx.beginPath();
+    ctx.roundRect(256-width/2,7,width,114,26);
+    ctx.fill();
+    ctx.fillStyle='#ffffff';
+    ctx.textAlign='center';
+    ctx.textBaseline='middle';
+    ctx.fillText(text,256,66,430);
+    const map=new T.CanvasTexture(c);
+    map.colorSpace=T.SRGBColorSpace;
+    const mat=new T.SpriteMaterial({map,depthTest:false,depthWrite:false,sizeAttenuation:false});
+    const label=new T.Sprite(mat);
+    label.renderOrder=5;
+    label.position.set(x,y,z);
+    root.add(label);
+    tags.push(label);
+    cleanup.push(()=>{map.dispose();mat.dispose();});
+    return label;
+  }
+  function scaleTags() {
+    const size=17/Math.max(300,canvas.clientHeight);
+    for (const tag of tags) tag.scale.set(size*4,size,1);
+  }
+  function clear() {
+    for (const fn of cleanup) fn();
+    cleanup=[];groups=[];targets=[];tags=[];
+    root.clear();
+    room=null;
+    renderer.renderLists.dispose();
+  }
+  function draw(next,racks,selected,showGrid,showLabels) {
+    clear();
+    room=next;
+    const {width:w,depth:d,height:h}=room;
+    block(w/2,-40,d/2,w+36,72,d+36,0x586879);
+    block(w/2,-2,d/2,w,4,d,0xc0cbd4);
+    // Inward-facing walls disappear when the camera moves behind them.
+    const wallMaterial=new T.MeshStandardMaterial({color:0xe2e8f0});
+    cleanup.push(()=>wallMaterial.dispose());
+    for (const [x,z,angle,span] of [[w/2,0,0,w],[0,d/2,Math.PI/2,d],[w,d/2,-Math.PI/2,d]]) {
+      const wall=new T.Mesh(plane,wallMaterial);
+      wall.rotation.y=angle;
+      wall.scale.set(span,h,1);
+      wall.position.set(x,h/2,z);
+      root.add(wall);
+      block(x,30,z,angle?12:span,60,angle?span:12,0x8195a8);
+    }
+    const lines=[];
+    const step=Math.max(w,d)>20000?1000:250;
+    for(let x=0;x<=w;x+=step) lines.push(x,2,0,x,2,d);
+    for(let z=0;z<=d;z+=step) lines.push(0,2,z,w,2,z);
+    const geom=new T.BufferGeometry();
+    geom.setAttribute('position',new T.Float32BufferAttribute(lines,3));
+    const mat=new T.LineBasicMaterial({color:0x70859a,transparent:true,opacity:0.36});
+    grid=new T.LineSegments(geom,mat);
+    grid.visible=showGrid;
+    root.add(grid);
+    cleanup.push(()=>{geom.dispose();mat.dispose();});
+    room.places.forEach((p,i)=>{
+      const b=footprint(p,racks),r=b.rack;
+      const x=b.x+b.width/2,z=b.z+b.depth/2;
+      const target=block(x,b.height/2+4,z,b.width,b.height||18,b.depth,0x146afa,0.10);
+      target.visible=false;
+      target.userData.index=i;
+      targets.push(target);
+      const highlight=block(x,5,z,b.width+38,8,b.depth+38,0x2070ee);
+      groups.push({target,highlight});
+      if (r) {
+        const g=new T.Group(),f=frame(r);
+        g.add(f);
+        g.position.set(x,baseHeight(r),z);
+        g.rotation.y=p.turn*Math.PI/2;
+        root.add(g);
+        cleanup.push(()=>disposeFrame(f));
+        for (const item of r.items) {
+          const obj=equipment(item.type,item).clone();
+          if (item.type==='olt') setStatusLight(obj,item.statusLed);
+          if (item.modules) moduleLabels(obj,item.modules);
+          obj.position.set(0,centreY(item),mountingPlane(r));
+          g.add(obj);
+          cleanup.push(()=>{
+            for(const mesh of obj.children) {
+              if (mesh.isInstancedMesh) mesh.dispose();
+              if (mesh.name==='Module labels') {
+                mesh.material.map.dispose();mesh.material.dispose();mesh.geometry.dispose();
+              }
+            }
+          });
+        }
+      } else {
+        block(x,8,z,b.width,12,b.depth,0xe2a138);
+        block(x,15,z,Math.max(1,b.width-32),4,Math.max(1,b.depth-32),0xffe3a6);
+      }
+      const title=r?b.name:b.name+' · '+p.width+' mm';
+      const label=badge(title,x,b.height+120,z,!r);
+      label.userData.index=i;
+      label.visible=showLabels;
+    });
+    scaleTags();
+    select(selected);
+  }
+  function select(index) {
+    groups.forEach(({target,highlight},i)=>{
+      target.visible=highlight.visible=i===index;
+    });
+    render();
+  }
+  function fit(preset=mode) {
+    if (!room || !canvas.clientHeight) return;
+    mode=preset;
+    const {width:w,depth:d,height:h}=room;
+    const centre=orbit.target.set(w/2,h*0.39,d/2);
+    const dir=(mode==='aisle'?new T.Vector3(0,0.055,1):new T.Vector3(.09,.93,1.15)).normalize();
+    const right=new T.Vector3().crossVectors(camera.up,dir).normalize();
+    const up=new T.Vector3().crossVectors(dir,right);
+    const tan=Math.tan(camera.fov*Math.PI/360);
+    let distance=0;
+    for (const x of [0,w]) for (const y of [0,h]) for (const z of [0,d]) {
+      const v=new T.Vector3(x,y,z).sub(centre);
+      distance=Math.max(distance,v.dot(dir)+Math.max(Math.abs(v.dot(right))*1.13/camera.aspect,Math.abs(v.dot(up))*1.28)/tan);
+    }
+    camera.position.copy(centre).addScaledVector(dir,distance);
+    orbit.update();
+    render();
+  }
+  function resize() {
+    const w=canvas.clientWidth,h=canvas.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w,h,false);
+    camera.aspect=w/h;
+    camera.updateProjectionMatrix();
+    scaleTags();
+    fit();
+  }
+  new ResizeObserver(resize).observe(canvas);
+  resize();
+  let start;
+  canvas.addEventListener('pointerdown',e=>{start=[e.clientX,e.clientY];});
+  canvas.addEventListener('pointerup',e=>{
+    if (!start || Math.hypot(e.clientX-start[0],e.clientY-start[1])>5 || e.button!==0) return;
+    const rect=canvas.getBoundingClientRect();
+    const ray=new T.Raycaster();
+    ray.setFromCamera(new T.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),camera);
+    const hit=ray.intersectObjects(tags.filter(t=>t.visible),false)[0] || ray.intersectObjects(targets,false)[0];
+    if (hit) onSelect(hit.object.userData.index);
+  });
+  return {draw,select,fit,clear,resize,options(showGrid,showLabels){
+    grid.visible=showGrid;
+    for(const tag of tags)tag.visible=showLabels;
+    render();
+  }};
+}

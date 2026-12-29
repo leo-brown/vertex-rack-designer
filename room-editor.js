@@ -1,0 +1,289 @@
+import {roomView} from './room-view.js';
+import {checkRoom,newRoom,footprint,readRoom,roomFile,firstFree,projectionWarnings,faces} from './room.js';
+
+const $=id=>document.getElementById(id);
+const number=n=>n.toLocaleString('en-GB');
+const mm=n=>number(n)+' mm';
+const count=room=>room.places.filter(p=>p.id).length;
+const quantity=(n,noun)=>n+' '+noun+(n===1?'':'s');
+
+export function setupRooms({rooms,rackMap,save,openRack}) {
+  const plan=$('plan'), canvas=$('room-scene');
+  const grid=$('room-grid'), labels=$('room-labels');
+  const status=message=>$('room-status').textContent=message;
+  let current=-1,selected=-1,mode='orbit',view,racks,dirty=true;
+  const room=()=>rooms[current];
+  const active=()=>!$('room-editor').hidden;
+  const currentPlace=()=>room().places[selected];
+  const isPlan=()=>mode==='plan';
+  faces.forEach((name,i)=>$('facing').add(new Option(name,i)));
+
+  function gallery() {
+    close();
+    $('back-room').hidden=true;
+    $('new-room').hidden=false;
+    racks=rackMap();
+    $('rooms').replaceChildren(...rooms.map((r,i)=>{
+      const card=document.createElement('button');
+      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      svg.setAttribute('viewBox',[0,0,r.width,r.depth].join(' '));
+      function rect(box,color) {
+        const el=document.createElementNS(svg.namespaceURI,'rect');
+        for (const [k,v] of Object.entries({x:box.x,y:box.z,width:box.width,height:box.depth,fill:color}))
+          el.setAttribute(k,v);
+        svg.append(el);
+      }
+      rect({...r,x:0,z:0},'white');
+      for(const p of r.places) {
+        const b=footprint(p,racks);
+        rect({...b,width:b.width*.97,depth:b.depth*.97},p.id?'#21486d':'#ffbd58');
+      }
+      const info=document.createElement('span'), title=document.createElement('strong');
+      title.textContent=r.name;
+      info.append(title,'Data room · '+quantity(count(r),'rack'),document.createElement('br'),number(r.width)+' × '+mm(r.depth));
+      card.append(svg,info);
+      card.onclick=()=>open(i);
+      return card;
+    }));
+  }
+  function close() {
+    view?.clear();
+    $('room-editor').hidden=true;
+    $('new').hidden=$('import').hidden=false;
+  }
+  function open(i,selection=-1,preset='orbit') {
+    current=i;
+    selected=selection;
+    racks=rackMap();
+    $('gallery').hidden=$('new-room').hidden=$('paste-layout').hidden=true;
+    $('new').hidden=$('import').hidden=$('back-room').hidden=true;
+    $('browse').hidden=$('export').hidden=$('room-editor').hidden=false;
+    document.querySelector('main').hidden=true;
+    window.scrollTo(0,0);
+    dirty=true;
+    status('');
+    controls();
+    changeView(preset);
+  }
+  function changeView(next) {
+    mode=next;
+    if (!isPlan() && !view) {
+      try { view=roomView(canvas,select); }
+      catch {
+        mode='plan';
+        status('WebGL is unavailable. You can still edit the floor plan.');
+      }
+    }
+    canvas.hidden=isPlan();
+    $('floor').hidden=!isPlan();
+    $('room-fit').hidden=isPlan();
+    for (const b of document.querySelectorAll('[data-room]')) b.setAttribute('aria-pressed',b.dataset.room===mode);
+    $('room-hint').textContent=isPlan()?'Drag to move · 10 mm snap · Teal edge faces front · Entrance below':'Drag to orbit · Scroll to zoom · Select a rack · Move racks in Plan';
+    paint();
+    if (!isPlan()) { view.resize(); view.fit(mode); }
+  }
+  function paint() {
+    if (isPlan()) drawPlan();
+    else if (dirty) {
+      view.draw(room(),racks,selected,grid.checked,labels.checked);
+      dirty=false;
+    } else view.options(grid.checked,labels.checked);
+  }
+  for (const b of document.querySelectorAll('[data-room]')) b.onclick=()=>changeView(b.dataset.room);
+  grid.onchange=labels.onchange=paint;
+  $('room-fit').onclick=()=>view.fit(mode);
+  function select(index) {
+    selected=index;
+    status('');
+    inspector();
+    if (isPlan()) highlight();
+    else view.select(index);
+  }
+  function controls() {
+    const r=room();
+    $('room-name').textContent=r.name;
+    $('room-size').textContent=[r.width,r.depth,r.height].map(number).join(' × ')+' mm';
+    $('room-count').textContent=quantity(count(r),'rack')+' · '+quantity(r.places.length-count(r),'reserved space');
+    const choices=[...racks].filter(([id])=>!r.places.some(p=>p.id===id));
+    $('available').replaceChildren(...choices.map(([id,r])=>new Option(r.name+' · '+r.units+'U',id)));
+    $('add-rack').disabled=$('available').disabled=!choices.length;
+    if (!choices.length) $('available').add(new Option('All racks placed'));
+    $('placements').replaceChildren(new Option('Select a placement…','-1'),...r.places.map((p,i)=>
+      new Option(footprint(p,racks).name+(p.space?' · Reserved':''),i)));
+    $('projection').textContent=projectionWarnings(r,racks).join(' ');
+    inspector();
+  }
+  function inspector() {
+    $('placements').value=selected;
+    const p=currentPlace();
+    $('placement').hidden=!p;
+    if (!p) return;
+    const b=footprint(p,racks);
+    $('place-info').textContent=(b.rack?b.rack.name+' · '+b.rack.units+'U · '+(b.rack.style==='two-post'?'2-post':'4-post'):'Reserved')+
+      ' · '+b.width+' × '+mm(b.depth);
+    $('alias').value=p.label || p.space || '';
+    $('alias').placeholder=b.rack?.name || '';
+    $('alias').required=!!p.space;
+    $('open-linked').hidden=!!p.space;
+    $('reserved-size').hidden=!!p.id;
+    $('space-width').value=p.width??'';
+    $('space-depth').value=p.depth??'';
+    $('pos-x').value=p.x;
+    $('pos-z').value=p.z;
+    $('facing').value=p.turn;
+  }
+  function commit(next,index) {
+    checkRoom(next,racks);
+    rooms[current]=next;
+    selected=index;
+    status('');
+    save();
+    controls();
+    dirty=true;
+    paint();
+  }
+  function add(p) {
+    const r=room(), placed=firstFree(r,racks,{...p,turn:0});
+    commit({...r,places:[...r.places,placed]},r.places.length);
+    if (!isPlan()) changeView('plan');
+  }
+  function replace(p) {
+    const places=room().places.slice();
+    places[selected]=p;
+    return {...room(),places};
+  }
+  $('placements').onchange=e=>select(Number(e.target.value));
+  $('add-rack').onclick=()=>{
+    try { add({id:$('available').value}); } catch(e) {status(e.message);}
+  };
+  $('placement').onsubmit=e=>{
+    e.preventDefault();
+    const p={...currentPlace(),x:$('pos-x').valueAsNumber,z:$('pos-z').valueAsNumber,turn:Number($('facing').value)};
+    const name=$('alias').value.trim();
+    if (p.space) Object.assign(p,{space:name,width:$('space-width').valueAsNumber,depth:$('space-depth').valueAsNumber});
+    else if (name) p.label=name;
+    else delete p.label;
+    try { commit(replace(p),selected); } catch(e) {status(e.message);}
+  };
+  $('unplace').onclick=()=>commit({...room(),places:room().places.filter((_,i)=>i!==selected)},-1);
+  $('open-linked').onclick=()=>{
+    const id=currentPlace().id;
+    close();
+    openRack([...racks.keys()].indexOf(id));
+    $('back-room').hidden=false;
+  };
+  $('back-room').onclick=()=>open(current,selected,mode);
+
+  function settings(kind) {
+    const reserve=kind==='reserve', create=kind==='new';
+    const defaults=create?newRoom('Room '+(rooms.length+1)):reserve?{name:'Reserved',width:600,depth:600}:room();
+    const f=$('room-settings').elements;
+    $('room-heading').textContent=reserve?'Reserve floor space':create?'New data room':'Edit room';
+    $('room-save').textContent=reserve?'Reserve space':'Save room';
+    $('room-error').textContent='';
+    $('ceiling').hidden=f.height.disabled=reserve;
+    for (const key of ['name','width','depth','height']) f[key].value=defaults[key]??'';
+    $('room-settings').onsubmit=e=>{
+      e.preventDefault();
+      const dims={width:f.width.valueAsNumber,depth:f.depth.valueAsNumber};
+      const name=f.name.value.trim();
+      try {
+        if (reserve) add({...dims,space:name});
+        else {
+          const r={...defaults,...dims,name,height:f.height.valueAsNumber};
+          if (create) addRoom(r);
+          else { commit(r,selected); if (!isPlan()) view.fit(); }
+        }
+        $('room-dialog').close();
+      } catch(err) { $('room-error').textContent=err.message; }
+    };
+    $('room-dialog').showModal();
+  }
+  function addRoom(r) {
+    checkRoom(r,rackMap());
+    rooms.push(r);
+    open(rooms.length-1,-1,r.places.length?'orbit':'plan');
+    save();
+  }
+  $('new-room').onclick=()=>settings('new');
+  $('edit-room').onclick=()=>settings('edit');
+  $('reserve').onclick=()=>settings('reserve');
+  $('room-cancel').onclick=()=>$('room-dialog').close();
+
+  function resizePlan() {
+    if (!active() || !isPlan()) return;
+    const area=$('floor'),r=room();
+    const scale=Math.min(area.clientWidth/r.width,area.clientHeight/r.depth);
+    const step=Math.max(r.width,r.depth)>20000?1000:250;
+    Object.assign(plan.style,{width:r.width*scale+'px',height:r.depth*scale+'px',backgroundSize:step*scale+'px '+step*scale+'px'});
+  }
+  new ResizeObserver(resizePlan).observe($('floor'));
+  function highlight() {
+    [...plan.children].forEach((el,i)=>el.setAttribute('aria-pressed',i===selected));
+  }
+  function locate(el,p) {
+    el.style.left=p.x/room().width*100+'%';
+    el.style.top=p.z/room().depth*100+'%';
+  }
+  function drawPlan() {
+    const r=room();
+    plan.classList.toggle('lines',grid.checked);
+    plan.dataset.width=mm(r.width);
+    plan.dataset.depth=mm(r.depth);
+    resizePlan();
+    plan.replaceChildren(...r.places.map((p,i)=>{
+      const b=footprint(p,racks),el=document.createElement('button');
+      el.textContent=labels.checked?b.name:'';
+      el.title=b.name+' · '+b.width+' × '+mm(b.depth);
+      el.setAttribute('aria-label',b.name);
+      el.dataset.turn=p.turn;
+      if (p.space) el.className='space';
+      el.style.width=b.width/r.width*100+'%';
+      el.style.height=b.depth/r.depth*100+'%';
+      locate(el,p);
+      el.onclick=e=>{if (e.detail===0) select(i);};
+      el.onpointerdown=e=>{
+        if (e.button!==0 || !e.isPrimary) return;
+        el.setPointerCapture(e.pointerId);
+        select(i);
+        let next;
+        const scale=r.width/plan.getBoundingClientRect().width;
+        const snap=(v,d)=>Math.round((v+d*scale)/10)*10;
+        el.onpointermove=move=>{
+          if (move.pointerId!==e.pointerId) return;
+          const dx=move.clientX-e.clientX,dz=move.clientY-e.clientY;
+          if (!next && Math.hypot(dx,dz)<3) return;
+          next={...p,x:snap(p.x,dx),z:snap(p.z,dz)};
+          locate(el,next);
+          $('pos-x').value=next.x;
+          $('pos-z').value=next.z;
+          try { checkRoom(replace(next),racks); status(''); el.classList.remove('invalid'); }
+          catch(err) { status(err.message); el.classList.add('invalid'); }
+        };
+        el.onlostpointercapture=()=>{
+          el.onpointermove=el.onlostpointercapture=null;
+          if (next) { locate(el,p); el.classList.remove('invalid'); inspector(); }
+        };
+        el.onpointerup=up=>{
+          if (up.pointerId!==e.pointerId || !next) return;
+          try { commit(replace(next),i); } catch(err) { status(err.message); }
+        };
+      };
+      return el;
+    }));
+    highlight();
+  }
+  return {
+    gallery,active,
+    importRoom:data=>addRoom(readRoom(data,rackMap())),
+    exportRoom:()=>roomFile(room(),racks),
+    checkRack(id,next) {
+      const updated=rackMap();
+      updated.set(id,next);
+      for (const r of rooms) if (r.places.some(p=>p.id===id)) {
+        try { checkRoom(r,updated); }
+        catch(err) { throw Error(r.name+' · '+err.message); }
+      }
+    }
+  };
+}

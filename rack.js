@@ -82,6 +82,23 @@ export function newRack(name = 'Rack 1') {
 export const limits = {units:[1,60], width:[500,1200], depth:[200,1500], inset:[0,200]};
 export const postDepth = 76;
 export const isComms = rack => rack.style === 'two-post';
+// The mounting origin is the lower edge of usable U1.
+export const fixedPlates = r => isComms(r) || !!r.endPlates;
+export const baseHeight = rack => fixedPlates(rack) ? 2*pitch : 36;
+export const frameHeight = rack => baseHeight(rack)+rack.units*pitch+(fixedPlates(rack) ? pitch : 24);
+
+export function growRack(rack,units,at,fill) {
+  if (!Number.isInteger(at) || at<1 || at>rack.units+1 || !Number.isInteger(units) || units<=rack.units || units>limits.units[1])
+    throw Error('Choose a valid insertion point and height.');
+  const extra=units-rack.units;
+  const items=rack.items.map(item=>{
+    if (item.u<at && item.u+span(item.type)>at) throw Error('Cannot split a device across the new units.');
+    return item.u<at ? item : {...item,u:item.u+extra};
+  });
+  if (fill) for (let i=0;i<extra;i++) items.push({type:'blank',u:at+i});
+  return {...rack,units,items};
+}
+
 export const mountingPlane = rack => isComms(rack) ? postDepth/2 : rack.depth/2 - rack.inset;
 export const clearance = rack => isComms(rack) ? null : rack.depth - 2 * rack.inset;
 export const footMargin = (rack, device) => rack.depth/2 + mountingPlane(rack) - device.depth;
@@ -107,6 +124,7 @@ export function setModule(rack,u,index,label) {
 export function validate(rack) {
   if (!rack || typeof rack.name !== 'string' || !rack.name.trim() || rack.name.length > 80 ||
       !Array.isArray(rack.items)) throw Error('Invalid rack layout.');
+  if (rack.endPlates!==undefined && typeof rack.endPlates!=='boolean') throw Error('Invalid frame plates.');
   if (rack.openRear!==undefined && typeof rack.openRear!=='boolean') throw Error('Invalid rear opening.');
   if (rack.style !== 'four-post' && !isComms(rack)) throw Error('Unknown rack style.');
   for (const [key,[min,max]] of Object.entries(limits)) {
@@ -164,7 +182,7 @@ export function readLayout(data) {
   // Layouts saved before the style selector always used four posts.
   const rack = validate({style:'four-post', ...data.rack});
   const {name, style, units, width, depth, inset, items} = rack;
-  return {name, style, units, width, depth, inset,...(rack.openRear ? {openRear:true} : {}),items:items.map(({type,u,label,modules,secondPsu,statusLed})=>{
+  return {name, style, units, width, depth, inset,...(rack.endPlates ? {endPlates:true} : {}),...(rack.openRear ? {openRear:true} : {}),items:items.map(({type,u,label,modules,secondPsu,statusLed})=>{
     const item = {type,u};
     if (label) item.label = label;
     if (secondPsu) item.secondPsu = true;

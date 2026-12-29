@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
 import {frame, equipment, disposeFrame, moduleLabels, setStatusLight} from './models.js';
-import {devices, deviceFor, pitch, centreY, span, mountingPlane, isComms, footMargin} from './rack.js';
+import {devices, deviceFor, frameHeight, baseHeight, pitch, centreY, span, mountingPlane, isComms, footMargin} from './rack.js';
 
 function bounds(rack) {
   const overhang = isComms(rack) || rack.openRear ? rack.items.reduce((most, item)=>
@@ -38,14 +38,14 @@ export function previews(racks, cards) {
     camera.position.set(1800,1250,3500);
     camera.far = 10000;
     for (const [i,rack] of racks.entries()) {
-      const h = pitch*rack.units;
+      const h = frameHeight(rack);
       const {depth,centre} = bounds(rack);
       const size = Math.max(h+100+0.3*depth,(rack.width+0.6*depth)/1.5);
       camera.left = -size*.75;
       camera.right = size*.75;
       camera.top = size*.5;
       camera.bottom = -size*.5;
-      camera.lookAt(0,h/2,centre);
+      camera.lookAt(0,h/2-baseHeight(rack),centre);
       camera.updateProjectionMatrix();
       const structure = frame(rack);
       scene.add(structure);
@@ -82,7 +82,7 @@ export function createView(canvas, select) {
   orbit.maxPolarAngle = Math.PI;
   orbit.screenSpacePanning = true;
   const grid = new THREE.GridHelper(10000,100,0xb4c6d9,0xcbd9e8);
-  grid.position.y = -37;
+
   grid.material.transparent = true;
   grid.material.opacity = 0.55;
   scene.add(grid);
@@ -128,7 +128,7 @@ export function createView(canvas, select) {
     grid.visible = showGrid && !inspecting;
     active.visible = !inspecting && !!item;
     for (const object of objects) object.visible = !inspecting || object.userData.u === item?.u;
-    const h = rack.units*pitch;
+    const h = frameHeight(rack);
     const direction = new THREE.Vector3(...({
       iso:[0.85,0.48,1.65],front:[0,0,1],rear:[0,0,-1],detail:[0,0,-1],face:[0,0,1],left:[-1,0,0],right:[1,0,0],top:[0,1,0.001],bottom:[0,-1,0.001]
     }[mode])).normalize();
@@ -138,7 +138,7 @@ export function createView(canvas, select) {
     let height = h+80+(mode==='iso'?depth*.32:0);
     if (mode==='left' || mode==='right') width = depth;
     if (overhead) height = depth;
-    orbit.target.set(0,h/2,centre);
+    orbit.target.set(0,h/2-baseHeight(rack),centre);
     if (inspecting && item) {
       const model = deviceFor(item);
       orbit.target.set(0,centreY(item),mountingPlane(rack)-(mode==='face'?0:model.depth));
@@ -153,7 +153,7 @@ export function createView(canvas, select) {
     }
     const padding = canvas.clientHeight < 600 ? .84 : .65;
     // Fit against the nearest plane, including short racks where depth dominates.
-    const nearOffset = inspecting || mode==='iso' ? 0 : overhead ? h/2+36 :
+    const nearOffset = inspecting || mode==='iso' ? 0 : overhead ? h/2 :
       (mode==='left' || mode==='right' ? rack.width : depth)/2;
     const distance = Math.max(height,width/camera.aspect)*padding/Math.tan(camera.fov*Math.PI/360);
     camera.position.copy(orbit.target).addScaledVector(direction,distance+nearOffset);
@@ -178,7 +178,7 @@ export function createView(canvas, select) {
   function update(next, u, socket) {
     stopFlashing();
     const flashing = [];
-    const changed = !rack || ['style','units','width','depth','inset'].some(k=>rack[k]!==next[k]);
+    const changed = !rack || ['style','units','width','depth','inset','endPlates'].some(k=>rack[k]!==next[k]);
     rack = next;
     if (changed) {
       if (structure) {
@@ -186,6 +186,7 @@ export function createView(canvas, select) {
         disposeFrame(structure);
       }
       structure = frame(rack);
+      grid.position.y = -baseHeight(rack)-1;
       scene.add(structure);
     }
     for (const object of objects) {

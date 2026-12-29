@@ -635,7 +635,7 @@ function commsBase(group,width,depth,steel) {
   geometry.rotateX(-Math.PI/2);
   for (const end of [-1,1]) {
     const foot = new THREE.Mesh(geometry,material(steel));
-    foot.position.y = -36;
+    foot.position.y = -2*pitch;
     if (end>0) foot.rotation.y = Math.PI;
     group.add(foot);
   }
@@ -651,10 +651,12 @@ export function frame(rack) {
   const steel = comms ? 0x242b35 : 0x333e4b;
   if (comms) {
     commsBase(group,width,depth,steel);
-    for (const y of [-14,h+14]) {
-      box(0,y,0,500,28,postDepth,steel);
+    // The lower fixed plate and the feet share the bottom two U.
+    for (const [y,height] of [[4-pitch,2*pitch-8],[h+pitch/2,pitch]]) {
+      box(0,y,0,500,height,postDepth,steel);
       for (const side of [-1,1]) for (const end of [-1,1]) {
-        disk(side*233,y,end*(postDepth/2+1),5,2,0x65707a);
+        for (const sign of [-1,1])
+          disk(side*233,y+sign*(height/2-9),end*(postDepth/2+1),5,2,0x65707a);
       }
     }
   }
@@ -680,6 +682,15 @@ export function frame(rack) {
       }
     }
     if (comms) continue;
+    if (rack.endPlates) {
+      for (const [y,height] of [[-pitch,2*pitch],[h+pitch/2,pitch]]) {
+        box(0,y,side*(depth/2-12),width,height,24,steel);
+        for (const edge of [-1,1]) for (const sign of [-1,1])
+          disk(edge*232,y+sign*(height/2-9),side*(depth/2+1),5,2,0x65707a);
+        box(x,y,0,24,height,depth-48,steel);
+      }
+      continue;
+    }
     for (const y of [-12,h+12]) {
       box(x,y,0,24,24,depth,steel);
       box(0,y,side*(depth/2-12),width-48,24,24,steel);

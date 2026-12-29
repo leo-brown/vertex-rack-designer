@@ -1,4 +1,6 @@
-import {devices, deviceFor, setOltPower, statusModes, defaultStatus, newRack, span, usedUnits, unitRange, limits, clearance, isComms, postDepth, footMargin, setModule, moduleLabelLimit, validate, freeUnit, insert, move, readLayout} from './rack.js';
+import {setupRooms} from './room-editor.js';
+import {readRoom} from './room.js';
+import {devices, growRack, deviceFor, setOltPower, statusModes, defaultStatus, newRack, span, usedUnits, unitRange, limits, clearance, isComms, postDepth, footMargin, setModule, moduleLabelLimit, validate, freeUnit, insert, move, readLayout} from './rack.js';
 import {createView, previews} from './view.js';
 
 const $ = id => document.getElementById(id);
@@ -7,6 +9,13 @@ const mm = n => n.toLocaleString('en-GB') + ' mm';
 const styleName = rack => isComms(rack) ? '2-post comms' : '4-post standard';
 let racks = [newRack()], index = 0, selected = null, socket = null, type = 'olt';
 let creating = false, view;
+let rackIds=[], rooms=[], designer;
+function rackMap() {
+  return new Map(racks.map((r,i)=>{
+    rackIds[i] ??= crypto.randomUUID?.() ?? 'rack-'+i;
+    return [rackIds[i],r];
+  }));
+}
 const rack = () => racks[index];
 const current = () => rack().items.find(item=>item.u===selected);
 
@@ -16,10 +25,12 @@ function notify(message='') {
 
 function save() {
   try {
-    localStorage.setItem(key,JSON.stringify({racks,index}));
+    rackMap();
+    localStorage.setItem(key,JSON.stringify({racks,index,rackIds,rooms}));
     notify();
   } catch {
     notify('Local storage unavailable. Export your layout to keep it.');
+    $('room-status').textContent=$('notice').textContent;
   }
 }
 
@@ -184,6 +195,7 @@ function apply(next,u = null) {
 }
 
 function showGallery() {
+  designer.gallery();
   view?.stopFlashing();
   $('paste-layout').hidden = $('gallery').hidden = false;
   document.querySelector('main').hidden = true;
@@ -210,9 +222,9 @@ function showGallery() {
 
 $('search').oninput = event=>{
   const query = event.target.value.trim().toLowerCase();
-  const cards = [...$('projects').children];
+  const cards = [...$('projects').children,...$('rooms').children];
   cards.forEach(card=>{card.hidden = !card.textContent.toLowerCase().includes(query);});
-  $('gallery-status').textContent = cards.every(card=>card.hidden) ? 'No matching racks.' : '';
+  $('gallery-status').textContent = cards.every(card=>card.hidden) ? 'No matching projects.' : '';
 };
 $('browse').onclick = showGallery;
 document.querySelector('.brand').onclick = event=>{
@@ -222,6 +234,7 @@ document.querySelector('.brand').onclick = event=>{
 };
 
 function openRack(i) {
+  $('new-room').hidden=true;
   $('paste-layout').hidden = $('gallery').hidden = true;
   document.querySelector('main').hidden = false;
   $('browse').hidden = $('export').hidden = false;
@@ -236,10 +249,10 @@ function showStyle() {
   const comms = form.rackStyle.value === 'two-post';
   $('width-label').textContent = comms ? 'Base width (mm)' : 'Width (mm)';
   $('depth-label').textContent = comms ? 'Foot depth (mm)' : 'Depth (mm)';
-  $('open-field').hidden = comms;
+  $('plates-field').hidden = $('open-field').hidden = comms;
   $('inset-field').hidden = form.inset.disabled = comms;
   $('style-hint').textContent = comms
-    ? 'The posts sit between two full-width feet. Devices mount on the front and can extend past the back of the feet.'
+    ? 'Usable height excludes the fixed 2U base and 1U top plate. Devices mount on the front and can extend past the feet.'
     : 'Front and rear rails are set in equally from the frame edges.';
   $('error').textContent = '';
 }
@@ -254,7 +267,14 @@ function configure(isNew) {
   for (const [field,[min,max]] of Object.entries(limits)) {
     Object.assign(inputs[field],{min,max,value:values[field]});
   }
+  $('grow').hidden = true;
+  $('insert-at').value = $('insert-at').max = values.units+1;
+  $('insert-fill').selectedIndex=0;
+  inputs.units.oninput=()=>{
+    $('grow').hidden = creating || inputs.units.valueAsNumber<=values.units;
+  };
   inputs.rackStyle.value = values.style;
+  inputs.endPlates.checked = !!values.endPlates;
   inputs.openRear.checked = !!values.openRear;
   showStyle();
   $('dialog').showModal();
@@ -264,18 +284,27 @@ $('configure').onsubmit = event => {
   event.preventDefault();
   const form = event.target.elements;
   const next = {...(creating ? newRack() : rack()),name:form.name.value.trim(),style:form.rackStyle.value};
+  if (!isComms(next) && form.endPlates.checked) next.endPlates=true;
+  else delete next.endPlates;
   if (!isComms(next) && form.openRear.checked) next.openRear = true;
   else delete next.openRear;
   for (const field of Object.keys(limits)) {
     if (!form[field].disabled) next[field] = form[field].valueAsNumber;
   }
   try {
+    let u=selected;
+    if (!creating && next.units>rack().units) {
+      const at=$('insert-at').valueAsNumber;
+      next.items=growRack(rack(),next.units,at,$('insert-fill').selectedIndex===1).items;
+      if (u>=at) u+=next.units-rack().units;
+    }
     validate(next);
+    if (!creating) designer.checkRack(rackIds[index],next);
     if (creating) racks.push(next);
     $('dialog').close();
     if (creating) openRack(racks.length-1);
     else {
-      apply(next,selected);
+      apply(next,u);
       orient('iso');
     }
   } catch (error) {
@@ -287,15 +316,17 @@ $('new').onclick = ()=>configure(true);
 $('settings').onclick = ()=>configure(false);
 $('cancel').onclick = ()=>$('dialog').close();
 $('export').onclick = ()=>{
-  const data = JSON.stringify({version:1,rack:rack()},null,2);
+  const file=designer.active()?designer.exportRoom():{version:1,rack:rack()};
+  const data = JSON.stringify(file,null,2);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([data],{type:'application/json'}));
-  a.download = rack().name+'.json';
+  a.download = (file.room || file.rack).name+'.json';
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
 function importLayout(text) {
   const data = JSON.parse(text);
+  if (data?.room) return designer.importRoom(data);
   const layouts = (Array.isArray(data) ? data : [data]).map(readLayout);
   if (!layouts.length) throw Error('No layouts found.');
   for (const layout of layouts) racks.push(layout);
@@ -398,24 +429,27 @@ for (const el of document.querySelectorAll('[data-style]')) el.onclick = ()=>{
 $('grid').onchange = event=>view?.setGrid(event.target.checked);
 $('fit-view').onclick = ()=>view?.fit();
 $('camera').onchange = event=>orient(event.target.value);
-const workspace = document.querySelector('.workspace');
-function fullscreen(active) {
-  workspace.classList.toggle('full-screen',active);
-  $('fullscreen').textContent = active ? 'Exit full screen' : 'Full screen';
-  $('fullscreen').setAttribute('aria-pressed',active);
-}
-$('fullscreen').onclick = async ()=>{
-  if (document.fullscreenElement) await document.exitFullscreen();
-  else if (workspace.classList.contains('full-screen')) fullscreen(false);
-  else {
-    try { await workspace.requestFullscreen(); }
-    catch { fullscreen(true); }
+function setupFullscreen(workspace,button) {
+  function fullscreen(active) {
+    workspace.classList.toggle('full-screen',active);
+    button.textContent = active ? 'Exit full screen' : 'Full screen';
+    button.setAttribute('aria-pressed',active);
   }
-};
-document.addEventListener('fullscreenchange',()=>fullscreen(document.fullscreenElement===workspace));
-document.addEventListener('keydown',event=>{
-  if (event.key==='Escape' && !document.fullscreenElement) fullscreen(false);
-});
+  button.onclick = async ()=>{
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else if (workspace.classList.contains('full-screen')) fullscreen(false);
+    else {
+      try { await workspace.requestFullscreen(); }
+      catch { fullscreen(true); }
+    }
+  };
+  document.addEventListener('fullscreenchange',()=>fullscreen(document.fullscreenElement===workspace));
+  document.addEventListener('keydown',event=>{
+    if (event.key==='Escape' && !document.fullscreenElement) fullscreen(false);
+  });
+}
+setupFullscreen(document.querySelector('main .workspace'),$('fullscreen'));
+setupFullscreen($('room-stage'),$('room-fullscreen'));
 
 try {
   const saved = JSON.parse(localStorage.getItem(key));
@@ -424,11 +458,15 @@ try {
     if (restored[saved.index]) {
       racks = restored;
       index = saved.index;
+      rackIds=saved.rackIds ?? [];
+      const map=rackMap();
+      rooms=(saved.rooms ?? []).map(room=>readRoom({version:1,room},map,true));
     }
   }
 } catch {
   notify('Could not restore the saved racks. Import a layout to continue.');
 }
+designer=setupRooms({rooms,rackMap,save,openRack});
 try {
   view = createView($('scene'),select);
   previews();

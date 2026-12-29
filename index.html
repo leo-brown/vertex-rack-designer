@@ -13,6 +13,8 @@
     <a class="brand" href="./" aria-label="Vertex Rack Designer projects"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Vertex <span>Rack Designer</span></a>
     <div class="actions">
       <button id="browse" hidden>All projects</button>
+      <button id="back-room" hidden>Back to room</button>
+      <button id="new-room">+ New room</button>
       <button id="new">+ New rack</button>
       <button id="import">Import</button>
       <button id="paste-layout">Paste JSON</button>
@@ -23,8 +25,9 @@
   <section id="gallery" aria-labelledby="project-heading">
     <div class="heading">
       <h1 id="project-heading">Projects</h1>
-      <input id="search" type="search" placeholder="Search racks…" aria-label="Search racks">
+      <input id="search" type="search" placeholder="Search projects…" aria-label="Search projects">
     </div>
+    <div id="rooms"></div>
     <div id="projects"></div>
     <p id="gallery-status" role="status"></p>
   </section>
@@ -113,13 +116,64 @@
       </section>
     </aside>
   </main>
+  <section id="room-editor" hidden aria-label="Data room designer">
+    <div class="workspace" id="room-stage">
+      <canvas id="room-scene" aria-label="3D room. Orbit, zoom or select a rack."></canvas>
+      <div id="floor" hidden><div id="plan"></div></div>
+      <div class="toolbar">
+        <div class="modes">
+          <button data-room="orbit">3D</button>
+          <button data-room="aisle">Aisle</button>
+          <button data-room="plan">Plan</button>
+        </div>
+        <label class="grid-toggle"><input id="room-grid" type="checkbox" checked>Grid</label>
+        <label class="grid-toggle"><input id="room-labels" type="checkbox" checked>Labels</label>
+        <button id="room-fit">Fit view</button>
+        <button id="room-fullscreen" aria-pressed="false">Full screen</button>
+      </div>
+      <p id="room-hint"></p>
+    </div>
+    <aside class="right">
+      <section>
+        <div class="heading"><h2 id="room-name"></h2><button class="link" id="edit-room">Edit</button></div>
+        <p id="room-size"></p>
+        <p id="room-count"></p>
+      </section>
+      <section>
+        <h2>Add to room</h2>
+        <div class="actions"><select id="available" aria-label="Available racks"></select><button id="add-rack">Add rack</button></div>
+        <button id="reserve" class="link">+ Reserve floor space</button>
+      </section>
+      <section>
+        <h2>Placements</h2>
+        <select id="placements" aria-label="Placements"></select>
+        <form id="placement" hidden>
+          <p id="place-info"></p>
+          <label>Display name<input id="alias" maxlength="80"></label>
+          <div class="fields" id="reserved-size">
+            <label>Width (mm)<input id="space-width" type="number" min="1"></label>
+            <label>Depth (mm)<input id="space-depth" type="number" min="1"></label>
+          </div>
+          <div class="fields">
+            <label>From left (mm)<input id="pos-x" type="number" min="0" required></label>
+            <label>From far wall (mm)<input id="pos-z" type="number" min="0" required></label>
+          </div>
+          <label>Front faces<select id="facing"></select></label>
+          <div class="actions"><button type="button" id="unplace" class="danger">Remove</button><button class="primary">Apply</button></div>
+          <button id="open-linked" type="button">Open rack</button>
+        </form>
+        <p id="room-status" role="status"></p>
+        <p id="projection"></p>
+      </section>
+    </aside>
+  </section>
   <dialog id="layout-dialog">
     <form id="paste-form">
-      <h2>Import rack</h2>
+      <h2>Import layout</h2>
       <label>Layout JSON<textarea id="layout-text" rows="8" required spellcheck="false" autofocus></textarea></label>
-      <p>Paste a layout or an array of layouts to add separate racks in this browser.</p>
+      <p>Paste a rack, an array of racks, or a room. Import the matching racks before importing a room.</p>
       <p id="layout-error" role="alert"></p>
-      <div class="actions"><button type="button" id="paste-cancel">Cancel</button><button class="primary">Import rack</button></div>
+      <div class="actions"><button type="button" id="paste-cancel">Cancel</button><button class="primary">Import layout</button></div>
     </form>
   </dialog>
   <dialog id="dialog">
@@ -146,15 +200,33 @@
         </label>
       </fieldset>
       <div class="fields">
-        <label>Height (U)<input name="units" type="number" required></label>
+        <label>Usable height (U)<input name="units" type="number" required></label>
         <label><span id="width-label">Width (mm)</span><input name="width" type="number" required></label>
         <label><span id="depth-label">Depth (mm)</span><input name="depth" type="number" required></label>
         <label id="inset-field">Rail inset (mm)<input name="inset" type="number" required></label>
       </div>
+      <div class="fields" id="grow" hidden>
+        <label>Insert extra U at<input type="number" min="1" id="insert-at"></label>
+        <label>Fill new units<select id="insert-fill"><option>Empty</option><option>Blanking plates</option></select></label>
+      </div>
+      <label id="plates-field"><input type="checkbox" name="endPlates"> Fixed 2U base and 1U top plate</label>
       <label id="open-field"><input type="checkbox" name="openRear"> Open rear · allow chassis overhang</label>
       <p id="style-hint"></p>
       <p id="error" role="alert"></p>
       <div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary">Save rack</button></div>
+    </form>
+  </dialog>
+  <dialog id="room-dialog">
+    <form id="room-settings">
+      <h2 id="room-heading"></h2>
+      <label>Name<input name="name" maxlength="80" required></label>
+      <div class="fields">
+        <label>Width (mm)<input name="width" type="number" required></label>
+        <label>Depth (mm)<input name="depth" type="number" required></label>
+      </div>
+      <label id="ceiling">Ceiling height (mm)<input name="height" type="number" required></label>
+      <p id="room-error" role="alert"></p>
+      <div class="actions"><button type="button" id="room-cancel">Cancel</button><button class="primary" id="room-save">Save room</button></div>
     </form>
   </dialog>
 </body>

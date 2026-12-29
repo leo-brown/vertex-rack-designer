@@ -23,6 +23,17 @@ Open http://127.0.0.1:8080/ in a browser with WebGL 2. No build step, external a
 - **View front** and **View rear** isolate a device. Select a power inlet to inspect it. The socket meshes have local coordinates and a socket index for future cable connections.
 - Layouts save in browser storage for the current origin. **Export JSON** saves one layout to a file. **Import** validates a file and creates a separate rack. **Paste JSON** does the same for layout text in the gallery. A JSON array of exported layouts adds multiple projects at once. Keep these files outside the repository.
 
+Height counts usable positions. Two-post frames have a fixed 2U base and 1U top plate outside that count. Four-post frames offer these plates as an option. When growing a rack, choose the first new position and whether to fill the gap with blanking plates. Devices at and above that position shift up together.
+
+## Design a data room
+
+Choose **New room** in Projects and enter the floor dimensions and ceiling height in millimetres. Add existing rack projects, or reserve a named rectangle of floor space. Changes save locally in the same browser as the racks.
+
+- **Plan** shows the entrance at the bottom. Drag placements in 10 mm steps or enter exact offsets from the left and far walls to the top-left corner of the footprint. Choose the front direction and press **Apply**. Teal edges mark rack fronts.
+- **3D** lets you orbit, zoom and select racks. **Aisle** looks in from the entrance. **Open rack** edits the linked project. **Back to room** shows the updated equipment. Removing a placement keeps the rack project.
+- Overlapping footprints, out-of-bounds placements and frames taller than the ceiling are rejected. Rear chassis projections produce warnings. These checks exclude service clearance, connectors and cable bends.
+- Export the room and each linked rack separately for backup. A room file references racks by project name. On another browser, import the racks first, making sure each referenced name occurs exactly once, then import the room.
+
 ## Equipment
 
 | Device | Chassis W × D × H (mm) | Rear power |
