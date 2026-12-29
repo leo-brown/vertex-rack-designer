@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import {devices, pitch, position} from './rack.js';
+import {devices, pitch, position, mountingPlane, isComms, postDepth} from './rack.js';
 
 const cube = new THREE.BoxGeometry();
 const cylinder = new THREE.CylinderGeometry(0.5, 0.5, 1, 24);
@@ -115,12 +115,12 @@ function front(b, type, device) {
     cage(x,-7,15,'Mgmt','RJ45');
   }
   for (const side of [-1,1]) {
-    box(side*231,0,-1,20.6,device.height,2,face);
+    box(side*231,0,1,20.6,device.height,2,face);
     for (const y of [-15.875,15.875]) {
-      box(side*232.55,y,0.2,11,6,0.6,dark);
-      disk(side*232.55,y,1,4.6,2,0x79828b);
-      box(side*232.55,y,2.1,6,0.9,0.4,black,0.6);
-      box(side*232.55,y,2.1,6,0.9,0.4,black,-0.97);
+      box(side*232.55,y,2.2,11,6,0.6,dark);
+      disk(side*232.55,y,3,4.6,2,0x79828b);
+      box(side*232.55,y,4.1,6,0.9,0.4,black,0.6);
+      box(side*232.55,y,4.1,6,0.9,0.4,black,-0.97);
     }
   }
   if (olt) {
@@ -254,30 +254,71 @@ function railNumbers(units) {
   return new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false});
 }
 
+// A pair of flat anchor plates, with clipped corners and through-holes at both ends.
+function commsBase(group, width, depth, steel) {
+  const half = depth/2;
+  const plate = new THREE.Shape();
+  const w = width/2 - 170;
+  plate.moveTo(0, -half+8);
+  for (const [x,y] of [[8,-half],[w-8,-half],[w,-half+8],[w,half-8],
+                       [w-8,half],[8,half],[0,half-8]]) plate.lineTo(x,y);
+  plate.closePath();
+  for (const end of [-1,1]) {
+    const hole = new THREE.Path();
+    hole.absarc(w/2,end*(half-28),8,0,Math.PI*2,true);
+    plate.holes.push(hole);
+  }
+  const geometry = new THREE.ExtrudeGeometry(plate,{depth:8,bevelEnabled:false});
+  geometry.rotateX(-Math.PI/2);
+  for (const side of [-1,1]) {
+    const foot = new THREE.Mesh(geometry,material(steel));
+    foot.position.set(side*170,-36,0);
+    if (side < 0) foot.rotation.y = Math.PI;
+    group.add(foot);
+  }
+}
+
 export function frame(rack) {
-  const {width,depth,inset,units} = rack;
+  const {width,depth,units} = rack;
   const h = pitch*units;
-  const {box,finish,group} = builder();
+  const {box,disk,finish,group} = builder();
   const numbers = railNumbers(units);
   const strip = new THREE.PlaneGeometry(11,h);
-  const steel = 0x333e4b;
+  const comms = isComms(rack);
+  const steel = comms ? 0x242b35 : 0x333e4b;
+  if (comms) {
+    commsBase(group,width,depth,steel);
+    for (const y of [-14,h+14]) {
+      box(0,y,0,500,28,postDepth,steel);
+      for (const side of [-1,1]) for (const end of [-1,1]) {
+        disk(side*233,y,end*(postDepth/2+1),5,2,0x65707a);
+      }
+    }
+  }
   for (const side of [-1,1]) {
     const x = side*(width/2-12);
+    // Each comms upright is a single channel with a flange on either face.
+    if (comms) box(side*248,h/2,0,4,h,postDepth-8,steel);
     for (const end of [-1,1]) {
-      const z = end*(depth/2-inset);
-      box(x,h/2,z-end*11,22,h,22,steel);
-      box(side*238,h/2,z-end*2,26,h,4,0x5b6979);
-      box(side*251,h/2,z-end*12,4,h,24,steel);
+      const z = end*mountingPlane(rack);
+      if (comms) {
+        box(side*237.5,h/2,z-end*2,25,h,4,0x38414e);
+      } else {
+        box(x,h/2,z-end*11,22,h,22,steel);
+        box(side*238,h/2,z-end*2,26,h,4,0x5b6979);
+        box(side*251,h/2,z-end*12,4,h,24,steel);
+        box(side*(width/2-2),h/2,z-end*11,2,h,22,0x485567);
+      }
       const labels = new THREE.Mesh(strip,numbers);
       labels.position.set(side*245.5,h/2,z+end*0.9);
       if (end<0) labels.rotation.y = Math.PI;
       group.add(labels);
-      box(side*(width/2-2),h/2,z-end*11,2,h,22,0x485567);
       for (let u=1;u<=units;u++) {
         for (const dy of [-15.875,0,15.875]) box(side*232.55,position(u)+dy,z,9.4,9.4,1,black);
         box(side*245.5,u*pitch,z+end*0.6,9,1.1,0.5,0xf4f6fa);
       }
     }
+    if (comms) continue;
     for (const y of [-12,h+12]) {
       box(x,y,0,24,24,depth,steel);
       box(0,y,side*(depth/2-12),width-48,24,24,steel);
@@ -292,6 +333,10 @@ export function disposeFrame(group) {
   const labels = group.children.find(mesh=>mesh.material.map);
   labels.material.map.dispose();
   labels.material.dispose();
-  labels.geometry.dispose();
-  for (const mesh of group.children) if (mesh.isInstancedMesh) mesh.dispose();
+  const geometries = new Set();
+  for (const mesh of group.children) {
+    if (mesh.isInstancedMesh) mesh.dispose();
+    else geometries.add(mesh.geometry);
+  }
+  for (const geometry of geometries) geometry.dispose();
 }

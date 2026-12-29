@@ -102,7 +102,16 @@ body:has(#gallery:not([hidden])) { background:#f2f6fc; min-height:100dvh }
 dialog { border:none; padding:26px; border-radius:14px; width:min(410px,94vw); color:inherit; box-shadow:0 18px 75px #0d254737 }
 dialog::backdrop { background:#12274366 }
 dialog label { display:grid; gap:5px; margin-top:16px; font-size:13px }
-.fields { display:grid; grid-template-columns:1fr 1fr; gap:0 14px }
+.fields,.styles { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 14px }
+.styles { padding:0; margin:16px 0 0; border:0; font-size:13px }
+.styles legend { padding:0 }
+.styles label { position:relative; justify-items:center; margin-top:5px; padding:10px 3px;
+  border:1px solid #ced9e7; border-radius:8px; cursor:pointer; font-weight:550 }
+.styles label:hover { border-color:#97b5de }
+.styles label:has(:checked) { border-color:var(--blue); background:#eff5ff; color:var(--blue) }
+.styles input { position:absolute; left:9px; top:9px; margin:0; accent-color:var(--blue) }
+.styles svg { width:50px; stroke:currentColor; stroke-width:3; stroke-linejoin:round; fill:none }
+.fields label:has(+ #inset-field[hidden]) { grid-column:1/-1 }
 dialog p,dialog .actions { margin-top:16px }
 @media(max-width:1050px) {
   main { grid-template-columns:270px minmax(0,1fr); height:auto }

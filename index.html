@@ -32,7 +32,8 @@
       <section>
         <div class="heading"><h2 id="rack-title">Rack settings</h2><button id="settings" class="link">Edit</button></div>
         <div class="summary" id="dimensions"></div>
-        <div class="dimensions"><span>Rail spacing</span><strong id="spacing"></strong></div>
+        <div class="dimensions"><span>Rack style</span><strong id="rack-style"></strong></div>
+        <div class="dimensions"><span id="spacing-label">Rail spacing</span><strong id="spacing"></strong></div>
       </section>
       <section>
         <h2>Device library</h2>
@@ -87,7 +88,7 @@
         <h3 id="model"></h3>
         <div class="heading"><button class="link" id="face">View front</button><button class="link" id="inspect">View rear</button></div>
         <div class="dimensions"><span>Chassis depth</span><strong id="depth"></strong></div>
-        <div class="dimensions"><span>Rear clearance</span><strong id="clearance"></strong></div>
+        <div class="dimensions"><span id="clearance-label">Rear clearance</span><strong id="clearance"></strong></div>
         <form id="move">
           <label for="destination">Position</label>
           <div class="stepper">U<input id="destination" type="number" min="1" required></div>
@@ -103,13 +104,32 @@
     <form id="configure">
       <h2 id="title"></h2>
       <label>Rack name<input name="name" required maxlength="80"></label>
+      <fieldset class="styles">
+        <legend>Rack style</legend>
+        <label>
+          <input type="radio" name="rackStyle" value="four-post">
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            <path d="M10 14 29 5H54V48L35 58H10ZM10 14H35L54 5M35 14V58"/>
+            <path d="M29 5V48H54M10 58 29 48"/>
+          </svg>
+          4-post standard
+        </label>
+        <label>
+          <input type="radio" name="rackStyle" value="two-post">
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            <path d="M19 9H44V53H19ZM19 9 23 7H48V51L44 53M44 9 48 7"/>
+            <path stroke-width="5" d="M10 58 31 48M35 58 56 48"/>
+          </svg>
+          2-post comms
+        </label>
+      </fieldset>
       <div class="fields">
         <label>Height (U)<input name="units" type="number" required></label>
-        <label>Width (mm)<input name="width" type="number" required></label>
-        <label>Depth (mm)<input name="depth" type="number" required></label>
-        <label>Rail inset (mm)<input name="inset" type="number" required></label>
+        <label><span id="width-label">Width (mm)</span><input name="width" type="number" required></label>
+        <label><span id="depth-label">Depth (mm)</span><input name="depth" type="number" required></label>
+        <label id="inset-field">Rail inset (mm)<input name="inset" type="number" required></label>
       </div>
-      <p>Front and rear rails are set in equally from the frame edges.</p>
+      <p id="style-hint"></p>
       <p id="error" role="alert"></p>
       <div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary">Save rack</button></div>
     </form>

@@ -1,7 +1,13 @@
 import * as THREE from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
 import {frame, equipment, disposeFrame} from './models.js';
-import {devices, pitch, position} from './rack.js';
+import {devices, pitch, position, mountingPlane, isComms, footMargin} from './rack.js';
+
+function bounds(rack) {
+  const overhang = isComms(rack) ? rack.items.reduce((most, item)=>
+    Math.max(most, 12-footMargin(rack,devices[item.type])),0) : 0;
+  return {depth:rack.depth+overhang, centre:-overhang/2};
+}
 
 function light(scene) {
   scene.add(new THREE.HemisphereLight(0xffffff,0xd4e0f2,2.15));
@@ -33,18 +39,19 @@ export function previews(racks, cards) {
     camera.far = 10000;
     for (const [i,rack] of racks.entries()) {
       const h = pitch*rack.units;
-      const size = Math.max(h+100+0.3*rack.depth,(rack.width+0.6*rack.depth)/1.5);
+      const {depth,centre} = bounds(rack);
+      const size = Math.max(h+100+0.3*depth,(rack.width+0.6*depth)/1.5);
       camera.left = -size*.75;
       camera.right = size*.75;
       camera.top = size*.5;
       camera.bottom = -size*.5;
-      camera.lookAt(0,h/2,0);
+      camera.lookAt(0,h/2,centre);
       camera.updateProjectionMatrix();
       const structure = frame(rack);
       scene.add(structure);
       const objects = rack.items.map(item=>{
         const model = equipment(item.type).clone();
-        model.position.set(0,position(item.u),rack.depth/2-rack.inset);
+        model.position.set(0,position(item.u),mountingPlane(rack));
         scene.add(model);
         return model;
       });
@@ -124,14 +131,16 @@ export function createView(canvas, select) {
     const direction = new THREE.Vector3(...({
       iso:[0.85,0.48,1.65],front:[0,0,1],rear:[0,0,-1],detail:[0,0,-1],face:[0,0,1],left:[-1,0,0],right:[1,0,0],top:[0,1,0.001],bottom:[0,-1,0.001]
     }[mode])).normalize();
-    let width = mode==='iso' ? rack.width+0.6*rack.depth : rack.width;
-    let height = h+80+(mode==='iso'?rack.depth*.32:0);
-    if (mode==='left' || mode==='right') width = rack.depth;
-    if (mode==='top' || mode==='bottom') height = rack.depth;
-    orbit.target.set(0,h/2,0);
+    const {depth,centre} = bounds(rack);
+    const overhead = mode==='top' || mode==='bottom';
+    let width = mode==='iso' ? rack.width+0.6*depth : rack.width;
+    let height = h+80+(mode==='iso'?depth*.32:0);
+    if (mode==='left' || mode==='right') width = depth;
+    if (overhead) height = depth;
+    orbit.target.set(0,h/2,centre);
     if (inspecting && item) {
       const model = devices[item.type];
-      orbit.target.set(0,position(item.u),rack.depth/2-rack.inset-(mode==='face'?0:model.depth));
+      orbit.target.set(0,position(item.u),mountingPlane(rack)-(mode==='face'?0:model.depth));
       width = 540;
       height = 130;
       if (socket != null) {
@@ -142,11 +151,10 @@ export function createView(canvas, select) {
     }
     const padding = canvas.clientHeight < 600 ? .84 : .65;
     if (!inspecting && !['top','bottom','iso'].includes(mode)) {
-      const depth = mode==='left' || mode==='right' ? rack.width : rack.depth;
-      height += depth*.26;
+      height += (mode==='left' || mode==='right' ? rack.width : depth)*.26;
     }
     const distance = Math.max(height,width/camera.aspect)*padding/Math.tan(camera.fov*Math.PI/360);
-    camera.position.copy(orbit.target).addScaledVector(direction,distance);
+    camera.position.copy(orbit.target).addScaledVector(direction,distance+(overhead?h/2+36:0));
     orbit.update();
     render();
   }
@@ -162,7 +170,7 @@ export function createView(canvas, select) {
   new ResizeObserver(resize).observe(canvas);
   resize();
   function update(next, u, socket) {
-    const changed = !rack || ['units','width','depth','inset'].some(k=>rack[k]!==next[k]);
+    const changed = !rack || ['style','units','width','depth','inset'].some(k=>rack[k]!==next[k]);
     rack = next;
     if (changed) {
       if (structure) {
@@ -176,7 +184,7 @@ export function createView(canvas, select) {
       scene.remove(object);
       object.children.forEach(mesh=>{if (mesh.isInstancedMesh) mesh.dispose();});
     }
-    const front = rack.depth/2-rack.inset;
+    const front = mountingPlane(rack);
     objects = rack.items.map(item=>{
       const mesh = equipment(item.type).clone();
       mesh.position.set(0,position(item.u),front);

@@ -18,21 +18,26 @@ export const devices = {
 };
 
 export function newRack(name = 'Rack 1') {
-  return {name, units: 42, width: 600, depth: 800, inset: 42, items: []};
+  return {name, style: 'four-post', units: 42, width: 600, depth: 800, inset: 42, items: []};
 }
 
 export const limits = {units:[1,60], width:[500,1200], depth:[200,1500], inset:[0,200]};
-export const clearance = rack => rack.depth - 2 * rack.inset;
+export const postDepth = 76;
+export const isComms = rack => rack.style === 'two-post';
+export const mountingPlane = rack => isComms(rack) ? postDepth/2 : rack.depth/2 - rack.inset;
+export const clearance = rack => isComms(rack) ? null : rack.depth - 2 * rack.inset;
+export const footMargin = (rack, device) => rack.depth/2 + mountingPlane(rack) - device.depth;
 export const position = u => (u - 0.5) * pitch;
 
 export function validate(rack) {
   if (!rack || typeof rack.name !== 'string' || !rack.name.trim() || rack.name.length > 80 ||
       !Array.isArray(rack.items)) throw Error('Invalid rack layout.');
+  if (rack.style !== 'four-post' && !isComms(rack)) throw Error('Unknown rack style.');
   for (const [key,[min,max]] of Object.entries(limits)) {
     if (!Number.isInteger(rack[key]) || rack[key] < min || rack[key] > max)
       throw Error(`${key} must be between ${min} and ${max}.`);
   }
-  if (clearance(rack) < 100) throw Error('Leave at least 100 mm between the mounting rails.');
+  if (!isComms(rack) && clearance(rack) < 100) throw Error('Leave at least 100 mm between the mounting rails.');
   const used = new Set();
   for (const item of rack.items) {
     if (!item || !Object.hasOwn(devices, item.type)) throw Error('Unknown device.');
@@ -41,7 +46,7 @@ export function validate(rack) {
     if (used.has(item.u)) throw Error(`U${item.u} is occupied.`);
     used.add(item.u);
     const device = devices[item.type];
-    if (device.depth > clearance(rack))
+    if (!isComms(rack) && device.depth > clearance(rack))
       throw Error(`${device.name} needs ${device.depth} mm between the rails. Increase the depth or reduce the inset.`);
   }
   return rack;
@@ -64,7 +69,8 @@ export function move(rack, from, to) {
 
 export function readLayout(data) {
   if (data?.version !== 1) throw Error('Choose a Vertex Rack Designer layout file.');
-  const rack = validate(data.rack);
-  const {name, units, width, depth, inset, items} = rack;
-  return {name, units, width, depth, inset, items:items.map(({type,u})=>({type,u}))};
+  // Layouts saved before the style selector always used four posts.
+  const rack = validate({style:'four-post', ...data.rack});
+  const {name, style, units, width, depth, inset, items} = rack;
+  return {name, style, units, width, depth, inset, items:items.map(({type,u})=>({type,u}))};
 }

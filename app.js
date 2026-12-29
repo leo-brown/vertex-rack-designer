@@ -1,9 +1,10 @@
-import {devices, newRack, limits, clearance, validate, freeUnit, insert, move, readLayout} from './rack.js';
+import {devices, newRack, limits, clearance, isComms, postDepth, footMargin, validate, freeUnit, insert, move, readLayout} from './rack.js';
 import {createView, previews} from './view.js';
 
 const $ = id => document.getElementById(id);
 const key = 'vertex-rack-designer-v1';
 const mm = n => n.toLocaleString('en-GB') + ' mm';
+const styleName = rack => isComms(rack) ? '2-post comms' : '4-post standard';
 let racks = [newRack()], index = 0, selected = null, socket = null, type = 'olt';
 let creating = false, view;
 const rack = () => racks[index];
@@ -62,7 +63,9 @@ function render() {
   const item = current();
   $('rack-title').textContent = r.name;
   $('dimensions').textContent = `${r.units}U  ·  ${r.width} × ${r.depth} mm`;
-  $('spacing').textContent = mm(clearance(r));
+  $('rack-style').textContent = styleName(r);
+  $('spacing-label').textContent = isComms(r) ? 'Post depth' : 'Rail spacing';
+  $('spacing').textContent = mm(isComms(r) ? postDepth : clearance(r));
   $('usage').textContent = `${r.items.length} / ${r.units} U`;
   $('bar').style.setProperty('--used',100*r.items.length/r.units+'%');
   $('unit').max = $('destination').max = r.units;
@@ -84,7 +87,10 @@ function render() {
     const device = devices[item.type];
     $('model').textContent = device.brand+' '+device.model;
     $('depth').textContent = mm(device.depth);
-    $('clearance').textContent = mm(clearance(r)-device.depth);
+    const margin = isComms(r) ? footMargin(r,device) : clearance(r)-device.depth;
+    $('clearance-label').textContent = !isComms(r) ? 'Rear clearance' :
+      margin < 0 ? 'Past rear of feet' : 'To rear of feet';
+    $('clearance').textContent = mm(Math.abs(margin));
     $('destination').value = item.u;
     $('spec').href = device.source;
     $('power').replaceChildren(...device.sockets.map((x,i)=>{
@@ -120,7 +126,7 @@ function showGallery() {
     const name = document.createElement('strong');
     name.textContent = layout.name;
     const meta = document.createElement('span');
-    meta.textContent = `${layout.units}U · ${layout.width} × ${layout.depth} mm · ${layout.items.length} ${layout.items.length === 1 ? 'device' : 'devices'}`;
+    meta.textContent = `${styleName(layout)} · ${layout.units}U · ${layout.width} × ${layout.depth} mm · ${layout.items.length} ${layout.items.length === 1 ? 'device' : 'devices'}`;
     card.append(image,name,meta);
     list.append(card);
     return image;
@@ -148,24 +154,40 @@ function openRack(i) {
   orient('iso');
 }
 
+function showStyle() {
+  const form = $('configure').elements;
+  const comms = form.rackStyle.value === 'two-post';
+  $('width-label').textContent = comms ? 'Base width (mm)' : 'Width (mm)';
+  $('depth-label').textContent = comms ? 'Foot depth (mm)' : 'Depth (mm)';
+  $('inset-field').hidden = form.inset.disabled = comms;
+  $('style-hint').textContent = comms
+    ? 'The two posts sit halfway along the flat feet. Devices mount on the front and can extend past the back of the feet.'
+    : 'Front and rear rails are set in equally from the frame edges.';
+  $('error').textContent = '';
+}
+for (const radio of document.querySelectorAll('[name=rackStyle]')) radio.onchange = showStyle;
+
 function configure(isNew) {
   creating = isNew;
   const values = isNew ? newRack('Rack '+(racks.length+1)) : rack();
   $('title').textContent = isNew ? 'New rack' : 'Edit rack';
-  $('error').textContent = '';
   const inputs = $('configure').elements;
   inputs.name.value = values.name;
   for (const [field,[min,max]] of Object.entries(limits)) {
     Object.assign(inputs[field],{min,max,value:values[field]});
   }
+  inputs.rackStyle.value = values.style;
+  showStyle();
   $('dialog').showModal();
 }
 
 $('configure').onsubmit = event => {
   event.preventDefault();
   const form = event.target.elements;
-  const next = {name:form.name.value.trim(),items:creating?[]:rack().items};
-  for (const field of Object.keys(limits)) next[field] = form[field].valueAsNumber;
+  const next = {...(creating ? newRack() : rack()),name:form.name.value.trim(),style:form.rackStyle.value};
+  for (const field of Object.keys(limits)) {
+    if (!form[field].disabled) next[field] = form[field].valueAsNumber;
+  }
   try {
     validate(next);
     if (creating) racks.push(next);
@@ -270,7 +292,7 @@ document.addEventListener('keydown',event=>{
 try {
   const saved = JSON.parse(localStorage.getItem(key));
   if (saved) {
-    const restored = saved.racks.map(validate);
+    const restored = saved.racks.map(rack=>readLayout({version:1,rack}));
     if (restored[saved.index]) {
       racks = restored;
       index = saved.index;

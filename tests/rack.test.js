@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newRack, insert, move, validate, readLayout, freeUnit, position, clearance} from '../rack.js';
+import {newRack, insert, move, validate, readLayout, freeUnit, position, clearance, mountingPlane, footMargin, devices} from '../rack.js';
 
 test('U1 is at the bottom and a full rack has no vacant position',()=>{
   const rack = insert(newRack(),'olt',42);
@@ -26,4 +26,26 @@ test('import accepts only supported layouts and devices',()=>{
   assert.throws(()=>readLayout({version:2,rack}));
   assert.throws(()=>readLayout({version:1,rack:{...rack,items:[{type:'constructor',u:1}]}}));
   assert.throws(()=>readLayout({version:1,rack:{...rack,depth:'800'}}));
+});
+
+test('original layouts default to four posts and unknown styles fail import',()=>{
+  const original = insert(newRack(),'olt',1);
+  const {style,...legacy} = original;
+  assert.equal(style,'four-post');
+  assert.deepEqual(readLayout({version:1,rack:legacy}),original);
+  assert.equal(mountingPlane(original),358);
+  assert.throws(()=>readLayout({version:1,rack:{...legacy,style:'other'}}),/style/);
+});
+
+test('two-post devices use the front of the centred posts and may overhang the feet',()=>{
+  const rack = insert({...newRack(),style:'two-post',depth:400},'router',1);
+  assert.equal(mountingPlane(rack),38);
+  assert.equal(mountingPlane({...rack,depth:800}),38);
+  assert.equal(clearance(rack),null);
+  assert.equal(footMargin(rack,devices.router),-129);
+  assert.equal(footMargin(rack,devices.switch),38);
+  assert.deepEqual(readLayout({version:1,rack}),rack);
+  assert.throws(()=>insert(rack,'switch',1),/occupied/);
+  assert.throws(()=>validate({...rack,style:'four-post'}),/367 mm/);
+  assert.throws(()=>validate({...rack,depth:199}),/depth/);
 });
