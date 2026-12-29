@@ -1,4 +1,4 @@
-import {devices, deviceFor, setOltPower, newRack, span, usedUnits, unitRange, limits, clearance, isComms, postDepth, footMargin, setModule, moduleLabelLimit, validate, freeUnit, insert, move, readLayout} from './rack.js';
+import {devices, deviceFor, setOltPower, statusModes, defaultStatus, newRack, span, usedUnits, unitRange, limits, clearance, isComms, postDepth, footMargin, setModule, moduleLabelLimit, validate, freeUnit, insert, move, readLayout} from './rack.js';
 import {createView, previews} from './view.js';
 
 const $ = id => document.getElementById(id);
@@ -129,6 +129,8 @@ function render() {
     const device = deviceFor(item);
     $('model').textContent = device.brand+' '+device.model;
     $('device-label').value = item.label || '';
+    $('status-field').hidden = item.type!=='olt';
+    if (item.type==='olt') $('olt-status').value = item.statusLed ?? defaultStatus;
     $('module-editor').hidden = !item.modules;
     if (item.modules) {
       $('module-spec').href = device.moduleSource;
@@ -142,9 +144,9 @@ function render() {
       });
     }
     $('depth').textContent = mm(device.depth);
-    const margin = isComms(r) ? footMargin(r,device) : clearance(r)-device.depth;
-    $('clearance-label').textContent = !isComms(r) ? 'Rear clearance' :
-      margin < 0 ? 'Past rear of feet' : 'To rear of feet';
+    const margin = isComms(r) || r.openRear ? footMargin(r,device) : clearance(r)-device.depth;
+    $('clearance-label').textContent = isComms(r) ? (margin<0 ? 'Past rear of feet' : 'To rear of feet') :
+      margin<0 ? 'Rear overhang' : r.openRear ? 'To rear of frame' : 'Rear clearance';
     $('clearance').textContent = mm(Math.abs(margin));
     $('destination').max = r.units-span(item.type)+1;
     $('move-label').textContent = span(item.type)===1 ? 'Position' : 'Bottom U';
@@ -182,6 +184,7 @@ function apply(next,u = null) {
 }
 
 function showGallery() {
+  view?.stopFlashing();
   $('paste-layout').hidden = $('gallery').hidden = false;
   document.querySelector('main').hidden = true;
   $('browse').hidden = $('export').hidden = true;
@@ -212,6 +215,11 @@ $('search').oninput = event=>{
   $('gallery-status').textContent = cards.every(card=>card.hidden) ? 'No matching racks.' : '';
 };
 $('browse').onclick = showGallery;
+document.querySelector('.brand').onclick = event=>{
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  showGallery();
+};
 
 function openRack(i) {
   $('paste-layout').hidden = $('gallery').hidden = true;
@@ -228,9 +236,10 @@ function showStyle() {
   const comms = form.rackStyle.value === 'two-post';
   $('width-label').textContent = comms ? 'Base width (mm)' : 'Width (mm)';
   $('depth-label').textContent = comms ? 'Foot depth (mm)' : 'Depth (mm)';
+  $('open-field').hidden = comms;
   $('inset-field').hidden = form.inset.disabled = comms;
   $('style-hint').textContent = comms
-    ? 'The two posts sit halfway along the flat feet. Devices mount on the front and can extend past the back of the feet.'
+    ? 'The posts sit between two full-width feet. Devices mount on the front and can extend past the back of the feet.'
     : 'Front and rear rails are set in equally from the frame edges.';
   $('error').textContent = '';
 }
@@ -246,6 +255,7 @@ function configure(isNew) {
     Object.assign(inputs[field],{min,max,value:values[field]});
   }
   inputs.rackStyle.value = values.style;
+  inputs.openRear.checked = !!values.openRear;
   showStyle();
   $('dialog').showModal();
 }
@@ -254,6 +264,8 @@ $('configure').onsubmit = event => {
   event.preventDefault();
   const form = event.target.elements;
   const next = {...(creating ? newRack() : rack()),name:form.name.value.trim(),style:form.rackStyle.value};
+  if (!isComms(next) && form.openRear.checked) next.openRear = true;
+  else delete next.openRear;
   for (const field of Object.keys(limits)) {
     if (!form[field].disabled) next[field] = form[field].valueAsNumber;
   }
@@ -283,9 +295,15 @@ $('export').onclick = ()=>{
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
 function importLayout(text) {
-  const layout = readLayout(JSON.parse(text));
-  racks.push(layout);
-  openRack(racks.length-1);
+  const data = JSON.parse(text);
+  const layouts = (Array.isArray(data) ? data : [data]).map(readLayout);
+  if (!layouts.length) throw Error('No layouts found.');
+  for (const layout of layouts) racks.push(layout);
+  if (layouts.length===1) openRack(racks.length-1);
+  else {
+    save();
+    showGallery();
+  }
 }
 $('paste-layout').onclick = ()=>{
   $('layout-error').textContent = '';
@@ -350,6 +368,13 @@ $('device-label').onchange = event=>{
   row.lastChild.textContent = label || devices[item.type].name;
   event.target.value = label;
   save();
+};
+for (const [value,label] of Object.entries(statusModes))
+  $('olt-status').add(new Option(label,value));
+$('olt-status').onchange = event=>{
+  current().statusLed = event.target.value;
+  save();
+  view?.update(rack(),selected,socket);
 };
 $('second-psu').onchange = event=>apply(setOltPower(rack(),selected,event.target.checked),selected);
 $('fit-all-psus').onclick = ()=>apply(setOltPower(rack(),null,true),selected);

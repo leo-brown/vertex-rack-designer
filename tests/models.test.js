@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Matrix4, Raycaster, Vector3} from '../vendor/three.module.js';
-import {frame, equipment, disposeFrame} from '../models.js';
+import {frame, equipment, disposeFrame, setStatusLight} from '../models.js';
 import {deviceFor,newRack,position,mountingPlane} from '../rack.js';
 
 // The rail number texture is incidental to the geometry being tested.
@@ -57,11 +57,17 @@ test('OLT rear sockets match the fitted modules and have separate indices',()=>{
   } finally { delete globalThis.document; }
 });
 
-test('OLT face has eight PON LEDs and two SFP+ LEDs',()=>{
+test('OLT has a separate status light, eight PON LEDs and two SFP+ LEDs',()=>{
   const ctx = {scale(){},translate(){},fillRect(){},fillText(){}};
   globalThis.document = {createElement:()=>({getContext:()=>ctx})};
   try {
     const model = equipment('olt');
+    const copy = model.clone();
+    const led = setStatusLight(copy,'off');
+    assert.ok(led.position.x < -200);
+    assert.notEqual(led.material,model.getObjectByName('OLT status LED').material);
+    assert.equal(setStatusLight(copy,'white').material.color.getHex(),0xffffff);
+    assert.equal(setStatusLight(copy,'flashing').material,setStatusLight(model,'blue').material);
     const lights = [];
     const matrix = new Matrix4();
     for (const mesh of model.children) {
@@ -69,11 +75,21 @@ test('OLT face has eight PON LEDs and two SFP+ LEDs',()=>{
       for (let i=0;i<mesh.count;i++) {
         mesh.getMatrixAt(i,matrix);
         const point = new Vector3().setFromMatrixPosition(matrix);
-        if (point.z>0 && Math.abs(point.x)<221) lights.push(point);
+        if (point.z>0 && Math.abs(point.x)<221 && point.x!==led.position.x) lights.push(point);
       }
     }
     assert.equal(lights.length,10);
     assert.equal(lights.filter(p=>p.x<-70).length,8);
     assert.ok(lights.every(p=>p.y===0));
   } finally { delete globalThis.document; }
+});
+
+test('two-post feet span the centre and both sides, forward and back',()=>{
+  const model = testFrame({...newRack(),style:'two-post',units:3});
+  model.updateMatrixWorld(true);
+  for (const z of [-365,365]) for (const x of [-225,0,225]) {
+    const ray = new Raycaster(new Vector3(x,10,z),new Vector3(0,-1,0));
+    assert.ok(Math.abs(ray.intersectObject(model)[0]?.point.y+28)<0.001);
+  }
+  disposeFrame(model);
 });

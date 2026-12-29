@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import {deviceFor, pitch, position, mountingPlane, isComms, postDepth, fullChassis} from './rack.js';
+import {defaultStatus, deviceFor, pitch, position, mountingPlane, isComms, postDepth, fullChassis} from './rack.js';
 
 const cube = new THREE.BoxGeometry();
 // Orient the axis before instance scaling so depth never flattens the circular face.
@@ -23,6 +23,18 @@ function inlet() {
 }
 const socketHousing = inlet();
 const handle = new THREE.CylinderGeometry(1.65,1.65,Math.hypot(18,28),20);
+const statusLights = {
+  off: new THREE.MeshBasicMaterial({color:0x17212c}),
+  blue: new THREE.MeshBasicMaterial({color:0x189bff}),
+  white: new THREE.MeshBasicMaterial({color:0xffffff})
+};
+
+export function setStatusLight(model,mode=defaultStatus) {
+  const light = model.getObjectByName('OLT status LED');
+  light.material = mode==='flashing' ? statusLights.blue : statusLights[mode];
+  return light;
+}
+
 const psuLight = new THREE.MeshBasicMaterial({color:0x66fd64});
 
 function material(color) {
@@ -191,13 +203,21 @@ function front(b, type, device) {
     [24.6,53.4,81.9,110.4].forEach((x,i)=>pair(x,14,i*2+1));
     pair(147,14,1);
     network(184);
+    // The far-left system light is separate from the ten network indicators.
+    disk(-207,0,0.3,2.55,0.5,black);
+    const light = new THREE.Mesh(cylinder,statusLights[defaultStatus]);
+    light.name = 'OLT status LED';
+    light.scale.set(4.1,4.1,0.8);
+    light.position.set(-207,0,0.8);
+    group.add(light);
+    markings.push(['OLT',-200,0,3.2,true]);
     // Eight PON indicators and two SFP+ indicators. Speed keys are printed ink.
     for (let i=0;i<10;i++) {
       const x = i<8 ? -133+i*7 : -63+(i-8)*7;
       disk(x,0,0.55,1.25,0.9,0xe8edef);
       markings.push([String(i<8 ? i+1 : i-7),x,4.5,3.1,true]);
     }
-    markings.push(['UFiber',-170,4,9,true],['OLT',-170,-6,5],['PON',-108.5,-4.5,2.8,true],
+    markings.push(['UFiber',-169,0,8,true],['PON',-108.5,-4.5,2.8,true],
       ['SFP+',-48,4.5,2.8,true],['1G',-48,0,2.6,true,'#8acc90'],['10G',-48,-3.6,2.6,true],
       ['MGMT',-28,4.5,2.8,true],['10/100',-28,0,2.6,true,'#edbd79'],['1000',-28,-3.6,2.6,true,'#8acc90'],
       ['GPON',66,19,3],['SFP+',147,19,3]);
@@ -599,26 +619,24 @@ function railNumbers(units) {
   return new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false});
 }
 
-// A pair of flat anchor plates, with clipped corners and through-holes at both ends.
-function commsBase(group, width, depth, steel) {
-  const half = depth/2;
+// Two full-width feet meet under the centre crossbar of the same base.
+function commsBase(group,width,depth,steel) {
+  const half = depth/2, w = width/2;
   const plate = new THREE.Shape();
-  const w = width/2 - 170;
-  plate.moveTo(0, -half+8);
-  for (const [x,y] of [[8,-half],[w-8,-half],[w,-half+8],[w,half-8],
-                       [w-8,half],[8,half],[0,half-8]]) plate.lineTo(x,y);
+  plate.moveTo(-w,0);
+  for (const [x,y] of [[-w,half-8],[8-w,half],[w-8,half],[w,half-8],[w,0]]) plate.lineTo(x,y);
   plate.closePath();
-  for (const end of [-1,1]) {
+  for (const side of [-1,1]) {
     const hole = new THREE.Path();
-    hole.absarc(w/2,end*(half-28),8,0,Math.PI*2,true);
+    hole.absarc(side*(w-35),half-28,8,0,Math.PI*2,true);
     plate.holes.push(hole);
   }
   const geometry = new THREE.ExtrudeGeometry(plate,{depth:8,bevelEnabled:false});
   geometry.rotateX(-Math.PI/2);
-  for (const side of [-1,1]) {
+  for (const end of [-1,1]) {
     const foot = new THREE.Mesh(geometry,material(steel));
-    foot.position.set(side*170,-36,0);
-    if (side < 0) foot.rotation.y = Math.PI;
+    foot.position.y = -36;
+    if (end>0) foot.rotation.y = Math.PI;
     group.add(foot);
   }
 }

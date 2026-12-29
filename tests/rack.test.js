@@ -118,3 +118,22 @@ test('a second AC supply can be fitted individually or to every OLT in one rack'
   for (const item of [{type:'olt',u:1,secondPsu:'true'},{type:'blank',u:2,secondPsu:true}])
     assert.throws(()=>readLayout({version:1,rack:{...rack,items:[item]}}),/power supply/);
 });
+
+test('OLT status light settings are independent of AC modules and persist on import',()=>{
+  for (const statusLed of ['off','blue','flashing','white']) {
+    const rack = {...newRack(),items:[{type:'olt',u:1,statusLed,secondPsu:true}]};
+    assert.deepEqual(readLayout({version:1,rack}),rack);
+  }
+  for (const statusLed of ['constructor',false,'red']) {
+    assert.throws(()=>validate({...newRack(),items:[{type:'olt',u:1,statusLed}]}),/status LED/);
+  }
+});
+
+test('open rear allows overhang without bypassing occupancy or height checks',()=>{
+  const rack = insert({...newRack(),depth:350,inset:0,openRear:true},'router',2);
+  assert.equal(footMargin(rack,devices.router),-17);
+  assert.deepEqual(readLayout({version:1,rack}),rack);
+  assert.throws(()=>validate({...rack,openRear:false}),/367 mm/);
+  assert.throws(()=>insert(rack,'olt',2),/occupied/);
+  assert.throws(()=>validate({...rack,units:1}),/U1/);
+});

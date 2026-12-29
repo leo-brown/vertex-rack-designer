@@ -58,6 +58,9 @@ export const devices = {
   }
 };
 
+export const statusModes = {off:'Off', blue:'Blue · Registered', flashing:'Flashing blue', white:'White'};
+export const defaultStatus = 'blue';
+
 const dualOlt = {...devices.olt,sockets:[...devices.olt.sockets,-164]};
 export const deviceFor = item => item.type==='olt' && item.secondPsu ? dualOlt : devices[item.type];
 
@@ -104,6 +107,7 @@ export function setModule(rack,u,index,label) {
 export function validate(rack) {
   if (!rack || typeof rack.name !== 'string' || !rack.name.trim() || rack.name.length > 80 ||
       !Array.isArray(rack.items)) throw Error('Invalid rack layout.');
+  if (rack.openRear!==undefined && typeof rack.openRear!=='boolean') throw Error('Invalid rear opening.');
   if (rack.style !== 'four-post' && !isComms(rack)) throw Error('Unknown rack style.');
   for (const [key,[min,max]] of Object.entries(limits)) {
     if (!Number.isInteger(rack[key]) || rack[key] < min || rack[key] > max)
@@ -113,6 +117,8 @@ export function validate(rack) {
   const used = new Set();
   for (const item of rack.items) {
     if (!item || !Object.hasOwn(devices, item.type)) throw Error('Unknown device.');
+    if (item.statusLed !== undefined && (item.type!=='olt' || typeof item.statusLed!=='string' || !Object.hasOwn(statusModes,item.statusLed)))
+      throw Error('Invalid OLT status LED.');
     if (item.secondPsu !== undefined && (item.type!=='olt' || typeof item.secondPsu!=='boolean'))
       throw Error('Invalid second AC power supply.');
     if (item.modules !== undefined && (item.type!=='ianos' || !Array.isArray(item.modules) ||
@@ -131,7 +137,7 @@ export function validate(rack) {
       used.add(u);
     }
     const device = devices[item.type];
-    if (!isComms(rack) && device.depth > clearance(rack))
+    if (!isComms(rack) && !rack.openRear && device.depth > clearance(rack))
       throw Error(`${device.name} needs ${device.depth} mm between the rails. Increase the depth or reduce the inset.`);
   }
   return rack;
@@ -158,10 +164,11 @@ export function readLayout(data) {
   // Layouts saved before the style selector always used four posts.
   const rack = validate({style:'four-post', ...data.rack});
   const {name, style, units, width, depth, inset, items} = rack;
-  return {name, style, units, width, depth, inset,items:items.map(({type,u,label,modules,secondPsu})=>{
+  return {name, style, units, width, depth, inset,...(rack.openRear ? {openRear:true} : {}),items:items.map(({type,u,label,modules,secondPsu,statusLed})=>{
     const item = {type,u};
     if (label) item.label = label;
     if (secondPsu) item.secondPsu = true;
+    if (statusLed) item.statusLed = statusLed;
     if (type==='ianos') item.modules = modules ? [...modules] : fullChassis();
     return item;
   })};

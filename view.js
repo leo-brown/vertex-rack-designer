@@ -1,10 +1,10 @@
 import * as THREE from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
-import {frame, equipment, disposeFrame, moduleLabels} from './models.js';
+import {frame, equipment, disposeFrame, moduleLabels, setStatusLight} from './models.js';
 import {devices, deviceFor, pitch, centreY, span, mountingPlane, isComms, footMargin} from './rack.js';
 
 function bounds(rack) {
-  const overhang = isComms(rack) ? rack.items.reduce((most, item)=>
+  const overhang = isComms(rack) || rack.openRear ? rack.items.reduce((most, item)=>
     Math.max(most, 12-footMargin(rack,devices[item.type])),0) : 0;
   return {depth:rack.depth+overhang, centre:-overhang/2};
 }
@@ -51,6 +51,7 @@ export function previews(racks, cards) {
       scene.add(structure);
       const objects = rack.items.map(item=>{
         const model = equipment(item.type,item).clone();
+        if (item.type==='olt') setStatusLight(model,item.statusLed);
         model.position.set(0,centreY(item),mountingPlane(rack));
         scene.add(model);
         return model;
@@ -170,7 +171,13 @@ export function createView(canvas, select) {
   }
   new ResizeObserver(resize).observe(canvas);
   resize();
+  let flashTimer;
+  function stopFlashing() {
+    clearInterval(flashTimer);
+  }
   function update(next, u, socket) {
+    stopFlashing();
+    const flashing = [];
     const changed = !rack || ['style','units','width','depth','inset'].some(k=>rack[k]!==next[k]);
     rack = next;
     if (changed) {
@@ -197,9 +204,22 @@ export function createView(canvas, select) {
       mesh.position.set(0,centreY(item),front);
       mesh.userData.u = item.u;
       if (item.modules) moduleLabels(mesh,item.modules);
+      if (item.type==='olt') {
+        setStatusLight(mesh,item.statusLed);
+        if (item.statusLed==='flashing') flashing.push(mesh);
+      }
       scene.add(mesh);
       return mesh;
     });
+    if (flashing.length) {
+      let on = true;
+      flashTimer = setInterval(()=>{
+        if (appearance!=='colour' || document.hidden || !flashing.some(model=>model.visible)) return;
+        on = !on;
+        for (const model of flashing) setStatusLight(model,on?'blue':'off');
+        render();
+      },500);
+    }
     const item = rack.items.find(i=>i.u===u);
     selected = item;
     selectedSocket = socket;
@@ -239,5 +259,5 @@ export function createView(canvas, select) {
     objects.find(obj=>obj.userData.u===item.u)?.getObjectByName('Module labels')?.writeLabels(item.modules);
     render();
   }
-  return {update,orient,style,setGrid,fit,updateLabels};
+  return {update,orient,style,setGrid,fit,updateLabels,stopFlashing};
 }

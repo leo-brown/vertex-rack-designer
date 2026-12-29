@@ -16,12 +16,12 @@ Open http://127.0.0.1:8080/ in a browser with WebGL 2. No build step, external a
 
 - The **Projects** gallery shows your saved racks. Search by name or select a preview to open a rack. Use **All projects** to return.
 - **New rack** creates a separate layout. Choose a style on creation or change it later with **Edit**. Both styles keep the 19-inch mounting width fixed and count up from U1 at the bottom.
-  - **4-post standard** defaults to a 42U, 600 × 800 mm frame. Adjust height, outer width, depth and symmetric rail inset. Older layouts open in this style.
-  - **2-post comms** has two 76 mm deep uprights centred on flat feet. Adjust height, base width and foot depth. Devices mount on the front face. Select a device to see how far the chassis extends beyond the feet or how much space remains.
+  - **4-post standard** defaults to a 42U, 600 × 800 mm frame. Adjust height, outer width, depth and symmetric rail inset. Older layouts open in this style. Enable **Open rear** to let chassis extend beyond the rear rails and measure overhang from the back of the frame.
+  - **2-post comms** has two 76 mm deep uprights centred between full-width front and rear feet. Adjust height, base width and foot depth. Devices mount on the front face. Select a device to see how far the chassis extends beyond the feet or how much space remains.
 - Select a device, choose a vacant U and press **Add device**. Select a row or click a device to label it, move it, remove it or inspect its panels. The designer checks occupancy in both styles and chassis depth between the rails on four-post racks. It does not assess load capacity or mounting hardware.
 - Switch between colour, shaded and wireframe views, toggle the floor grid, fit the view or open full screen. The front and rear rails show each U position.
 - **View front** and **View rear** isolate a device. Select a power inlet to inspect it. The socket meshes have local coordinates and a socket index for future cable connections.
-- Layouts save in browser storage for the current origin. **Export JSON** saves one layout to a file. **Import** validates a file and creates a separate rack. **Paste JSON** does the same for layout text in the gallery. Keep these files outside the repository.
+- Layouts save in browser storage for the current origin. **Export JSON** saves one layout to a file. **Import** validates a file and creates a separate rack. **Paste JSON** does the same for layout text in the gallery. A JSON array of exported layouts adds multiple projects at once. Keep these files outside the repository.
 
 ## Equipment
 
@@ -30,6 +30,8 @@ Open http://127.0.0.1:8080/ in a browser with WebGL 2. No build step, external a
 | [Ubiquiti UF-OLT](https://dl.ui.com/qsg/UF-OLT/UF-OLT_EN.html) | 442.4 × 285.6 × 43.7 | 1 or 2 AC power supplies |
 | [MikroTik CCR2216-1G-12XS-2XQ](https://mikrotik.com/product/ccr2216_1g_12xs_2xq) | 443 × 367 × 44 | 2 |
 | [MikroTik CRS326-24S+2Q+RM](https://mikrotik.com/product/crs326_24s_2q_rm) | 443 × 200 × 44 | 2 |
+
+The OLT8’s left status LED is independent of its eight PON and two SFP+ indicators. Select **Off**, **Blue · Registered** (default), **Flashing blue** or **White** in the device inspector. These are simulated display settings.
 
 Select an OLT8 and use **Rear power** to fit or remove its second AC module. **Fit second AC PSU to all OLT8s** fills the spare bays in the current rack. Each fitted inlet has a separate rear view. New devices and older layouts start with one module.
 
