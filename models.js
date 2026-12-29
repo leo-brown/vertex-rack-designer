@@ -253,6 +253,17 @@ function panel(b,type,device) {
   const {box,group} = b;
   const face = 0x282d35;
   ears(b,device.height,face);
+  if (type==='brush') {
+    for (const side of [-1,1]) {
+      box(side*212,0,-1,19,44,2,face);
+      box(0,side*18,-1,405,8,2,face);
+      box(0,side*15,-8.5,405,2,13,dark);
+      for (let i=0;i<404;i++) {
+        box(i-201.5,side*7,-6,0.92,14,4,i%4 ? 0x101217 : 0x20242a);
+      }
+    }
+    return;
+  }
   box(0,0,-1,device.width,device.height,2,face);
   if (type==='blank') return;
   if (type==='coupler') {
@@ -272,7 +283,10 @@ function panel(b,type,device) {
     });
     return;
   }
-  // Three tiers of four removable-looking cassettes, each with six duplex adapters.
+  // Three tiers of four cassettes, each with six duplex adapters.
+  const apc = type==='fibreApc';
+  const adapter = apc ? 0x108154 : 0x1754a9;
+  const opening = apc ? 0x073322 : 0x092950;
   box(0,0,-device.depth/2-1,device.width,device.height,device.depth-2,face);
   for (let row=-1;row<=1;row++) for (let bay=0;bay<4;bay++) {
     const x = (bay-1.5)*108, y = row*13.8;
@@ -280,11 +294,11 @@ function panel(b,type,device) {
     box(x,y-5.8,5,106,1,10,0x495260);
     for (let pair=0;pair<6;pair++) {
       const centre = x+(pair-2.5)*16;
-      box(centre,y,5,14,10,8,0x1754a9);
+      box(centre,y,5,14,10,8,adapter);
       for (const side of [-1,1]) {
         const port = centre+side*3.4;
-        box(port,y,9.5,5.5,6,1.2,0x092950);
-        box(port,y+3.4,9.5,3,1.5,1.2,0x092950);
+        box(port,y,9.5,5.5,6,1.2,opening);
+        box(port,y+3.4,9.5,3,1.5,1.2,opening);
       }
     }
     box(x-51,y,5,3,8,6,0xb1bfcc);
@@ -294,7 +308,7 @@ function panel(b,type,device) {
 export function equipment(type) {
   if (models.has(type)) return models.get(type);
   const device = devices[type], b = builder();
-  if (type === 'blank' || type === 'fibre' || type === 'coupler') {
+  if (['blank','brush','fibre','fibreApc','coupler'].includes(type)) {
     panel(b,type,device);
     const model = b.finish();
     models.set(type,model);

@@ -51,7 +51,7 @@ test('two-post devices use the front of the centred posts and may overhang the f
 });
 
 test('passive panels have no power inlets and the copper switch uses DC',()=>{
-  for (const type of ['coupler','fibre','blank']) {
+  for (const type of ['coupler','fibre','fibreApc','brush','blank']) {
     assert.deepEqual(devices[type].sockets,[]);
     assert.equal(insert(newRack(),type,1).items.length,1);
   }

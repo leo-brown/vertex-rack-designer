@@ -28,6 +28,14 @@ export const devices = {
     brand: 'Fibre', model: '144F patch panel', name: '144F panel', type: '72 × LC duplex',
     width: 443, depth: 300, height: 44, sockets: []
   },
+  fibreApc: {
+    brand: 'Fibre', model: '144F LC/APC patch panel', name: '144F LC/APC', type: '72 × LC/APC duplex',
+    width: 443, depth: 300, height: 44, sockets: []
+  },
+  brush: {
+    brand: 'Cable management', model: '1U cable passthrough', name: 'Passthrough', type: 'Brush strip · 1U',
+    width: 443, depth: 15, height: 44, sockets: []
+  },
   blank: {
     brand: 'Rack hardware', model: '1U blanking plate', name: 'Blanking plate', type: 'Solid · 1U',
     width: 443, depth: 2, height: 44, sockets: []

@@ -33,7 +33,7 @@ Open http://127.0.0.1:8080/ in a browser with WebGL 2. No build step, external a
 
 The library also includes a [MikroTik CRS326-24G-2S+RM](https://mikrotik.com/product/CRS326-24G-2SplusRM) with 24 copper ports, two SFP+ cages and a rear DC jack (443 × 144 × 44 mm).
 
-The passive 1U models are illustrative. Assumed depths are 35 mm for the 24-port RJ45 feed-through panel, 300 mm for the 144-fibre panel (72 LC duplex adapters), and 2 mm for the blanking plate.
+The passive 1U models are illustrative. Assumed depths are 35 mm for the 24-port RJ45 feed-through panel, 300 mm for the 144-fibre panels (72 LC or LC/APC duplex adapters), 15 mm for the brush passthrough, and 2 mm for the blanking plate.
 
 Active equipment models use product dimensions and reference photos. Fine details and connector positions are approximate. The fit check covers the chassis only. Allow additional space for handles, connectors and cable bends. Cable routing and electrical simulation are future work.
 
