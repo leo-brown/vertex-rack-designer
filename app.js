@@ -1,4 +1,4 @@
-import {devices, newRack, span, usedUnits, unitRange, limits, clearance, isComms, postDepth, footMargin, setModule, moduleLabelLimit, validate, freeUnit, insert, move, readLayout} from './rack.js';
+import {devices, deviceFor, setOltPower, newRack, span, usedUnits, unitRange, limits, clearance, isComms, postDepth, footMargin, setModule, moduleLabelLimit, validate, freeUnit, insert, move, readLayout} from './rack.js';
 import {createView, previews} from './view.js';
 
 const $ = id => document.getElementById(id);
@@ -126,7 +126,7 @@ function render() {
   }
   $('inspection').hidden = !item;
   if (item) {
-    const device = devices[item.type];
+    const device = deviceFor(item);
     $('model').textContent = device.brand+' '+device.model;
     $('device-label').value = item.label || '';
     $('module-editor').hidden = !item.modules;
@@ -153,6 +153,15 @@ function render() {
     if (device.source) $('spec').href = device.source;
     else $('spec').removeAttribute('href');
     $('power-title').hidden = $('power').hidden = !device.sockets.length;
+    $('olt-power').hidden = item.type!=='olt';
+    if (item.type==='olt') {
+      const olts = r.items.filter(part=>part.type==='olt');
+      const fitted = olts.filter(part=>part.secondPsu).length;
+      $('second-psu').checked = !!item.secondPsu;
+      $('fit-all-psus').hidden = olts.length<2 || fitted===olts.length;
+      $('psu-count').hidden = olts.length<2;
+      $('psu-count').textContent = fitted+' of '+olts.length+' OLT8s with dual AC power';
+    }
     $('power').replaceChildren(...device.sockets.map((x,i)=>{
       const el = button(device.inlet || 'PSU '+(i+1)+' · IEC C14',()=>{
         socket = i;
@@ -342,6 +351,8 @@ $('device-label').onchange = event=>{
   event.target.value = label;
   save();
 };
+$('second-psu').onchange = event=>apply(setOltPower(rack(),selected,event.target.checked),selected);
+$('fit-all-psus').onclick = ()=>apply(setOltPower(rack(),null,true),selected);
 $('remove').onclick = ()=>apply({...rack(),items:rack().items.filter(item=>item.u!==selected)});
 for (const [id,mode] of [['inspect','detail'],['face','face']]) {
   $(id).onclick = ()=>{

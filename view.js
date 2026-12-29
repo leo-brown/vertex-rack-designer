@@ -1,7 +1,7 @@
 import * as THREE from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
 import {frame, equipment, disposeFrame, moduleLabels} from './models.js';
-import {devices, pitch, centreY, span, mountingPlane, isComms, footMargin} from './rack.js';
+import {devices, deviceFor, pitch, centreY, span, mountingPlane, isComms, footMargin} from './rack.js';
 
 function bounds(rack) {
   const overhang = isComms(rack) ? rack.items.reduce((most, item)=>
@@ -50,7 +50,7 @@ export function previews(racks, cards) {
       const structure = frame(rack);
       scene.add(structure);
       const objects = rack.items.map(item=>{
-        const model = equipment(item.type,item.modules).clone();
+        const model = equipment(item.type,item).clone();
         model.position.set(0,centreY(item),mountingPlane(rack));
         scene.add(model);
         return model;
@@ -139,7 +139,7 @@ export function createView(canvas, select) {
     if (overhead) height = depth;
     orbit.target.set(0,h/2,centre);
     if (inspecting && item) {
-      const model = devices[item.type];
+      const model = deviceFor(item);
       orbit.target.set(0,centreY(item),mountingPlane(rack)-(mode==='face'?0:model.depth));
       width = 540;
       height = 130;
@@ -192,7 +192,7 @@ export function createView(canvas, select) {
     }
     const front = mountingPlane(rack);
     objects = rack.items.map(item=>{
-      const mesh = equipment(item.type,item.modules).clone();
+      const mesh = equipment(item.type,item).clone();
       mesh.position.set(0,centreY(item),front);
       mesh.userData.u = item.u;
       if (item.modules) moduleLabels(mesh,item.modules);
@@ -205,7 +205,7 @@ export function createView(canvas, select) {
     active.visible = !!item;
     marker.visible = !!item && socket != null;
     if (item) {
-      const device = devices[item.type];
+      const device = deviceFor(item);
       active.scale.set(485,pitch*span(item.type),device.depth+8);
       active.position.set(0,centreY(item),front-device.depth/2);
       if (marker.visible) marker.position.set(device.sockets[socket],centreY(item),front-device.depth-13);

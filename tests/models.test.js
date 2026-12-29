@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Raycaster, Vector3} from '../vendor/three.module.js';
 import {frame, equipment, disposeFrame} from '../models.js';
-import {newRack,position,mountingPlane} from '../rack.js';
+import {deviceFor,newRack,position,mountingPlane} from '../rack.js';
 
 // The rail number texture is incidental to the geometry being tested.
 function testFrame(rack) {
@@ -39,4 +39,17 @@ test('mounting washers have equal horizontal and vertical radii',()=>{
   for (const [dx,dy] of [[5,0],[0,5],[-5,0],[0,-5]]) {
     assert.ok(Math.abs(hit(model,232.55+dx,15.875+dy)-2.6)<0.01);
   }
+});
+
+test('OLT rear sockets match the fitted modules and have separate indices',()=>{
+  globalThis.document = {createElement:()=>({getContext:()=>({scale(){},translate(){},fillText(){}})})};
+  try {
+    for (const secondPsu of [true,false,true]) {
+      const item = {type:'olt',secondPsu};
+      const model = equipment(item.type,item);
+      const sockets = model.children.filter(mesh=>mesh.name==='IEC C14');
+      assert.deepEqual(sockets.map(mesh=>mesh.position.x),deviceFor(item).sockets);
+      assert.deepEqual(sockets.map(mesh=>mesh.userData.socket),secondPsu?[0,1]:[0]);
+    }
+  } finally { delete globalThis.document; }
 });

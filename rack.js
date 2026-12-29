@@ -58,6 +58,20 @@ export const devices = {
   }
 };
 
+const dualOlt = {...devices.olt,sockets:[...devices.olt.sockets,-164]};
+export const deviceFor = item => item.type==='olt' && item.secondPsu ? dualOlt : devices[item.type];
+
+export function setOltPower(rack,u,fitted) {
+  const items = rack.items.map(item=>{
+    if (item.type!=='olt' || (u!==null && item.u!==u)) return item;
+    const next = {...item};
+    if (fitted) next.secondPsu = true;
+    else delete next.secondPsu;
+    return next;
+  });
+  return validate({...rack,items});
+}
+
 export function newRack(name = 'Rack 1') {
   return {name, style: 'four-post', units: 42, width: 600, depth: 800, inset: 42, items: []};
 }
@@ -99,6 +113,8 @@ export function validate(rack) {
   const used = new Set();
   for (const item of rack.items) {
     if (!item || !Object.hasOwn(devices, item.type)) throw Error('Unknown device.');
+    if (item.secondPsu !== undefined && (item.type!=='olt' || typeof item.secondPsu!=='boolean'))
+      throw Error('Invalid second AC power supply.');
     if (item.modules !== undefined && (item.type!=='ianos' || !Array.isArray(item.modules) ||
         item.modules.length!==6 || item.modules.some(label=>label!==null &&
         (typeof label!=='string' || label.length>moduleLabelLimit))))
@@ -142,9 +158,10 @@ export function readLayout(data) {
   // Layouts saved before the style selector always used four posts.
   const rack = validate({style:'four-post', ...data.rack});
   const {name, style, units, width, depth, inset, items} = rack;
-  return {name, style, units, width, depth, inset,items:items.map(({type,u,label,modules})=>{
+  return {name, style, units, width, depth, inset,items:items.map(({type,u,label,modules,secondPsu})=>{
     const item = {type,u};
     if (label) item.label = label;
+    if (secondPsu) item.secondPsu = true;
     if (type==='ianos') item.modules = modules ? [...modules] : fullChassis();
     return item;
   })};

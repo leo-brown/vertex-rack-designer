@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import {devices, pitch, position, mountingPlane, isComms, postDepth, fullChassis} from './rack.js';
+import {deviceFor, pitch, position, mountingPlane, isComms, postDepth, fullChassis} from './rack.js';
 
 const cube = new THREE.BoxGeometry();
 // Orient the axis before instance scaling so depth never flattens the circular face.
@@ -257,14 +257,22 @@ function rear(b, type, device) {
     disk(x,0,z-5,5,2,0x6f7882);
     for (const y of [-16,16]) for (const side of [-1,1]) disk(x+side*17,y,z-3,2,2,metal);
   }
-  if (olt) {
+  if (olt && device.sockets.length===1) {
     box(-153,0,z-1,70,38,2,0x242729);
     box(-153,0,z-2,55,2,1,0x464d56);
   }
   for (const [index,x] of device.sockets.entries()) {
     if (router || olt) {
-      box(x+11,0,z-1,62,40,2,olt?dark:0x888f95);
-      for (let i=0;i<6;i++) for (let j=0;j<7;j++) disk(x+14+i*4,15-j*5,z-2.5,1.6,1,black);
+      box(x+11,0,z-1,olt?70:62,40,2,olt?dark:0x888f95);
+      if (olt) {
+        box(x+40,0,z-5,5,34,8,0x20252c);
+        disk(x+40,0,z-10,2.5,2,metal);
+        box(x-22,0,z-5,3,29,7,0x181d22);
+      }
+      for (let i=0;i<6;i++) for (let j=0;j<7;j++) {
+        if (olt && i<2 && j>0 && j<6) continue;
+        disk(x+14+i*4,15-j*5,z-2.5,1.6,1,black);
+      }
     }
     box(x,0,z-3,32,25,5,0x24272d);
     const housing = new THREE.Mesh(socketHousing,material(black));
@@ -285,7 +293,7 @@ function rear(b, type, device) {
       box(x,16,z-11,31,1,1,metal);
     }
   }
-  labels(group,z-0.3,true,olt?'#eee':'#212732',text=>{
+  labels(group,z-(olt?2.25:0.3),true,olt?'#eee':'#212732',text=>{
     device.sockets.forEach((x,i)=>text('PSU '+(i+1),-x,17,4,true));
     if (olt) text('UF-OLT',-24,0,7,true);
   });
@@ -511,10 +519,11 @@ function powerUnit(b,device,ups) {
   labels(group,z-4.5,true,'#e5e8ea',text=>text('BATTERY',-link,18,3.8,true));
 }
 
-export function equipment(type,modules=fullChassis()) {
-  const key = type==='ianos' ? type+modules.map(m=>m===null?'0':'1').join('') : type;
+export function equipment(type,{modules=fullChassis(),secondPsu}={}) {
+  const device = deviceFor({type,secondPsu});
+  const key = type==='ianos' ? type+modules.map(m=>m===null?'0':'1').join('') : type==='olt' && secondPsu ? 'olt-dual' : type;
   if (models.has(key)) return models.get(key);
-  const device = devices[type], b = builder();
+  const b = builder();
   if (['blank','brush','fibre','fibreApc','coupler','ianos','ups','battery'].includes(type)) {
     if (type==='ups' || type==='battery') powerUnit(b,device,type==='ups');
     else if (type==='ianos') ianos(b,device,modules);

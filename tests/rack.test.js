@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newRack, insert, move, validate, readLayout, freeUnit, position, clearance, mountingPlane, footMargin, devices, setModule, usedUnits, centreY, unitRange} from '../rack.js';
+import {deviceFor, setOltPower, newRack, insert, move, validate, readLayout, freeUnit, position, clearance, mountingPlane, footMargin, devices, setModule, usedUnits, centreY, unitRange} from '../rack.js';
 
 test('U1 is at the bottom and a full rack has no vacant position',()=>{
   const rack = insert(newRack(),'olt',42);
@@ -101,4 +101,20 @@ test('separated gaps cannot accommodate a 2U battery',()=>{
   assert.equal(freeUnit(rack,2),null);
   assert.equal(freeUnit(rack),3);
   assert.throws(()=>insert({...newRack(),units:1},'ups',1),/requires 2U/);
+});
+
+test('a second AC supply can be fitted individually or to every OLT in one rack',()=>{
+  const rack = insert(insert(insert(newRack(),'olt',1),'blank',2),'olt',3);
+  const one = setOltPower(rack,1,true);
+  const count = item=>deviceFor(item).sockets.length;
+  assert.deepEqual(rack.items.map(count),[1,0,1]);
+  assert.deepEqual(one.items.map(count),[2,0,1]);
+  const all = setOltPower(one,null,true);
+  assert.deepEqual(all.items.map(count),[2,0,2]);
+  assert.deepEqual(setOltPower(all,3,false),one);
+  const restored = readLayout(JSON.parse(JSON.stringify({version:1,rack:move(all,3,4)})));
+  assert.deepEqual(restored.items.map(count),[2,0,2]);
+  assert.equal(usedUnits(restored),3);
+  for (const item of [{type:'olt',u:1,secondPsu:'true'},{type:'blank',u:2,secondPsu:true}])
+    assert.throws(()=>readLayout({version:1,rack:{...rack,items:[item]}}),/power supply/);
 });

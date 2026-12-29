@@ -27,9 +27,11 @@ Open http://127.0.0.1:8080/ in a browser with WebGL 2. No build step, external a
 
 | Device | Chassis W × D × H (mm) | Rear power |
 | --- | --- | --- |
-| [Ubiquiti UF-OLT](https://dl.ui.com/qsg/UF-OLT/UF-OLT_EN.html) | 442.4 × 285.6 × 43.7 | 1 fitted PSU, 1 spare bay |
+| [Ubiquiti UF-OLT](https://dl.ui.com/qsg/UF-OLT/UF-OLT_EN.html) | 442.4 × 285.6 × 43.7 | 1 or 2 AC power supplies |
 | [MikroTik CCR2216-1G-12XS-2XQ](https://mikrotik.com/product/ccr2216_1g_12xs_2xq) | 443 × 367 × 44 | 2 |
 | [MikroTik CRS326-24S+2Q+RM](https://mikrotik.com/product/crs326_24s_2q_rm) | 443 × 200 × 44 | 2 |
+
+Select an OLT8 and use **Rear power** to fit or remove its second AC module. **Fit second AC PSU to all OLT8s** fills the spare bays in the current rack. Each fitted inlet has a separate rear view. New devices and older layouts start with one module.
 
 The [Salicru SLC-3000-TWIN RT3 and 6B4BT000004 extended battery](https://www.salicru.com/catalog-en/slc-3000-twin-rt3.html) are separate 2U items (438 × 600 × 86 mm each). Select the **bottom U** of the pair for placement or moves. For example, U41 occupies U41 and U42. The display is illustrative and the rear layout is approximate.
 
