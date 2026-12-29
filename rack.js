@@ -10,6 +10,11 @@ export const devices = {
     width: 443, depth: 367, height: 44, sockets: [173, 110],
     source: 'https://mikrotik.com/product/ccr2216_1g_12xs_2xq'
   },
+  ccr2004: {
+    brand: 'MikroTik', model: 'CCR2004-16G-2S+', name: 'CCR2004-16G-2S+', type: 'Cloud Core Router',
+    width: 443, depth: 210, height: 44, sockets: [170,110], socketY: -2,
+    source: 'https://mikrotik.com/product/ccr2004_16g_2splus'
+  },
   switch: {
     brand: 'MikroTik', model: 'CRS326-24S+2Q+RM', name: 'CRS326-24S+2Q', type: 'Cloud Router Switch',
     width: 443, depth: 200, height: 44, sockets: [190, 106],

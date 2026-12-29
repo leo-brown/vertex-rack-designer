@@ -40,6 +40,7 @@ Choose **New room** in Projects and enter the floor dimensions and ceiling heigh
 | --- | --- | --- |
 | [Ubiquiti UF-OLT](https://dl.ui.com/qsg/UF-OLT/UF-OLT_EN.html) | 442.4 × 285.6 × 43.7 | 1 or 2 AC power supplies |
 | [MikroTik CCR2216-1G-12XS-2XQ](https://mikrotik.com/product/ccr2216_1g_12xs_2xq) | 443 × 367 × 44 | 2 |
+| [MikroTik CCR2004-16G-2S+](https://mikrotik.com/product/ccr2004_16g_2splus) | 443 × 210 × 44 | 2 |
 | [MikroTik CRS326-24S+2Q+RM](https://mikrotik.com/product/crs326_24s_2q_rm) | 443 × 200 × 44 | 2 |
 
 The OLT8’s left status LED is independent of its eight PON and two SFP+ indicators. Select **Off**, **Blue · Registered** (default), **Flashing blue** or **White** in the device inspector. These are simulated display settings.

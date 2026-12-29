@@ -4,6 +4,7 @@ import {defaultStatus, deviceFor, pitch, position, mountingPlane, isComms, postD
 const cube = new THREE.BoxGeometry();
 // Orient the axis before instance scaling so depth never flattens the circular face.
 const cylinder = new THREE.CylinderGeometry(0.5,0.5,1,32).rotateX(Math.PI/2);
+const ventHole = new THREE.CylinderGeometry(0.5,0.5,1,6).rotateX(Math.PI/2);
 const materials = new Map();
 const metal = 0xbac1c9, black = 0x10151b, dark = 0x303944;
 const models = new Map();
@@ -186,7 +187,43 @@ function front(b, type, device) {
     cage(x,-7,15,olt?'MGMT':'Mgmt','RJ45');
   }
   ears(b,device.height,face);
-  if (type === 'copperSwitch') {
+  if (type === 'ccr2004') {
+    for (const [i,x] of [-190,-168.5].entries()) {
+      cage(x,-9,14,0);
+      markings.push(['SFP+ '+(i+1),x,-18,2.7]);
+      for (const side of [-1,1]) {
+        box(x+side*5,0,0.5,2.4,2.4,1,dark);
+        markings.push([side<0?'ACT':'10G',x+side*5,4,2.3]);
+      }
+    }
+    // Two groups of eight. The lower row has the odd port numbers.
+    for (const [bank,start] of [-146,-73.5].entries()) {
+      box(start+24.3,0,1,67,28,2,metal);
+      for (let i=0;i<4;i++) for (const side of [-1,1]) {
+        const x=start+i*16.2, y=side*8.2;
+        const n=bank*8+i*2+(side>0?2:1);
+        box(x,y,2.2,12.7,10.5,0.6,black);
+        box(x,y+side*5,2.4,4.5,3.5,0.7,black);
+        for(let pin=0;pin<8;pin++) box(x+pin-3.5,y-side*3,2.8,0.45,3.6,0.6,0xc6a157);
+        for (const edge of [-1,1]) box(x+edge*5.4,y+side*3,2.8,3,1.8,0.8,edge<0?0xaca14e:0x628667);
+        markings.push([n===15?'15/BOOT':String(n),x,side*17,2.7]);
+      }
+    }
+    cage(-2,-8,14,0,'RJ45');
+    disk(11,-10,0.6,2,1,black);
+    box(20,-6,0.9,8.4,15,2,metal);
+    box(20,-6,2.1,6,12.5,0.6,black);
+    box(21.5,-6,2.8,1.4,10,0.8,0xe5dfd0);
+    markings.push(['CONSOLE',-2,-17.6,2.5],['RESET',11,-17.6,2.4],['USB',20,-17.6,2.5],
+      ['MikroTik',203,-10,6,true],[device.model,202,-17,3]);
+    ['USER','FAULT','PWR 2','PWR 1'].forEach((name,i)=>{
+      disk(29,4-i*5,0.6,1.55,1.3,i<2?0x678451:0x3478aa);
+      markings.push([name,36.5,4-i*5,2.5]);
+    });
+    for (const start of [-216,-203,-190,-177, -9,...Array.from({length:16},(_,i)=>4+i*13)]) {
+      for(const side of [-1,1]) box(start+side*3,11,0.35,7.9,1.25,0.7,black,side*0.77);
+    }
+  } else if (type === 'copperSwitch') {
     for (let column=0;column<12;column++) {
       const x = -200+column*17.6+Math.floor(column/4)*5;
       cage(x,7.6,15,column*2+1,'RJ45');
@@ -298,7 +335,18 @@ function rear(b, type, device) {
     labels(group,z-0.5,true,'#232b36',text=>text('DC IN',-x,13,3.8,true));
     return;
   }
-  const fans = olt ? [173,127,83] : router ? [-29,40,108,176] : [4,52,114];
+  if (type==='ccr2004') {
+    for (const x of [-160,-73]) {
+      for (let row=-4;row<=4;row++) for (let col=-4;col<=4;col++) {
+        const dx=5*col+Math.abs(row%2)*2.5,dy=row*4.33;
+        const radius=Math.hypot(dx,dy);
+        if (radius>8 && radius<=18) b.add(ventHole,black,x+dx,dy,z-0.3,4.5,4.5,0.6);
+      }
+      for (const side of [-1,1]) disk(x+side*16,side*15,z-0.6,2.4,1.2,0x707985);
+    }
+    for (const x of [-216,-117,-10,90,216]) disk(x,16,z-0.5,2.1,1,0x717982);
+  }
+  const fans = type==='ccr2004' ? [] : olt ? [173,127,83] : router ? [-29,40,108,176] : [4,52,114];
   for (const x of fans) {
     if (router) {
       box(x,0,z-1,60,41,2,0x90969e);
@@ -324,6 +372,14 @@ function rear(b, type, device) {
   }
   for (const [index,x] of device.sockets.entries()) {
     if (olt) oltSupply(b,x,z,index);
+    if (type==='ccr2004') {
+      box(x+11,0,z-1,52,39,2,0x858d96);
+      for(let i=0;i<4;i++) for(let j=0;j<7;j++)
+        box(x+18+i*5,15-j*5,z-2.5,3.3,3.7,1,black);
+      box(x+32,3,z-4,6,15,4,0x363e6b);
+      for(const side of [-1,1]) disk(x+21,side*15,z-7,1.5,12,metal);
+      box(x+21,0,z-13,3,31,3,metal);
+    }
     if (router) {
       box(x+11,0,z-1,62,40,2,0x888f95);
       for (let i=0;i<6;i++) for (let j=0;j<7;j++) disk(x+14+i*4,15-j*5,z-2.5,1.6,1,black);
@@ -343,11 +399,12 @@ function rear(b, type, device) {
       if (!olt) disk(x+side*18,0,z-3,2,3,metal);
     }
     box(x,y+3,z-8.5,1.8,4.6,5,metal);
-    if (!olt) {
+    if (!olt && type!=='ccr2004') {
       for (const side of [-1,1]) box(x+side*15,2,z-11,1,28,1,metal);
       box(x,16,z-11,31,1,1,metal);
     }
   }
+  if (type==='ccr2004') return;
   labels(group,z-(olt?3.1:0.3),true,olt?'#eee':'#212732',text=>{
     device.sockets.forEach((x,i)=>text('PSU '+(i+1),-x,olt?13:17,olt?3.6:4,true));
     if (olt) text('UF-OLT',-24,0,7,true);
@@ -593,7 +650,10 @@ export function equipment(type,{modules=fullChassis(),secondPsu}={}) {
   for (const side of [-1,1]) {
     b.box(side*(device.width/2+0.4),0,-device.depth/2,0.8,device.height-3,device.depth-4,color);
     for (const z of [-22, -device.depth+22]) b.box(side*204,device.height/2,z,4,1,4,metal);
-    for (let i=0;i<24;i++) b.box(side*185,device.height/2+0.1,-28-i*4,22,0.3,1.9,dark);
+    if (type==='ccr2004') {
+      for (let row=-1;row<=1;row++) for (let i=0;i<28;i++)
+        b.box(side*222,4*row,-57-i*5+Math.abs(row)*2.5,0.5,2.8,2.8,dark);
+    } else for (let i=0;i<24;i++) b.box(side*185,device.height/2+0.1,-28-i*4,22,0.3,1.9,dark);
   }
   front(b,type,device);
   rear(b,type,device);

@@ -93,3 +93,19 @@ test('two-post feet span the centre and both sides, forward and back',()=>{
   }
   disposeFrame(model);
 });
+
+test('CCR2004 has two independent rear inlets and two banks of eight copper ports',()=>{
+  const marks=[];
+  const ctx={scale(){},translate(){},fillText(text){marks.push(text);}};
+  globalThis.document={createElement:()=>({getContext:()=>ctx})};
+  try {
+    const model=equipment('ccr2004');
+    const device=deviceFor({type:'ccr2004'});
+    const sockets=model.children.filter(mesh=>mesh.name==='IEC C14');
+    assert.deepEqual(sockets.map(m=>[m.userData.socket,m.position.x,m.position.y,m.position.z]),
+      device.sockets.map((x,i)=>[i,x,-2,-215.5]));
+    assert.equal(sockets.length,2);
+    for(let i=1;i<=16;i++) assert.ok(marks.includes(i===15?'15/BOOT':String(i)));
+    for(const mark of ['SFP+ 1','SFP+ 2','CONSOLE','USB']) assert.ok(marks.includes(mark));
+  } finally {delete globalThis.document;}
+});
