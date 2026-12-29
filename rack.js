@@ -14,6 +14,23 @@ export const devices = {
     brand: 'MikroTik', model: 'CRS326-24S+2Q+RM', name: 'CRS326-24S+2Q', type: 'Cloud Router Switch',
     width: 443, depth: 200, height: 44, sockets: [190, 106],
     source: 'https://mikrotik.com/product/crs326_24s_2q_rm'
+  },
+  copperSwitch: {
+    brand: 'MikroTik', model: 'CRS326-24G-2S+RM', name: 'CRS326-24G', type: '24 × RJ45 · 2 × SFP+',
+    width: 443, depth: 144, height: 44, sockets: [-202], inlet: 'DC jack',
+    source: 'https://mikrotik.com/product/CRS326-24G-2SplusRM'
+  },
+  coupler: {
+    brand: 'Copper', model: '24-port coupling panel', name: '24-port coupler', type: 'RJ45 feed-through',
+    width: 443, depth: 35, height: 44, sockets: []
+  },
+  fibre: {
+    brand: 'Fibre', model: '144F patch panel', name: '144F panel', type: '72 × LC duplex',
+    width: 443, depth: 300, height: 44, sockets: []
+  },
+  blank: {
+    brand: 'Rack hardware', model: '1U blanking plate', name: 'Blanking plate', type: 'Solid · 1U',
+    width: 443, depth: 2, height: 44, sockets: []
   }
 };
 
@@ -41,6 +58,8 @@ export function validate(rack) {
   const used = new Set();
   for (const item of rack.items) {
     if (!item || !Object.hasOwn(devices, item.type)) throw Error('Unknown device.');
+    if (item.label !== undefined && (typeof item.label !== 'string' || item.label.length > 40))
+      throw Error('Device labels can contain up to 40 characters.');
     if (!Number.isInteger(item.u) || item.u < 1 || item.u > rack.units)
       throw Error(`Choose a position between U1 and U${rack.units}.`);
     if (used.has(item.u)) throw Error(`U${item.u} is occupied.`);
@@ -72,5 +91,6 @@ export function readLayout(data) {
   // Layouts saved before the style selector always used four posts.
   const rack = validate({style:'four-post', ...data.rack});
   const {name, style, units, width, depth, inset, items} = rack;
-  return {name, style, units, width, depth, inset, items:items.map(({type,u})=>({type,u}))};
+  return {name, style, units, width, depth, inset,
+    items:items.map(({type,u,label})=>label ? {type,u,label} : {type,u})};
 }

@@ -83,6 +83,18 @@ function labels(group, z, rear, color, paint) {
   group.add(mesh);
 }
 
+function ears({box,disk}, height, face) {
+  for (const side of [-1,1]) {
+    box(side*231,0,1,20.6,height,2,face);
+    for (const y of [-15.875,15.875]) {
+      box(side*232.55,y,2.2,11,6,0.6,dark);
+      disk(side*232.55,y,3,4.6,2,0x79828b);
+      box(side*232.55,y,4.1,6,0.9,0.4,black,0.6);
+      box(side*232.55,y,4.1,6,0.9,0.4,black,-0.97);
+    }
+  }
+}
+
 function front(b, type, device) {
   const {box,disk,group} = b;
   const olt = type === 'olt', router = type === 'router';
@@ -114,16 +126,21 @@ function front(b, type, device) {
     cage(x,7,15,'Console','RJ45');
     cage(x,-7,15,'Mgmt','RJ45');
   }
-  for (const side of [-1,1]) {
-    box(side*231,0,1,20.6,device.height,2,face);
-    for (const y of [-15.875,15.875]) {
-      box(side*232.55,y,2.2,11,6,0.6,dark);
-      disk(side*232.55,y,3,4.6,2,0x79828b);
-      box(side*232.55,y,4.1,6,0.9,0.4,black,0.6);
-      box(side*232.55,y,4.1,6,0.9,0.4,black,-0.97);
+  ears(b,device.height,face);
+  if (type === 'copperSwitch') {
+    for (let column=0;column<12;column++) {
+      const x = -200+column*17.6+Math.floor(column/4)*5;
+      cage(x,7.6,15,column*2+1,'RJ45');
+      cage(x,-7.6,15,column*2+2,'RJ45');
+      for (const y of [-12,12]) disk(x+6,y,3.9,0.8,0.5,0xc7b747);
     }
-  }
-  if (olt) {
+    pair(32,14,1);
+    cage(72,0,15,'Console','RJ45');
+    disk(98,0,0.8,1.8,1,0x32b9f1);
+    disk(108,0,0.8,1.8,1,black);
+    markings.push(['PoE in',-214,0,3],['SFP+',48,0,4],['PWR',98,-6,3],['RES',108,-6,3],
+      ['MikroTik',166,8,10,true],['Cloud Router Switch',166,-3,5.4,true],[device.model,166,-12,4.6]);
+  } else if (olt) {
     [24.6,53.4,81.9,110.4].forEach((x,i)=>pair(x,14,i*2+1));
     pair(147,14,9);
     network(184);
@@ -166,6 +183,18 @@ function rear(b, type, device) {
   const {box,disk,group} = b;
   const z = -device.depth;
   const olt = type === 'olt', router = type === 'router';
+  if (type === 'copperSwitch') {
+    const [x] = device.sockets;
+    box(x,0,z-1,14,14,2,0x262d36);
+    disk(x,0,z-2.2,5.2,1,metal);
+    disk(x,0,z-3,4.2,1,black);
+    disk(x,0,z-4,1.1,2,metal);
+    for (const start of [-145,96]) for (let i=0;i<18;i++) {
+      box(start+i*3.6,0,z-0.25,1.5,19,0.5,dark);
+    }
+    labels(group,z-0.5,true,'#232b36',text=>text('DC IN',-x,13,3.8,true));
+    return;
+  }
   const fans = olt ? [173,127,83] : router ? [-29,40,108,176] : [4,52,114];
   for (const x of fans) {
     if (router) {
@@ -220,9 +249,57 @@ function rear(b, type, device) {
   });
 }
 
+function panel(b,type,device) {
+  const {box,group} = b;
+  const face = 0x282d35;
+  ears(b,device.height,face);
+  box(0,0,-1,device.width,device.height,2,face);
+  if (type==='blank') return;
+  if (type==='coupler') {
+    for (let i=0;i<24;i++) {
+      const x = (i-11.5)*17.8;
+      box(x,0,-device.depth/2,16.8,17,device.depth,0x4a515b);
+      for (const side of [-1,1]) {
+        const z = side===1 ? 0 : -device.depth;
+        box(x,0,z+side,16,15,2,metal);
+        box(x,0,z+side*2,13,11,1,black);
+        box(x,-5.7,z+side*2.1,6,2,1,black);
+        for (let pin=0;pin<8;pin++) box(x-3.5+pin,4,z+side*2.6,0.55,2.4,0.4,0xd4ac57);
+      }
+    }
+    labels(group,0.3,false,'#fff',text=>{
+      for (let i=0;i<24;i++) text(i+1,(i-11.5)*17.8,15,4.4,true);
+    });
+    return;
+  }
+  // Three tiers of four removable-looking cassettes, each with six duplex adapters.
+  box(0,0,-device.depth/2-1,device.width,device.height,device.depth-2,face);
+  for (let row=-1;row<=1;row++) for (let bay=0;bay<4;bay++) {
+    const x = (bay-1.5)*108, y = row*13.8;
+    box(x,y,1,106,13,2,0x141a23);
+    box(x,y-5.8,5,106,1,10,0x495260);
+    for (let pair=0;pair<6;pair++) {
+      const centre = x+(pair-2.5)*16;
+      box(centre,y,5,14,10,8,0x1754a9);
+      for (const side of [-1,1]) {
+        const port = centre+side*3.4;
+        box(port,y,9.5,5.5,6,1.2,0x092950);
+        box(port,y+3.4,9.5,3,1.5,1.2,0x092950);
+      }
+    }
+    box(x-51,y,5,3,8,6,0xb1bfcc);
+  }
+}
+
 export function equipment(type) {
   if (models.has(type)) return models.get(type);
   const device = devices[type], b = builder();
+  if (type === 'blank' || type === 'fibre' || type === 'coupler') {
+    panel(b,type,device);
+    const model = b.finish();
+    models.set(type,model);
+    return model;
+  }
   const color = type === 'olt' ? 0x383c42 : 0xd9dce0;
   b.box(0,0,-device.depth/2,device.width,device.height,device.depth,color);
   b.box(0,0,-1,device.width,device.height,2,type==='olt'?0x303236:0xe6e7e9);

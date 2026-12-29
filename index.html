@@ -86,6 +86,7 @@
       <section id="inspection" hidden>
         <h2>Selected device</h2>
         <h3 id="model"></h3>
+        <label class="device-label">Device label<input id="device-label" maxlength="40" placeholder="Optional"></label>
         <div class="heading"><button class="link" id="face">View front</button><button class="link" id="inspect">View rear</button></div>
         <div class="dimensions"><span>Chassis depth</span><strong id="depth"></strong></div>
         <div class="dimensions"><span id="clearance-label">Rear clearance</span><strong id="clearance"></strong></div>
@@ -94,7 +95,7 @@
           <div class="stepper">U<input id="destination" type="number" min="1" required></div>
           <button>Move</button>
         </form>
-        <h3>Rear power</h3>
+        <h3 id="power-title">Rear power</h3>
         <div id="power"></div>
         <div class="heading"><a target="_blank" rel="noopener" id="spec">Specifications ↗</a><button class="link danger" id="remove">Remove</button></div>
       </section>

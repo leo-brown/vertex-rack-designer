@@ -45,7 +45,6 @@ function select(u) {
 }
 
 function fit() {
-  const device = devices[type];
   const u = $('unit').valueAsNumber;
   let message = '';
   try {
@@ -75,7 +74,8 @@ function render() {
   list.replaceChildren();
   if (!r.items.length) list.textContent = 'Choose a device and mounting position to start.';
   for (const part of [...r.items].sort((a,b)=>b.u-a.u)) {
-    const el = button(devices[part.type].name,()=>select(part.u));
+    const el = button(part.label || devices[part.type].name,()=>select(part.u));
+    el.title = devices[part.type].model;
     const tag = document.createElement('span');
     tag.textContent = 'U'+part.u;
     el.prepend(tag);
@@ -86,15 +86,19 @@ function render() {
   if (item) {
     const device = devices[item.type];
     $('model').textContent = device.brand+' '+device.model;
+    $('device-label').value = item.label || '';
     $('depth').textContent = mm(device.depth);
     const margin = isComms(r) ? footMargin(r,device) : clearance(r)-device.depth;
     $('clearance-label').textContent = !isComms(r) ? 'Rear clearance' :
       margin < 0 ? 'Past rear of feet' : 'To rear of feet';
     $('clearance').textContent = mm(Math.abs(margin));
     $('destination').value = item.u;
-    $('spec').href = device.source;
+    $('spec').hidden = !device.source;
+    if (device.source) $('spec').href = device.source;
+    else $('spec').removeAttribute('href');
+    $('power-title').hidden = $('power').hidden = !device.sockets.length;
     $('power').replaceChildren(...device.sockets.map((x,i)=>{
-      const el = button('PSU '+(i+1)+' · IEC C14',()=>{
+      const el = button(device.inlet || 'PSU '+(i+1)+' · IEC C14',()=>{
         socket = i;
         render();
         orient('detail');
@@ -249,6 +253,17 @@ $('move').onsubmit = event=>{
   const u = $('destination').valueAsNumber;
   try { apply(move(rack(),selected,u),u); }
   catch (error) { notify(error.message); }
+};
+$('device-label').onchange = event=>{
+  const item = current();
+  if (!item) return;
+  const label = event.target.value.trim();
+  if (label) item.label = label;
+  else delete item.label;
+  const row = $('contents').querySelector('[aria-pressed=true]');
+  row.lastChild.textContent = label || devices[item.type].name;
+  event.target.value = label;
+  save();
 };
 $('remove').onclick = ()=>apply({...rack(),items:rack().items.filter(item=>item.u!==selected)});
 for (const [id,mode] of [['inspect','detail'],['face','face']]) {

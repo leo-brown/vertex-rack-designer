@@ -49,3 +49,20 @@ test('two-post devices use the front of the centred posts and may overhang the f
   assert.throws(()=>validate({...rack,style:'four-post'}),/367 mm/);
   assert.throws(()=>validate({...rack,depth:199}),/depth/);
 });
+
+test('passive panels have no power inlets and the copper switch uses DC',()=>{
+  for (const type of ['coupler','fibre','blank']) {
+    assert.deepEqual(devices[type].sockets,[]);
+    assert.equal(insert(newRack(),type,1).items.length,1);
+  }
+  assert.equal(devices.copperSwitch.inlet,'DC jack');
+  assert.equal(devices.copperSwitch.depth,144);
+});
+
+test('labels survive layout import and moves without importing extra fields',()=>{
+  const rack = {...newRack(),items:[{type:'fibre',u:3,label:'Panel A',other:42}]};
+  const layout = readLayout({version:1,rack});
+  assert.deepEqual(move(layout,3,2).items,[{type:'fibre',u:2,label:'Panel A'}]);
+  rack.items[0].label = 'a'.repeat(41);
+  assert.throws(()=>validate(rack),/40 characters/);
+});

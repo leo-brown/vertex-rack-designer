@@ -18,19 +18,23 @@ Open http://127.0.0.1:8080/ in a browser with WebGL 2. No build step, external a
 - **New rack** creates a separate layout. Choose a style on creation or change it later with **Edit**. Both styles keep the 19-inch mounting width fixed and count up from U1 at the bottom.
   - **4-post standard** defaults to a 42U, 600 × 800 mm frame. Adjust height, outer width, depth and symmetric rail inset. Older layouts open in this style.
   - **2-post comms** has two 76 mm deep uprights centred on flat feet. Adjust height, base width and foot depth. Devices mount on the front face. Select a device to see how far the chassis extends beyond the feet or how much space remains.
-- Select a device, choose a vacant U and press **Add device**. Select a row or click a device to move it, remove it or inspect its panels. The designer checks occupancy in both styles and chassis depth between the rails on four-post racks. It does not assess load capacity or mounting hardware.
+- Select a device, choose a vacant U and press **Add device**. Select a row or click a device to label it, move it, remove it or inspect its panels. The designer checks occupancy in both styles and chassis depth between the rails on four-post racks. It does not assess load capacity or mounting hardware.
 - Switch between colour, shaded and wireframe views, toggle the floor grid, fit the view or open full screen. The front and rear rails show each U position.
-- **View front** and **View rear** isolate a device. Select an IEC inlet to inspect it. The socket meshes have local coordinates and a socket index for future cable connections.
+- **View front** and **View rear** isolate a device. Select a power inlet to inspect it. The socket meshes have local coordinates and a socket index for future cable connections.
 - Layouts save in browser storage for the current origin. **Export JSON** saves one layout to a file. **Import** validates it and creates a separate rack. Keep these files outside the repository.
 
 ## Equipment
 
-| Device | Chassis W × D × H (mm) | Rear AC inlets |
+| Device | Chassis W × D × H (mm) | Rear power |
 | --- | --- | --- |
 | [Ubiquiti UF-OLT](https://dl.ui.com/qsg/UF-OLT/UF-OLT_EN.html) | 442.4 × 285.6 × 43.7 | 1 fitted PSU, 1 spare bay |
 | [MikroTik CCR2216-1G-12XS-2XQ](https://mikrotik.com/product/ccr2216_1g_12xs_2xq) | 443 × 367 × 44 | 2 |
 | [MikroTik CRS326-24S+2Q+RM](https://mikrotik.com/product/crs326_24s_2q_rm) | 443 × 200 × 44 | 2 |
 
-The visual models use product dimensions and reference photos. Fine details and connector positions are approximate. The fit check covers the chassis only. Allow additional space for handles, connectors and cable bends. Cable routing and electrical simulation are future work.
+The library also includes a [MikroTik CRS326-24G-2S+RM](https://mikrotik.com/product/CRS326-24G-2SplusRM) with 24 copper ports, two SFP+ cages and a rear DC jack (443 × 144 × 44 mm).
+
+The passive 1U models are illustrative. Assumed depths are 35 mm for the 24-port RJ45 feed-through panel, 300 mm for the 144-fibre panel (72 LC duplex adapters), and 2 mm for the blanking plate.
+
+Active equipment models use product dimensions and reference photos. Fine details and connector positions are approximate. The fit check covers the chassis only. Allow additional space for handles, connectors and cable bends. Cable routing and electrical simulation are future work.
 
 Run `node --test tests/*.test.js` to check placement and layout validation. See [LICENSE](LICENSE) and [Three.js licensing](vendor/LICENSE).
