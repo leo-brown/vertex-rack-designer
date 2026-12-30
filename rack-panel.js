@@ -62,26 +62,75 @@ export function showClearance(rack,item) {
   $('clearance').textContent=mm(Math.abs(Math.min(gap,margin)));
 }
 
-// Each model supplies its own label colours and cassette count.
+// Draw a compact physical overview and edit all trays in one undoable change.
 export function showCassettes(item,device,onChange) {
   const cassette=device.geometry.kind==='cassette';
   $('cassette-editor').hidden=!cassette;
-  if (cassette) {
-    const slots=item.cassettes ?? Array(device.geometry.levels).fill(null);
-    const states=[null,...Object.keys(device.geometry.labels)];
-    $('cassette-total').textContent=slots.filter(Boolean).length+' / '+slots.length;
-    $('cassette-slots').replaceChildren(...slots.map((fitted,i)=>{
-      const el=button(String(i+1),()=>{
-        const cassettes=slots.slice();
-        cassettes[i]=states[(states.indexOf(fitted)+1)%states.length];
-        onChange(cassettes);
-      });
-      el.title='Cassette '+(i+1)+' · '+(fitted || 'empty');
-      el.setAttribute('aria-label',el.title);
-      el.setAttribute('aria-pressed',!!fitted);
-      if (fitted) el.style.backgroundColor=device.geometry.labels[fitted];
-      return el;
-    }));
+  if (!cassette) return;
+  const slots=item.cassettes ?? Array(device.geometry.levels).fill(null);
+  const edit=index=>editTrays(item,device,slots,index,onChange);
+  $('cassette-total').textContent=slots.filter(Boolean).length+' / '+slots.length;
+  $('edit-trays').onclick=()=>edit();
+  $('cassette-slots').replaceChildren(...slots.map((fitted,i)=>{
+    const tag=item.trayLabels?.[i];
+    const el=button(String(i+1),()=>edit(i));
+    el.title=['Cassette '+(i+1),tag?.code,tag?.service,fitted || 'empty'].filter(Boolean).join(' · ');
+    el.setAttribute('aria-label',el.title);
+    if (fitted) el.style.borderBottom='5px solid '+(tag?.colour??device.geometry.labels[fitted]);
+    return el;
+  }));
+}
+
+// Preserve slot addresses, independent of the order shown to the operator.
+function editTrays(item,device,slots,index,onChange) {
+  const dialog=$('tray-dialog'),body=$('tray-rows');
+  $('tray-chassis').textContent=device.name+' · U'+item.u;
+  body.replaceChildren();
+  const rows=slots.map((fitted,i)=>{
+    const tag=item.trayLabels?.[i];
+    const row=body.insertRow(0);
+    row.insertCell().textContent=i+1;
+    const fit=document.createElement('select');
+    fit.add(new Option('Empty',''));
+    for (const name of Object.keys(device.geometry.labels))
+      fit.add(new Option(name==='green'?'LC/APC':name==='white'?'LC/UPC':name,name));
+    fit.value=fitted??'';
+    const [code,service,colour]=Array.from({length:3},()=>document.createElement('input'));
+    code.maxLength=16;
+    service.maxLength=32;
+    code.value=tag?.code??'';
+    service.value=tag?.service??'';
+    colour.type='color';
+    colour.value=tag?.colour??device.geometry.labels[fitted]??'#eff1f0';
+    [fit,code,service,colour].forEach((field,n)=>{
+      field.setAttribute('aria-label','Slot '+(i+1)+' '+['adaptors','label','service','colour'][n]);
+      row.insertCell().append(field);
+    });
+    let custom=!!tag;
+    colour.oninput=()=>{custom=true;};
+    fit.onchange=()=>{
+      code.disabled=service.disabled=colour.disabled=!fit.value;
+      if (fit.value && !custom) colour.value=device.geometry.labels[fit.value];
+    };
+    fit.onchange();
+    return {fit,code,service,colour};
+  });
+  $('tray-cancel').onclick=()=>dialog.close();
+  $('tray-form').onsubmit=event=>{
+    event.preventDefault();
+    const updated={...item,cassettes:rows.map(r=>r.fit.value||null)};
+    updated.trayLabels=rows.map(({fit,code,service,colour})=>{
+      if (!fit.value || (!code.value.trim() && !service.value.trim() && colour.value===device.geometry.labels[fit.value])) return null;
+      return {code:code.value.trim(),service:service.value.trim(),colour:colour.value};
+    });
+    if (!updated.trayLabels.some(Boolean)) delete updated.trayLabels;
+    onChange(updated);
+    dialog.close();
+  };
+  dialog.showModal();
+  if (index!==undefined) {
+    const {fit,code}=rows[index];
+    (code.disabled?fit:code).focus();
   }
 }
 

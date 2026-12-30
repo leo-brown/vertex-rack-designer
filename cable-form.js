@@ -119,7 +119,8 @@ export function editCable({room,id,racks,rooms,commit},original,estimate) {
       cable.mode=mode.value;
       cable.ends.forEach((end,i)=>{end.termination=fields[i].end.value;});
     }
-    const cables=[...(owner.cables??[]).filter(c=>c!==original),cable];
+    // Keep the edited row in place when returning to the connections table.
+    const cables=original?owner.cables.map(c=>c===original?cable:c):[...(owner.cables??[]),cable];
     readCables(cables,room?key=>key:undefined);
     const preview=new Map(racks);
     for (const key of new Set(chosen.map(p=>p.rackId))) {

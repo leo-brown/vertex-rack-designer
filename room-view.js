@@ -10,7 +10,7 @@ import {footprint,managerMounts,odf} from './room.js';
 import {devices} from './catalog.js';
 import {baseHeight} from './rack.js';
 import {placeModel} from './mounting.js';
-import {cableManager,frame,equipment,disposeFrame,setStatusLight,moduleLabels} from './models.js';
+import {cableManager,frame,equipment,disposeFrame,setStatusLight,trayLabels,moduleLabels} from './models.js';
 
 // Room selection uses rack footprints. Merge fixed parts per rack instead of
 // cloning a full set of instance buffers and draw calls for every device.
@@ -33,6 +33,7 @@ export function roomEquipment(rack) {
     }
     if (devices[item.type].status) setStatusLight(obj,item.statusLed);
     if (item.modules?.some(Boolean)) moduleLabels(obj,item.modules,devices[item.type].module);
+    if (item.trayLabels?.some(Boolean)) trayLabels(obj,item.trayLabels,devices[item.type]);
     tagBatteryLead(obj,rack,item);
     if (obj.children.length) group.add(obj);
   }

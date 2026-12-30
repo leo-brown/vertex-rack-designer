@@ -8,6 +8,7 @@ import {storage} from './render/storage.js';
 
 export {frame,disposeFrame,cableManager} from './render/frames.js';
 export {setStatusLight} from './render/network.js';
+export {trayLabels} from './render/fibre.js';
 export {moduleLabels} from './render/panels.js';
 
 const renderers=new Map(Object.entries({

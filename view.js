@@ -4,7 +4,7 @@ import {scheduleRender} from './graphics.js';
 import {cameraMemory} from './navigation.js';
 import * as THREE from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
-import {frame, equipment, disposeFrame, moduleLabels, setStatusLight} from './models.js';
+import {frame, equipment, disposeFrame, trayLabels,moduleLabels, setStatusLight} from './models.js';
 import {devices,deviceFor} from './catalog.js';
 import {frameHeight, baseHeight, pitch, centreY, span} from './rack.js';
 import {batteryPair,placeModel,projections,sameMount,sideOf,facing,mountZ} from './mounting.js';
@@ -320,6 +320,7 @@ export function createView(canvas,select,inspectCable) {
       mesh.userData.item=item;
       tagBatteryLead(mesh,rack,item);
       if (item.modules) moduleLabels(mesh,item.modules,devices[item.type].module);
+      if (item.trayLabels?.some(Boolean)) trayLabels(mesh,item.trayLabels,devices[item.type]);
       if (devices[item.type].status) {
         setStatusLight(mesh,item.statusLed);
         if (item.statusLed==='flashing') flashing.push(mesh);

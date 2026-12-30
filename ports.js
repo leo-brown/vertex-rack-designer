@@ -3,7 +3,7 @@ import {centreY,mountZ,facing} from './mounting.js';
 
 // Keep the centres of LC pairs identical in the renderer and the patch list.
 export function pairCentre(g,x,pair) {
-  if (g.kind==='cassette') return x+((pair+.5)/g.pairs-.5)*192;
+  if (g.kind==='cassette') return x+((pair+.5)/g.pairs-.5)*162;
   const offset=g.kind==='modular'?(pair<g.pairs/2?-9:9):0;
   return x+(pair-(g.pairs-1)/2)*(g.spacing??16)+offset;
 }
@@ -43,16 +43,17 @@ function networkPorts(g,add) {
 function panelPorts(model,item,add) {
   const g=model.geometry;
   function row(index,title,x,y,z,defaultEnd=g.termination) {
+    const tag=item.trayLabels?.[index];
     // Rear trunks and front patch sockets are separate termination points.
     if (g.pairs===12 && ['cassette','modular'].includes(g.kind))
-      add('trunk',index+1,title+' · 24F',x,y,-model.depth,{rear:true,role:g.kind});
+      add('trunk',index+1,title+' · 24F',x,y,-model.depth,{rear:true,role:g.kind,tag});
     const dx=g.kind==='patch'?3.4:3.2;
     for (let i=0;i<g.pairs;i++) {
       const centre=pairCentre(g,x,i);
       for (let side=0;side<2;side++) {
         const n=2*i+side+1;
         add('panel',index*g.pairs*2+n,title+' · '+n,centre+(side?dx:-dx),y,z,
-          {fixed:g.termination,defaultEnd,pairX:centre,number:n});
+          {fixed:g.termination,defaultEnd,pairX:centre,number:n,tag});
       }
     }
   }
@@ -70,7 +71,10 @@ function panelPorts(model,item,add) {
   } else if (g.kind==='cassette') {
     const step=(model.height-10)/g.levels;
     item.cassettes?.forEach((fitted,i)=>{
-      if (fitted) row(i,'Cassette '+(i+1),g.hand==='right'?36:-36,
+      if (!fitted) return;
+      const tag=item.trayLabels?.[i];
+      const title=['Cassette '+(i+1),tag?.code,tag?.service].filter(Boolean).join(' · ');
+      row(i,title,g.hand==='right'?-52:52,
         5-model.height/2+(i+.5)*step,-5,fitted==='green'?'LC/APC':'LC/UPC');
     });
   }

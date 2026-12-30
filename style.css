@@ -312,3 +312,54 @@ button.connection strong { color:var(--blue) }
   #connection-dialog :is(input,select) { font-size:16px }
   #connection-dialog .fields { column-gap:7px }
 }
+
+/* Keep actions accessible while scrolling a long tray or cable schedule. */
+dialog.sheet { width:min(1260px,96vw); padding:20px; max-height:95dvh }
+#tray-dialog { width:min(750px,96vw) }
+.sheet form { display:flex; flex-direction:column; gap:14px; max-height:calc(94dvh - 40px) }
+.sheet .actions { margin:0; flex-shrink:0 }
+.sheet h2 { font-size:20px; overflow-wrap:anywhere }
+.sheet .heading,.table-filters { flex-wrap:wrap }
+.sheet small,.table-filters,#tray-chassis { color:var(--muted); font-size:12px }
+.sheet-scroll { overflow:auto; border:1px solid var(--line); border-radius:9px; overscroll-behavior:contain }
+.sheet table { width:100%; text-align:left; border-spacing:0; font-size:13px }
+.sheet th,.sheet td { padding:10px 9px; border-bottom:1px solid var(--line); vertical-align:middle }
+.sheet th { position:sticky; top:0; background:#eef4fc; color:#435b78; font-size:12px; white-space:nowrap; z-index:1 }
+.sheet tbody tr:last-child td { border-bottom:none }
+.sheet tr:hover,.sheet tr:focus-within { background:#f5f9ff }
+.sheet tr.changed { background:#e9f8f4 }
+.sheet :is(input,select,button) { padding:7px 9px }
+.sheet td input[type=color] { height:32px; width:44px; padding:2px 4px; cursor:pointer }
+.sheet td input[type=number] { width:76px }
+.sheet td input:disabled { opacity:.68; cursor:default; border-color:transparent }
+.sheet td :is(small,strong) { display:block }
+.sheet td strong { color:#163760; margin-bottom:3px }
+.sheet td.short,.sheet td.short small { color:#b0431f }
+.table-filters { display:flex; align-items:center; gap:10px }
+#table-search { flex:auto; max-width:440px }
+#table-count { margin-left:auto }
+#table-empty { padding:24px; text-align:center; color:var(--muted); margin:0 }
+.tray-marker { display:inline-block; width:12px; height:12px; border:1px solid #182d4b29; border-radius:3px; vertical-align:-1px; margin-right:5px }
+#cable-table td:nth-child(-n+2) { width:23%; min-width:164px; overflow-wrap:anywhere }
+#cable-table td:nth-child(3) { min-width:114px; max-width:205px; overflow-wrap:anywhere }
+#cable-table td:nth-child(7) { min-width:100px }
+#cable-table td:last-child { min-width:128px }
+#cable-table td button+button { margin-left:5px; color:var(--blue) }
+#tray-dialog td { padding:5px 7px }
+#tray-dialog td:nth-child(3) input { width:128px }
+#tray-dialog td:nth-child(4) input { width:100%; min-width:170px }
+#tray-dialog td:nth-child(4) { width:100% }
+#tray-dialog tr:focus-within { background:#e5efff }
+#tray-dialog tr { scroll-margin-top:42px }
+@media(max-width:700px) {
+  dialog.sheet { padding:12px }
+  .sheet form { gap:9px }
+  .sheet h2 { font-size:16px }
+  .sheet .actions { margin-left:auto }
+  .sheet :is(input,select) { font-size:16px }
+  #table-search { width:100%; max-width:none }
+  #cable-table td:last-child { position:sticky; right:0; background:white; box-shadow:-2px 0 4px #18325215; min-width:65px }
+  #cable-table td button { width:100% }
+  #cable-table td button+button { margin:5px 0 0 }
+  #cable-table th:last-child { right:0; z-index:2 }
+}

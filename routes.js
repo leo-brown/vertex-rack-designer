@@ -74,13 +74,34 @@ function runwayPath(r) {
   return {point,exits,reach,half:r.width/2};
 }
 
+// Rear splices rise behind the frame before turning towards a front drop.
+// A single diagonal from a low cassette would pass through the other trays.
+function rise(port,mouth,normal,bend) {
+  const {boot,frame}=port;
+  const top=frame.top;
+  const clearance=mouth[1]-top;
+  if (port.type!=='bundle' || clearance<20 || top-boot[1]<bend*2)
+    return curve(boot,offset(boot,port.normal,2*bend,-bend*.55),offset(mouth,normal,0,-bend*2),mouth);
+  const turn=Math.min(bend,clearance*.45);
+  const high=offset(boot,port.normal,bend,top-boot[1]+turn*.2);
+  const across=mouth.map((v,i)=>i===1?0:v-high[i]);
+  const factor=turn/(Math.hypot(...across)||1);
+  const delta=across.map(v=>v*factor);
+  const start=high.map((v,i)=>v+delta[i]+(i===1?turn:0));
+  return [
+    ...curve(boot,offset(boot,port.normal,bend),offset(high,normal,0,-bend),high),
+    ...curve(high,offset(high,normal,0,turn*.55),start.map((v,i)=>v-delta[i]*.55),start,8).slice(1),
+    ...curve(start,start.map((v,i)=>v+delta[i]),offset(mouth,normal,0,-turn),mouth).slice(1)
+  ];
+}
+
 // Ease the rise out of the plug, then follow the hollow waterfall over the rim.
 function feeder(port,exit,path,dir) {
   const {normal,rim,mouth,s}=exit;
   const bend=fibre.bend, k=.552285*path.reach;
   const join=path.point(s+dir*bend);
   return [
-    ...curve(port.boot,offset(port.boot,port.normal,2*bend,-bend*.55),offset(mouth,normal,0,-bend*2),mouth),
+    ...rise(port,mouth,normal,bend),
     ...curve(mouth,offset(mouth,normal,0,k),offset(rim,normal,k),rim,12).slice(1),
     ...curve(rim,offset(rim,normal,-path.half*.65),path.point(s),join,12).slice(1)
   ];

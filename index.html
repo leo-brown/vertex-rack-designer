@@ -130,7 +130,7 @@
       </details>
       <details name="rack-tools" class="connections">
         <summary>Connections<small id="rack-link-count"></small></summary>
-        <button class="link" id="rack-connect">+ Add cable</button>
+        <div class="heading"><button class="link" id="rack-connect">+ Add cable</button><button id="rack-table">Table view</button></div>
         <div id="rack-connections"></div>
       </details>
       <section id="inspection" hidden>
@@ -144,7 +144,8 @@
           <div id="cassette-editor" hidden>
             <div class="heading"><h3>Cassettes</h3><span id="cassette-total"></span></div>
             <div id="cassette-slots" aria-label="Cassette positions"></div>
-            <small>Slot 1 is at the bottom. Click to cycle through white, green and empty.</small>
+            <small>Slot 1 is at the bottom. Select a slot to edit its label and adaptors.</small>
+            <button type="button" class="link" id="edit-trays">Edit all trays</button>
           </div>
           <div id="module-editor" hidden>
             <div class="heading"><h3 id="module-title"></h3><span id="module-total"></span></div>
@@ -211,7 +212,7 @@
       </details>
       <details name="room-tools" class="connections">
         <summary>Connections<small id="room-link-count"></small></summary>
-        <button class="link" id="room-connect">+ Add cable</button>
+        <div class="heading"><button class="link" id="room-connect">+ Add cable</button><button id="room-table">Table view</button></div>
         <div id="room-connections"></div>
       </details>
       <details name="room-tools">
@@ -258,6 +259,41 @@
       </div>
     </aside>
   </section>
+  <dialog id="tray-dialog" class="sheet" aria-labelledby="tray-title">
+    <form id="tray-form">
+      <div class="heading"><h2 id="tray-title">Tray labels</h2><span id="tray-chassis"></span></div>
+      <div class="sheet-scroll">
+        <table><thead><tr><th>Slot</th><th>Adaptors</th><th>Label</th><th>Service</th><th>Colour</th></tr></thead>
+          <tbody id="tray-rows"></tbody></table>
+      </div>
+      <div class="heading"><small>Slot 1 is at the bottom.</small>
+        <div class="actions"><button type="button" id="tray-cancel">Cancel</button><button class="primary">Save trays</button></div>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="cable-table" class="sheet" aria-labelledby="table-title">
+    <form id="table-form">
+      <div class="heading"><h2 id="table-title">Connections</h2>
+        <button type="button" id="table-add" class="primary">+ Add cable</button>
+      </div>
+      <div class="table-filters">
+        <input type="search" id="table-search" aria-label="Search connections" placeholder="Find rack, device, tray or port…">
+        <select id="table-type" aria-label="Filter cables">
+          <option value="">All cables</option><option value="fibre">Fibre</option>
+          <option value="bundle">24F bundles</option><option value="ethernet">Ethernet</option>
+        </select>
+        <span id="table-count"></span>
+      </div>
+      <div class="sheet-scroll">
+        <table><thead><tr><th>From</th><th>To</th><th>Cable</th><th>Jacket</th><th>Ø mm</th><th>Length (m)</th><th>Route</th><th>Actions</th></tr></thead>
+          <tbody id="cable-rows"></tbody></table>
+        <p id="table-empty">No matching connections</p>
+      </div>
+      <div class="heading"><small id="table-feedback" role="status"></small>
+        <div class="actions"><button type="button" id="table-close">Close</button><button class="primary" id="table-save">Save changes</button></div>
+      </div>
+    </form>
+  </dialog>
   <dialog id="connection-dialog">
     <form id="connection-form">
       <h2 id="cable-heading"></h2>

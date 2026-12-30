@@ -132,6 +132,13 @@ function validateItem(item,units) {
   if (item.cassettes!==undefined && (device.geometry.kind!=='cassette' || !Array.isArray(item.cassettes) ||
       item.cassettes.length!==device.geometry.levels || item.cassettes.some(value=>value!==null && (typeof value!=='string' || !Object.hasOwn(device.geometry.labels,value)))))
     throw Error('Invalid cassette positions.');
+  // Tray legends are independent of the fitted fibre adaptors and their polish.
+  if (item.trayLabels!==undefined && (!item.cassettes || !Array.isArray(item.trayLabels) ||
+      item.trayLabels.length!==item.cassettes.length || item.trayLabels.some((tag,i)=>tag!==null &&
+      (!item.cassettes[i] || typeof tag?.code!=='string' || tag.code.length>16 ||
+       typeof tag.service!=='string' || tag.service.length>32 ||
+       typeof tag.colour!=='string' || !/^#[a-f0-9]{6}$/i.test(tag.colour)))))
+    throw Error('Invalid tray labels.');
   if (item.label !== undefined && (typeof item.label !== 'string' || item.label.length > 40))
     throw Error('Device labels can contain up to 40 characters.');
   const size = span(item.type);
@@ -175,11 +182,12 @@ export function readLayout(data) {
 
 // Copy only recognised layout fields. Catalogue dimensions and meshes stay
 // in the model files and are never taken from imported projects.
-function copyItem({type,u,side,deviceId,label,modules,secondPsu,statusLed,cassettes,batteryLead}) {
+function copyItem({type,u,side,deviceId,label,modules,secondPsu,statusLed,cassettes,trayLabels,batteryLead}) {
   const item={type,...address(u,side)};
   if (deviceId) item.deviceId=deviceId;
   if (label) item.label=label;
   if (cassettes) item.cassettes=[...cassettes];
+  if (trayLabels) item.trayLabels=trayLabels.map(tag=>tag && ({code:tag.code,service:tag.service,colour:tag.colour}));
   if (secondPsu) item.secondPsu=true;
   if (batteryLead) item.batteryLead=true;
   if (statusLed) item.statusLed=statusLed;

@@ -65,6 +65,8 @@ Choose **Connections → + Add cable** in a rack to patch locally, or in the roo
 - **Ethernet** offers RJ45 data and management ports, rear LAN jacks and both faces of feed-through panels. Serial console sockets are excluded. Opposite-facing jacks in a rack route around the nearer side.
 - **24F bundle** connects a fitted Outgoing LISA tray to a fitted IANOS module in a different rack. Both ends are bare splices. The bundle occupies the rear of each cassette, leaving the front free. The model assumes straight-through numbering from 1 to 24.
 
+Open **Connections → Table view** to search by device, tray label, service or port. Filter by cable type and change jacket colour, diameter and length across rows before saving together. **Edit** opens the full port picker. **Trace** follows the connection in the current view. Room links are editable in the room and local patch cords in their own rack.
+
 Select a cable in 3D, the plan or **Connections** to see its endpoints, length, route and spare or shortfall. A front patch on a spliced cassette also shows the corresponding remote fibres. Press Escape or close the card to dismiss it.
 
 Incoming-to-Outgoing patches bend around a central ODF spool. Inter-rack fibre follows the shortest route between nearby runway exits. Ethernet and new links without a runway use an estimated direct overhead span. Estimates exclude storage loops and routing obstacles outside the runway. Moving equipment or changing the runway recalculates the path. Missing devices stay disconnected until you repair or remove the link.
@@ -79,7 +81,7 @@ In **Add to room**, select **Add CDR 1500 ODF**. Create two new 47U bays or link
 
 Choose **Open Incoming** (left) or **Open Outgoing** (right) to edit the equipment with the usual rack tools. The frame fixes each bay's dimensions. Removing the frame from a room keeps both bay projects. Export both bays along with the room to transfer a complete installation.
 
-The LISA library includes black 6U [left](https://www.hubersuhner.com/en/shop/product/fiber-cable-management/chassis/85109654/lisa-chassis-left-6u) and [right](https://www.hubersuhner.com/en/shop/product/fiber-cable-management/chassis/85109657/lisa-chassis-right-6u) chassis with 12 cassette positions and a grey [7U right chassis](https://www.hubersuhner.com/en/shop/product/fiber-cable-management/chassis/85109666/lisa-chassis-right-7u) with 15. Select a chassis and click a numbered slot to cycle through a white label, a green label and an empty position. Slot 1 is at the bottom. Each fitted cassette offers 24 fibre positions or 12 duplex pairs. White and green labels suggest UPC and APC respectively. You can change the end when patching.
+The LISA library includes black 6U [left](https://www.hubersuhner.com/en/shop/product/fiber-cable-management/chassis/85109654/lisa-chassis-left-6u) and [right](https://www.hubersuhner.com/en/shop/product/fiber-cable-management/chassis/85109657/lisa-chassis-right-6u) chassis with 12 cassette positions and a grey [7U right chassis](https://www.hubersuhner.com/en/shop/product/fiber-cable-management/chassis/85109666/lisa-chassis-right-7u) with 15. Select a chassis and open **Device settings → Edit all trays**. Slot 1 is at the bottom. Each fitted cassette offers 24 fibre positions or 12 duplex pairs. Choose LC/UPC or LC/APC independently of the printed label, service description and colour. Emptying a slot clears its label. Restoring a tray at the same address restores its connections.
 
 ## Maintaining the equipment library
 

@@ -279,9 +279,9 @@ function start(storage) {
     if (item) {
       const device=deviceFor(item);
       showDevice(r,item,device);
-      showCassettes(item,device,cassettes=>{
-        const items=r.items.map(part=>part===item?{...part,cassettes}:part);
-        apply({...r,items},selected);
+      showCassettes(item,device,updated=>{
+        const items=r.items.map(part=>part===item?updated:part);
+        apply(validate({...r,items}),selected);
       });
       showModules(item,device);
       showPower(r,item,device,socket,inspectSocket);

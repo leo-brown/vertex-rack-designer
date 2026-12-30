@@ -1,5 +1,6 @@
 import {$,button,svg} from './ui.js';
 import {cableSpec} from './cables.js';
+import {bindTable} from './connection-table.js';
 import {editCable} from './cable-form.js';
 
 // Remember display choices in this browser without changing a shared layout.
@@ -139,6 +140,7 @@ export function showConnections(context) {
   const {room,links,inspect}=context;
   const scope=room?'room':'rack';
   const edit=original=>editCable(context,original,estimate);
+  bindTable(context,edit,description);
   const list=$(scope+'-connections');
   list.replaceChildren();
   $(scope+'-link-count').textContent=links.length

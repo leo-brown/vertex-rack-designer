@@ -58,21 +58,20 @@ export function cassette({box,add,disk},device,cassettes=[]) {
     }
   }
   // Cassette occupancy is recorded bottom to top. The face represents
-  // an installed tray with pairs centred on the cassette label strip.
+  // a bank of adaptors next to a separate two-part printed insert.
   cassettes.forEach((fitted,i)=>{
     if (!fitted) return;
     const y=5-h+(i+.5)*step;
     box(sign*2,y,-137,290,step-4,198,0x444c55);
     box(sign*4,y,-25,302,step-2,22,black);
-    box(sign*36,y,-13,214,step-4,3,device.geometry.labels[fitted]);
+    box(sign*94,y,-13,130,step-3,3,device.geometry.labels[fitted]);
     for (let j=0;j<device.geometry.pairs;j++) {
-      const x=pairCentre(device.geometry,sign*36,j);
+      const x=pairCentre(device.geometry,-sign*52,j);
       box(x,y,-8.5,13.2,8,6,fitted==='green'?0x227954:0x24559b);
       for (const dx of [-3.2,3.2]) box(x+dx,y,-5,5.2,5,1,black);
     }
-    disk(sign*135,y,-11,3,1.5,0x5880a9);
-    box(-sign*103,y,-13,48,step-8,3,0x35383a);
-    for (const offset of [90,110]) box(-sign*offset,y,-11,10,step-11,3,black);
+    disk(sign*155,y,-11,2,1.5,0x5880a9);
+
   });
   for (const x of [-28,4,154]) box(sign*x,0,back+depth*.44,3,height-6,depth*.84,finish);
   // Service loop and alternating guide fingers on the handed end.
@@ -152,4 +151,39 @@ export function distributionFrame(odf,doors) {
     edge+=spec.width;
   });
   return b.finish();
+}
+
+// Share one disposable texture across all the printed inserts on this chassis.
+// The adaptor bank sits alongside it, so patch cords never obscure the text.
+export function trayLabels(model,labels,{height,geometry}) {
+  const step=(height-10)/geometry.levels;
+  const canvas=document.createElement('canvas');
+  canvas.width=1024;
+  canvas.height=geometry.levels*120;
+  const ctx=canvas.getContext('2d');
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  labels.forEach((tag,i)=>{
+    if (!tag) return;
+    const y=canvas.height-(i+.5)*120;
+    ctx.fillStyle='#f6f7fa';
+    ctx.fillRect(0,y-49,1024,98);
+    ctx.fillStyle=tag.colour;
+    ctx.fillRect(7,y-43,306,86);
+    ctx.fillRect(320,y-43,697,86);
+    const [r,g,b]=tag.colour.slice(1).match(/../g).map(v=>parseInt(v,16));
+    ctx.fillStyle=r*.299+g*.587+b*.114>105?'#101828':'#fff';
+    ctx.font='bold 52px Arial';
+    ctx.fillText(tag.code,160,y+2,285);
+    ctx.font='bold 56px Arial';
+    ctx.fillText(tag.service,668,y+2,665);
+  });
+  const map=new T.CanvasTexture(canvas);
+  map.colorSpace=T.SRGBColorSpace;
+  map.anisotropy=4;
+  const mesh=new T.Mesh(new T.PlaneGeometry(120,step*geometry.levels),
+    new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}));
+  mesh.position.set(geometry.hand==='right'?91:-91,0,-11.1);
+  mesh.name='Module labels';
+  model.add(mesh);
 }
