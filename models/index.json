@@ -5,6 +5,7 @@
     "pitch": 44.45,
     "fixingX": 232.55,
     "fixingY": 15.875,
+    "fourPost": {"innerOffset": 75, "stripThickness": 4},
     "twoPost": {"width": 500, "postDepth": 76, "earProjection": 75, "earThickness": 4, "footThickness": 8},
     "defaults": {"style": "four-post", "units": 42, "width": 600, "depth": 800, "inset": 42},
     "limits": {"units": [1, 60], "width": [500, 1200], "depth": [200, 1500], "inset": [0, 200]}

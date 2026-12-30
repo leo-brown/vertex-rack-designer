@@ -4,7 +4,9 @@ import {linkedIds,odf} from './room.js';
 import {setupRooms} from './room-editor.js';
 import {openWorkspace} from './workspace.js';
 import {devices,deviceFor,defaultDevice,variantsFor} from './catalog.js';
-import {isBay,growRack, setSecondPsu, newRack, span, usedUnits, unitRange, limits, clearance, isComms, commsWidth, postDepth, footMargin, setModule, validate, freeUnit, insert, move, readLayout} from './rack.js';
+import {growRack,setSecondPsu,newRack,limits,setModule,validate,insert,move,readLayout} from './rack.js';
+import {address,itemAt,sideOf,facing,span,clearance,isComms,isBay,commsWidth,postDepth,freeUnit,innerOffset} from './mounting.js';
+import {showContents,showClearance} from './rack-panel.js';
 import {graphics} from './graphics.js';
 
 const $ = id => document.getElementById(id);
@@ -30,10 +32,10 @@ function rackMap() {
   }));
 }
 const rack = () => racks[index];
-const current = () => rack().items.find(item=>item.u===selected);
+const current = () => itemAt(rack(),selected);
 
 const edits=rackHistory();
-const snapshot=()=>({rack:rack(),selected,socket,mode:view?.mode || pendingMode});
+const snapshot=()=>({rack:rack(),selected,socket,rail:$('mount-side').value,mode:view?.mode || pendingMode});
 function historyButtons() {
   for (const action of ['undo','redo']) $(action).disabled=!edits.can(rackIds[index],action);
 }
@@ -49,6 +51,7 @@ function restoreEdit(action) {
     racks[index]=state.rack;
     selected=state.selected;
     socket=state.socket;
+    $('mount-side').value=state.rail;
     save();
     render();
     if (state.mode!==(view?.mode || pendingMode)) orient(state.mode);
@@ -87,16 +90,33 @@ function orient(mode) {
   pages.changed();
 }
 
-function select(u) {
-  selected = u;
-  socket = null;
+function select(location) {
+  selected=location ? address(location.u,location.side) : null;
+  if (selected) $('mount-side').value=sideOf(selected);
+  socket=null;
   render();
 }
 
-function chooseUnit() {
+// List picks and explicit placements can be on the far side of the rack.
+// Leave manual 3D picks and isolated device inspections at their own angle.
+function reveal(location) {
+  select(location);
+  const mode=view?.mode || pendingMode;
+  if ((mode==='front' || mode==='iso') && facing(location)<0) orient('rear');
+  if (mode==='rear' && facing(location)>0) orient('front');
+}
+
+function suggestedUnit() {
+  return freeUnit(rack(),span(type),$('mount-side').value,devices[type].depth);
+}
+
+function chooseUnit(autoPlace=true) {
   const size = span(type);
   $('unit').max = rack().units-size+1;
-  $('unit').value = freeUnit(rack(),size) ?? '';
+  if (autoPlace) {
+    $('unit').value=suggestedUnit() ?? '';
+    $('unit').dataset.suggested=$('unit').value;
+  }
   $('mount-label').textContent = size===1 ? 'Mount at' : 'Bottom U';
   fit();
 }
@@ -105,9 +125,12 @@ function fit() {
   const u = $('unit').valueAsNumber;
   let message = '';
   try {
-    if (freeUnit(rack(),span(type))===null)
-      throw Error(span(type)===1 ? 'This rack is full.' : 'No contiguous '+span(type)+'U available.');
-    insert(rack(),type,u);
+    if (!Number.isInteger(u) && suggestedUnit()===null) {
+      // A too-deep device needs a different rail or frame, even in an empty rack.
+      insert({...rack(),items:[]},type,1,$('mount-side').value);
+      throw Error('No free '+span(type)+'U position on these rails for this device.');
+    }
+    insert(rack(),type,u,$('mount-side').value);
   } catch (error) {
     message = error.message;
   }
@@ -150,7 +173,7 @@ function showBays(device) {
       save();
       moduleTotal();
       if (event?.target===text) view?.updateLabels(current());
-      else view?.update(rack(),selected,socket);
+      else view?.update(rack(),current(),socket);
     }
     fitted.onchange = ()=>{
       text.disabled = !fitted.checked;
@@ -171,22 +194,8 @@ function render() {
   $('rack-style').textContent = styleName(r);
   $('spacing-label').textContent = isComms(r) ? 'Post depth' : 'Rail spacing';
   $('spacing').textContent = mm(isComms(r) ? postDepth : clearance(r));
-  const used = usedUnits(r);
-  $('usage').textContent = `${used} / ${r.units} U`;
-  $('bar').style.setProperty('--used',100*used/r.units+'%');
+  showContents(r,item,reveal);
   chooseUnit();
-  const list = $('contents');
-  list.replaceChildren();
-  if (!r.items.length) list.textContent = 'Choose a device and mounting position to start.';
-  for (const part of [...r.items].sort((a,b)=>b.u-a.u)) {
-    const el = button(part.label || devices[part.type].name,()=>select(part.u));
-    el.title = devices[part.type].model;
-    const tag = document.createElement('span');
-    tag.textContent = unitRange(part);
-    el.prepend(tag);
-    el.setAttribute('aria-pressed',part.u===selected);
-    list.append(el);
-  }
   $('inspection').hidden = !item;
   if (item) {
     const device = deviceFor(item);
@@ -214,7 +223,7 @@ function render() {
         const el=button(String(i+1),()=>{
           const cassettes=slots.slice();
           cassettes[i]=states[(states.indexOf(fitted)+1)%states.length];
-          apply({...r,items:r.items.map(part=>part===item?{...item,cassettes}:part)},item.u);
+          apply({...r,items:r.items.map(part=>part===item?{...item,cassettes}:part)},selected);
         });
         el.title='Cassette '+(i+1)+' · '+(fitted || 'empty');
         el.setAttribute('aria-label',el.title);
@@ -239,10 +248,7 @@ function render() {
     $('depth').textContent = mm(device.depth);
     $('mount-warning').textContent = device.mountWarning ?? '';
     $('mount-warning').hidden = !device.fourPost || !isComms(r);
-    const margin = isComms(r) || r.openRear ? footMargin(r,device) : clearance(r)-device.depth;
-    $('clearance-label').textContent = isComms(r) ? (margin<0 ? 'Past rear of feet' : 'To rear of feet') :
-      margin<0 ? 'Rear overhang' : r.openRear ? 'To rear of frame' : 'Rear clearance';
-    $('clearance').textContent = mm(Math.abs(margin));
+    showClearance(r,item,mm);
     $('destination').max = r.units-span(item.type)+1;
     $('move-label').textContent = span(item.type)===1 ? 'Position' : 'Bottom U';
     $('destination').value = item.u;
@@ -270,15 +276,15 @@ function render() {
       return el;
     }));
   }
-  view?.update(r,selected,socket);
+  view?.update(r,item,socket);
   pages.changed();
 }
 
-function apply(next,u = null) {
+function apply(next,location=null,focus=select) {
   remember();
   racks[index] = next;
   save();
-  select(u);
+  focus(location);
 }
 
 function showGallery() {
@@ -334,7 +340,7 @@ function loadRackView() {
     if (document.querySelector('main').hidden) return;
     view=createView(canvas,select);
     view.setProject(rackIds[index]);
-    view.update(rack(),selected,socket);
+    view.update(rack(),current(),socket);
     view.style(appearance);
     view.setGrid($('grid').checked);
     orient(pendingMode);
@@ -360,7 +366,8 @@ function openRack(i,options={}) {
   index = i;
   if (!rackIds[i]) save();
   view?.setProject(rackIds[i]);
-  selected=rack().items.some(item=>item.u===options.u) ? options.u : null;
+  selected=itemAt(rack(),options) ? address(options.u,options.side) : null;
+  $('mount-side').value=sideOf(selected);
   const mode=!current() && ['face','detail'].includes(options.mode) ? 'iso' : options.mode || 'iso';
   socket=mode==='detail' && Number.isInteger(options.socket) &&
     deviceFor(current()).sockets[options.socket]!=null ? options.socket : null;
@@ -383,7 +390,7 @@ function currentPage() {
   if (designer.active()) return designer.hash();
   if (!$('gallery').hidden) return '#projects';
   return fragment('rack',rackIds[index],view?.mode || pendingMode,{
-    u:selected, socket, style:appearance==='colour'?null:appearance, grid:$('grid').checked?null:0,
+    u:selected?.u, side:selected?.side, socket, style:appearance==='colour'?null:appearance, grid:$('grid').checked?null:0,
     library:type===defaultDevice?null:type, room:returnRoom?.id,from:returnRoom?.mode,
     roomGrid:returnRoom?.grid===false?0:null,roomLabels:returnRoom?.labels===false?0:null
   });
@@ -416,10 +423,11 @@ function showStyle(event) {
   $('width-label').textContent = comms ? 'Base width (mm)' : 'Width (mm)';
   $('depth-label').textContent = comms ? 'Foot depth (mm)' : 'Depth (mm)';
   $('plates-field').hidden = $('open-field').hidden = comms;
+  $('inner-field').hidden=form.innerOffset.disabled=comms || (!creating && isBay(rack()));
   $('inset-field').hidden = form.inset.disabled = comms;
   $('style-hint').textContent = comms
     ? 'A '+commsWidth+' mm base sits flush with the posts for side cable managers. The fixed 2U base and 1U header are outside the usable height.'
-    : 'Front and rear rails are set in equally from the frame edges.';
+    : 'Outer inset is measured from each frame edge. Inner offset is measured from each outer rail. Enter 0 to omit inner rails.';
   $('error').textContent = '';
 }
 for (const radio of document.querySelectorAll('[name=rackStyle]')) radio.onchange = showStyle;
@@ -430,6 +438,8 @@ function configure(isNew) {
   $('title').textContent = isNew ? 'New rack' : 'Edit rack';
   const inputs = $('configure').elements;
   inputs.name.value = values.name;
+  inputs.innerOffset.value=innerOffset(values);
+  inputs.innerOffset.placeholder='Auto';
   delete inputs.width.dataset.two;
   delete inputs.width.dataset.four;
   for (const [field,[min,max]] of Object.entries(limits)) {
@@ -459,6 +469,8 @@ $('configure').onsubmit = event => {
   event.preventDefault();
   const form = event.target.elements;
   const next = {...(creating ? newRack() : rack()),name:form.name.value.trim(),style:!creating && isBay(rack())?'odf':form.rackStyle.value};
+  if (!form.innerOffset.disabled && form.innerOffset.value!=='') next.innerOffset=form.innerOffset.valueAsNumber;
+  else delete next.innerOffset;
   if (!isComms(next) && form.endPlates.checked) next.endPlates=true;
   else delete next.endPlates;
   if (!isComms(next) && form.openRear.checked) next.openRear = true;
@@ -467,11 +479,11 @@ $('configure').onsubmit = event => {
     if (!form[field].disabled) next[field] = form[field].valueAsNumber;
   }
   try {
-    let u=selected;
+    let location=selected;
     if (!creating && next.units>rack().units) {
       const at=$('insert-at').valueAsNumber;
       next.items=growRack(rack(),next.units,at,$('insert-fill').selectedIndex===1).items;
-      if (u>=at) u+=next.units-rack().units;
+      if (selected?.u>=at) location=address(selected.u+next.units-rack().units,selected.side);
     }
     validate(next);
     if (!creating) designer.checkRack(rackIds[index],next);
@@ -479,7 +491,7 @@ $('configure').onsubmit = event => {
     $('dialog').close();
     if (creating) openRack(racks.length-1);
     else {
-      apply(next,u);
+      apply(next,location);
       orient('iso');
     }
   } catch (error) {
@@ -541,12 +553,12 @@ $('file').onchange = async event=>{
 
 for (const [id,device] of Object.entries(devices)) {
   const el = button('',()=>{
-    const previousSize = span(type);
+    const unit=$('unit');
+    const autoPlace=!unit.value || unit.dataset.suggested===unit.value;
     type = id;
     pages.changed();
     for (const card of $('catalog').children) card.setAttribute('aria-pressed',card===el);
-    if (previousSize!==span(type)) chooseUnit();
-    else fit();
+    chooseUnit(autoPlace);
   });
   el.dataset.device = id;
   el.setAttribute('aria-pressed',id===type);
@@ -557,18 +569,19 @@ for (const [id,device] of Object.entries(devices)) {
   description.textContent=device.type;
   $('catalog').append(el);
 }
-$('unit').oninput = fit;
-$('add').onsubmit = event=>{
+$('mount-side').onchange=()=>chooseUnit();
+$('unit').oninput=fit;
+function place(event) {
   event.preventDefault();
-  const u = $('unit').valueAsNumber;
-  apply(insert(rack(),type,u),u);
-};
-$('move').onsubmit = event=>{
-  event.preventDefault();
-  const u = $('destination').valueAsNumber;
-  try { apply(move(rack(),selected,u),u); }
-  catch (error) { notify(error.message); }
-};
+  const adding=event.target.id==='add';
+  const u=$(adding?'unit':'destination').valueAsNumber;
+  const side=$(adding?'mount-side':'move-side').value;
+  try {
+    const next=adding ? insert(rack(),type,u,side) : move(rack(),selected,u,side);
+    apply(next,address(u,side),reveal);
+  } catch (error) { notify(error.message); }
+}
+$('add').onsubmit=$('move').onsubmit=place;
 $('variant').onchange = event=>{
   const item=current(), type=event.target.value;
   if (!item || !variantsFor(devices[item.type]).includes(type)) return;
@@ -600,7 +613,7 @@ $('status-led').onchange = event=>{
   remember();
   current().statusLed = event.target.value;
   save();
-  view?.update(rack(),selected,socket);
+  view?.update(rack(),current(),socket);
 };
 $('second-psu').onchange = event=>apply(setSecondPsu(rack(),selected,event.target.checked),selected);
 $('fit-all-psus').onclick = ()=>apply(setSecondPsu(rack(),null,true,current().type),selected);

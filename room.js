@@ -1,5 +1,6 @@
-import {devices,frameSpec} from './catalog.js';
-import {isBay,frameHeight,footMargin,isComms,commsWidth,mountingPlane} from './rack.js';
+import {projections} from './mounting.js';
+import {frameSpec} from './catalog.js';
+import {isBay,frameHeight,isComms,commsWidth,mountingPlane} from './rack.js';
 
 export const faces = ['Towards entrance','Right','Towards far wall','Left'];
 export const newRoom = name=>({name,width:5000,depth:4000,height:2700,places:[]});
@@ -72,13 +73,14 @@ export function projectionWarnings(room,racks) {
   boxes.forEach((box,i)=>{
     const r=box.rack;
     if (!r) return;
-    const extra=r.items.reduce((n,item)=>Math.max(n,-footMargin(r,devices[item.type])),0);
-    if (!extra) return;
+    const {front,rear}=projections(r);
+    if (!front && !rear) return;
+    const turn=room.places[i].turn;
     const zone={...box};
-    if (room.places[i].turn%2) zone.width+=extra;
-    else zone.depth+=extra;
-    if (room.places[i].turn===0) zone.z-=extra;
-    if (room.places[i].turn===1) zone.x-=extra;
+    // The plan stores the upper-left corner. At turns 2 and 3 the rack
+    // front points towards decreasing floor coordinates.
+    zone[turn%2 ? 'width' : 'depth']+=front+rear;
+    zone[turn%2 ? 'x' : 'z']-=turn<2 ? rear : front;
     if (outside(zone,room)) alerts.push(box.name+' projects through a wall.');
     for (const other of boxes) if (other!==box && overlaps(zone,other))
       alerts.push(box.name+' projects into '+other.name+'.');

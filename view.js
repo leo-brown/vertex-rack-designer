@@ -4,12 +4,12 @@ import * as THREE from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
 import {frame, equipment, disposeFrame, moduleLabels, setStatusLight} from './models.js';
 import {devices,deviceFor} from './catalog.js';
-import {frameHeight, baseHeight, pitch, centreY, span, mountingPlane, isComms, footMargin} from './rack.js';
+import {frameHeight, baseHeight, pitch, centreY, span} from './rack.js';
+import {placeModel,projections,sameMount,sideOf,facing,mountZ} from './mounting.js';
 
 function bounds(rack) {
-  const overhang = isComms(rack) || rack.openRear ? rack.items.reduce((most, item)=>
-    Math.max(most, 12-footMargin(rack,devices[item.type])),0) : 0;
-  return {depth:rack.depth+overhang, centre:-overhang/2};
+  const {front,rear}=projections(rack,12);
+  return {depth:rack.depth+front+rear,centre:(front-rear)/2};
 }
 
 function light(scene) {
@@ -67,7 +67,7 @@ function paintPreview(card,entry) {
     const objects = rack.items.map(item=>{
       const model = equipment(item.type,item).clone();
       if (devices[item.type].status) setStatusLight(model,item.statusLed);
-      model.position.set(0,centreY(item),mountingPlane(rack));
+      placeModel(model,rack,item);
       scene.add(model);
       return model;
     });
@@ -172,7 +172,8 @@ export function createView(canvas, select) {
   let project;
   function restoreCamera() {
     const detail=cameraMode==='detail' || cameraMode==='face';
-    const suffix=detail ? '/'+selected?.u+'/'+(selectedSocket??'panel') : '';
+    const rail=sideOf(selected);
+    const suffix=detail ? '/'+(rail==='front'?'':rail+'/')+selected?.u+'/'+(selectedSocket??'panel') : '';
     memory.restore('rack/'+project+'/'+cameraMode+suffix);
   }
   function orient(mode, item, socket, restore=true) {
@@ -181,10 +182,10 @@ export function createView(canvas, select) {
     structure.visible = !inspecting;
     grid.visible = showGrid && !inspecting;
     active.visible = !inspecting && !!item;
-    for (const object of objects) object.visible = !inspecting || object.userData.u === item?.u;
+    for (const object of objects) object.visible = !inspecting || sameMount(object.userData.item,item);
     const h = frameHeight(rack);
     const direction = new THREE.Vector3(...({
-      iso:[0.85,0.48,1.65],front:[0,0,1],rear:[0,0,-1],detail:[0,0,-1],face:[0,0,1],left:[-1,0,0],right:[1,0,0],top:[0,1,0.001],bottom:[0,-1,0.001]
+      iso:[0.85,0.48,1.65],front:[0,0,1],rear:[0,0,-1],detail:[0,0,-facing(item)],face:[0,0,facing(item)],left:[-1,0,0],right:[1,0,0],top:[0,1,0.001],bottom:[0,-1,0.001]
     }[mode])).normalize();
     const {depth,centre} = bounds(rack);
     const overhead = mode==='top' || mode==='bottom';
@@ -195,11 +196,11 @@ export function createView(canvas, select) {
     orbit.target.set(0,h/2-baseHeight(rack),centre);
     if (inspecting && item) {
       const model = deviceFor(item);
-      orbit.target.set(0,centreY(item),mountingPlane(rack)-(mode==='face'?0:model.depth));
+      orbit.target.set(0,centreY(item),mountZ(rack,item)-(mode==='face'?0:facing(item)*model.depth));
       width = 540;
       height = Math.max(130,model.height+30);
       if (socket != null) {
-        orbit.target.x = model.sockets[socket];
+        orbit.target.x = facing(item)*model.sockets[socket];
         orbit.target.y += model.socketY ?? 0;
         width = 120;
         height = 80;
@@ -232,10 +233,10 @@ export function createView(canvas, select) {
   function stopFlashing() {
     clearInterval(flashTimer);
   }
-  function update(next, u, socket) {
+  function update(next, item, socket) {
     stopFlashing();
     const flashing = [];
-    const changed = !rack || ['style','units','width','depth','inset','endPlates'].some(k=>rack[k]!==next[k]);
+    const changed = !rack || ['style','units','width','depth','inset','innerOffset','endPlates'].some(k=>rack[k]!==next[k]);
     rack = next;
     if (changed) {
       if (structure) {
@@ -256,11 +257,10 @@ export function createView(canvas, select) {
       }
       object.children.forEach(mesh=>{if (mesh.isInstancedMesh) mesh.dispose();});
     }
-    const front = mountingPlane(rack);
     objects = rack.items.map(item=>{
       const mesh = equipment(item.type,item).clone();
-      mesh.position.set(0,centreY(item),front);
-      mesh.userData.u = item.u;
+      placeModel(mesh,rack,item);
+      mesh.userData.item=item;
       if (item.modules) moduleLabels(mesh,item.modules,devices[item.type].module);
       if (devices[item.type].status) {
         setStatusLight(mesh,item.statusLed);
@@ -278,7 +278,6 @@ export function createView(canvas, select) {
         render();
       },500);
     }
-    const item = rack.items.find(i=>i.u===u);
     selected = item;
     selectedSocket = socket;
     active.visible = !!item;
@@ -286,8 +285,9 @@ export function createView(canvas, select) {
     if (item) {
       const device = deviceFor(item);
       active.scale.set(Math.max(485,device.width+4),pitch*span(item.type),device.depth+8);
-      active.position.set(0,centreY(item),front-device.depth/2);
-      if (marker.visible) marker.position.set(device.sockets[socket],centreY(item)+(device.socketY ?? 0),front-device.depth-13);
+      const z=mountZ(rack,item), sign=facing(item);
+      active.position.set(0,centreY(item),z-sign*device.depth/2);
+      if (marker.visible) marker.position.set(sign*device.sockets[socket],centreY(item)+(device.socketY ?? 0),z-sign*(device.depth+13));
     }
     if (appearance !== 'colour') style(appearance);
     if (changed || (!item && !structure.visible)) {
@@ -309,7 +309,7 @@ export function createView(canvas, select) {
     const hit = ray.intersectObjects(objects.filter(obj=>obj.visible),true)[0];
     if (hit) {
       canvas.focus({preventScroll:true});
-      select(hit.object.parent.userData.u);
+      select(hit.object.parent.userData.item);
     }
   });
   function fit() {
@@ -317,7 +317,7 @@ export function createView(canvas, select) {
     orient(cameraMode,selected,selectedSocket,false);
   }
   function updateLabels(item) {
-    objects.find(obj=>obj.userData.u===item.u)?.getObjectByName('Module labels')?.writeLabels(item.modules);
+    objects.find(obj=>sameMount(obj.userData.item,item))?.getObjectByName('Module labels')?.writeLabels(item.modules);
     render();
   }
   return {update,orient,style,setGrid,fit,updateLabels,stopFlashing,

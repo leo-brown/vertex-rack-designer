@@ -1,11 +1,11 @@
 import {devices,frameSpec,fullChassis} from './catalog.js';
+import {isBay,isComms,span,pitch,clearance,address,itemAt,sameMount,sideOf,validateMounts} from './mounting.js';
+export {isBay,isComms,span,pitch,position,centreY,clearance,mountingPlane,footMargin,freeUnit,commsWidth,postDepth} from './mounting.js';
+export const {limits}=frameSpec;
 
-export const {pitch,limits}=frameSpec;
-export const {width:commsWidth,postDepth}=frameSpec.twoPost;
-
-export function setSecondPsu(rack,u,fitted,type) {
+export function setSecondPsu(rack,location,fitted,type) {
   const items = rack.items.map(item=>{
-    if (devices[item.type].optionalSocket===undefined || (type && item.type!==type) || (u!==null && item.u!==u)) return item;
+    if (devices[item.type].optionalSocket===undefined || (type && item.type!==type) || (location!==null && !sameMount(item,location))) return item;
     const next = {...item};
     if (fitted) next.secondPsu = true;
     else delete next.secondPsu;
@@ -18,9 +18,7 @@ export function newRack(name = 'Rack 1') {
   return {name,...frameSpec.defaults,items:[]};
 }
 
-export const isBay = rack => rack.style==='odf';
 export const newBay = name => ({name,style:'odf',...frameSpec.odf.bay,items:[]});
-export const isComms = rack => rack.style === 'two-post';
 // The mounting origin is the lower edge of usable U1.
 export const fixedPlates = r => isComms(r) || !!r.endPlates;
 export const baseHeight = rack => isBay(rack) ? frameSpec.odf.baseHeight : fixedPlates(rack) ? 2*pitch : 36;
@@ -38,18 +36,13 @@ export function growRack(rack,units,at,fill) {
   return {...rack,units,items};
 }
 
-export const mountingPlane = rack => isComms(rack) ? postDepth/2 : rack.depth/2 - rack.inset;
-export const clearance = rack => isComms(rack) ? null : rack.depth - 2 * rack.inset;
-export const footMargin = (rack, device) => rack.depth/2 + mountingPlane(rack) - device.depth;
-export const span = type => devices[type].units;
-export const usedUnits = rack => rack.items.reduce((total,item)=>total+span(item.type),0);
-export const position = (u,units=1) => (u-1+units/2)*pitch;
-export const centreY = item => position(item.u,span(item.type));
+export const usedUnits = (rack,side) => rack.items.reduce((total,item)=>
+  total+(!side || sideOf(item)===side ? span(item.type) : 0),0);
 export const unitRange = item => span(item.type)===1 ? 'U'+item.u : 'U'+(item.u+span(item.type)-1)+'–'+item.u;
 
 // Row-major from the front. null is vacant, an empty string is a fitted unlabelled module.
-export function setModule(rack,u,index,label) {
-  const item = rack.items.find(item=>item.u===u);
+export function setModule(rack,location,index,label) {
+  const item = itemAt(rack,location);
   const device=devices[item?.type];
   if (!device?.module || !Number.isInteger(index) || index<0 || index>=device.module.bays.length)
     throw Error('Invalid module position.');
@@ -71,53 +64,48 @@ export function validate(rack) {
       throw Error(`${key} must be between ${min} and ${max}.`);
   }
   if (!isComms(rack) && clearance(rack) < 100) throw Error('Leave at least 100 mm between the mounting rails.');
-  const used = new Set();
-  for (const item of rack.items) {
-    if (typeof item?.type!=='string' || !Object.hasOwn(devices,item.type)) throw Error('Unknown device.');
-    const device = devices[item.type];
-    if (item.statusLed !== undefined && (!device.status || typeof item.statusLed!=='string' || !Object.hasOwn(device.status.modes,item.statusLed)))
-      throw Error('Invalid status LED.');
-    if (item.secondPsu !== undefined && (device.optionalSocket===undefined || typeof item.secondPsu!=='boolean'))
-      throw Error('Invalid second AC power supply.');
-    if (item.modules !== undefined && (!device.module || !Array.isArray(item.modules) ||
-        item.modules.length!==device.module.bays.length || item.modules.some(label=>label!==null &&
-        (typeof label!=='string' || label.length>device.module.labelLimit))))
-      throw Error('Invalid module configuration.');
-    if (item.cassettes!==undefined && (device.geometry.kind!=='cassette' || !Array.isArray(item.cassettes) ||
-        item.cassettes.length!==device.geometry.levels || item.cassettes.some(value=>value!==null && (typeof value!=='string' || !Object.hasOwn(device.geometry.labels,value)))))
-      throw Error('Invalid cassette positions.');
-    if (item.label !== undefined && (typeof item.label !== 'string' || item.label.length > 40))
-      throw Error('Device labels can contain up to 40 characters.');
-    const size = span(item.type);
-    const highest = rack.units-size+1;
-    if (highest<1) throw Error(`This device requires ${size}U.`);
-    if (!Number.isInteger(item.u) || item.u < 1 || item.u > highest)
-      throw Error(`Choose a position between U1 and U${highest}.`);
-    for (let u=item.u;u<item.u+size;u++) {
-      if (used.has(u)) throw Error(`U${u} is occupied.`);
-      used.add(u);
-    }
-    if (!isComms(rack) && !rack.openRear && device.depth > clearance(rack))
-      throw Error(`${device.name} needs ${device.depth} mm between the rails. Increase the depth or reduce the inset.`);
-  }
+  for (const item of rack.items) validateItem(item,rack.units);
+  validateMounts(rack);
   return rack;
 }
 
-export function freeUnit(rack,size=1) {
-  for (let u = rack.units-size+1; u > 0; u--) {
-    if (!rack.items.some(item => item.u < u+size && item.u+span(item.type) > u)) return u;
-  }
-  return null;
+function validateItem(item,units) {
+  if (typeof item?.type!=='string' || !Object.hasOwn(devices,item.type)) throw Error('Unknown device.');
+  const device = devices[item.type];
+  if (item.statusLed !== undefined && (!device.status || typeof item.statusLed!=='string' || !Object.hasOwn(device.status.modes,item.statusLed)))
+    throw Error('Invalid status LED.');
+  if (item.secondPsu !== undefined && (device.optionalSocket===undefined || typeof item.secondPsu!=='boolean'))
+    throw Error('Invalid second AC power supply.');
+  if (item.modules !== undefined && (!device.module || !Array.isArray(item.modules) ||
+      item.modules.length!==device.module.bays.length || item.modules.some(label=>label!==null &&
+      (typeof label!=='string' || label.length>device.module.labelLimit))))
+    throw Error('Invalid module configuration.');
+  if (item.cassettes!==undefined && (device.geometry.kind!=='cassette' || !Array.isArray(item.cassettes) ||
+      item.cassettes.length!==device.geometry.levels || item.cassettes.some(value=>value!==null && (typeof value!=='string' || !Object.hasOwn(device.geometry.labels,value)))))
+    throw Error('Invalid cassette positions.');
+  if (item.label !== undefined && (typeof item.label !== 'string' || item.label.length > 40))
+    throw Error('Device labels can contain up to 40 characters.');
+  const size = span(item.type);
+  const highest = units-size+1;
+  if (highest<1) throw Error(`This device requires ${size}U.`);
+  if (!Number.isInteger(item.u) || item.u < 1 || item.u > highest)
+    throw Error(`Choose a position between U1 and U${highest}.`);
 }
 
-export function insert(rack, type, u) {
-  const item = devices[type]?.module ? {type,u,modules:fullChassis(devices[type])} : {type,u};
-  if (devices[type]?.geometry.kind==='cassette') item.cassettes=Array(devices[type].geometry.levels).fill(null);
-  return validate({...rack, items: [...rack.items,item]});
+export function insert(rack,type,u,side='front') {
+  const item={type,...address(u,side)};
+  const device=devices[type];
+  if (device?.module) item.modules=fullChassis(device);
+  if (device?.geometry.kind==='cassette') item.cassettes=Array(device.geometry.levels).fill(null);
+  return validate({...rack,items:[...rack.items,item]});
 }
 
-export function move(rack, from, to) {
-  return validate({...rack, items: rack.items.map(item => item.u === from ? {...item, u:to} : item)});
+export function move(rack,from,to,side=sideOf(from)) {
+  const target=itemAt(rack,from);
+  if (!target) throw Error('Select a mounted device.');
+  const {side:previous,...device}=target;
+  const moved={...device,...address(to,side)};
+  return validate({...rack,items:rack.items.map(item=>item===target ? moved : item)});
 }
 
 export function readLayout(data) {
@@ -125,13 +113,21 @@ export function readLayout(data) {
   // Layouts saved before the style selector always used four posts.
   const rack = validate({style:'four-post', ...data.rack});
   const {name, style, units, width, depth, inset, items} = rack;
-  return {name, style, units, width, depth, inset,...(rack.endPlates ? {endPlates:true} : {}),...(rack.openRear ? {openRear:true} : {}),items:items.map(({type,u,label,modules,secondPsu,statusLed,cassettes})=>{
-    const item = {type,u};
-    if (label) item.label = label;
-    if (cassettes) item.cassettes=[...cassettes];
-    if (secondPsu) item.secondPsu = true;
-    if (statusLed) item.statusLed = statusLed;
-    if (devices[type].module) item.modules = modules ? [...modules] : fullChassis(devices[type]);
-    return item;
-  })};
+  const layout={name,style,units,width,depth,inset,items:items.map(copyItem)};
+  if (rack.endPlates) layout.endPlates=true;
+  if (rack.openRear) layout.openRear=true;
+  if (rack.innerOffset!==undefined) layout.innerOffset=rack.innerOffset;
+  return layout;
+}
+
+// Copy only recognised layout fields. Catalogue dimensions and meshes stay
+// in the model files and are never taken from imported projects.
+function copyItem({type,u,side,label,modules,secondPsu,statusLed,cassettes}) {
+  const item={type,...address(u,side)};
+  if (label) item.label=label;
+  if (cassettes) item.cassettes=[...cassettes];
+  if (secondPsu) item.secondPsu=true;
+  if (statusLed) item.statusLed=statusLed;
+  if (devices[type].module) item.modules=modules ? [...modules] : fullChassis(devices[type]);
+  return item;
 }

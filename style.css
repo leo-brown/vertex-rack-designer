@@ -50,7 +50,7 @@ h3 { font-size:14px; margin:16px 0 10px; overflow-wrap:anywhere }
 .dimensions, p, #usage { font-size:13px; color:var(--muted) }
 .dimensions { margin:6px 0 }
 .dimensions strong { font-weight:550; color:#253852 }
-#catalog { display:grid; gap:10px; margin:16px 0 20px; max-height:max(240px,calc(100dvh - 430px)); overflow:auto }
+#catalog { display:grid; gap:10px; margin:16px 0 20px; max-height:max(240px,calc(100dvh - 485px)); overflow:auto }
 .device-label { display:grid; gap:4px; font-size:13px; color:var(--muted); margin-bottom:8px }
 .device-label input { color:#253852 }
 #module-editor { border-block:1px solid var(--line); margin:10px 0; padding:12px 0 }
@@ -67,6 +67,9 @@ h3 { font-size:14px; margin:16px 0 10px; overflow-wrap:anywhere }
 #catalog strong { display:block; font-size:14px; margin:1px 0 }
 small { display:block; font-size:11px; color:var(--muted); font-weight:450 }
 main form { margin:16px 0; font-size:13px }
+.rail-field { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:14px; font-size:13px; color:var(--muted) }
+.rail-field select { flex:1; padding:8px; color:#253852 }
+.rail-field:not([hidden]) + form { margin-top:9px }
 .stepper { display:flex; align-items:center; gap:3px; width:74px; border:1px solid #ccd8e8; border-radius:7px; padding-left:9px }
 .stepper input { width:100%; border:0; padding:9px 2px; background:none }
 form button { margin-left:auto }
@@ -109,10 +112,13 @@ body:has(#gallery:not([hidden])) { background:#f2f6fc; min-height:100dvh }
 }
 .hint,#notice { position:absolute; bottom:18px; left:0; right:0; text-align:center; color:#516580; font-size:12px; pointer-events:none }
 #notice:not(:empty) { bottom:60px; background:white; color:#932d32; padding:10px; margin:0 16px; border-radius:8px }
-#bar { background:linear-gradient(to right,var(--blue) var(--used),#e6edf5 var(--used)); height:5px; border-radius:5px; margin:15px 0 19px }
+#bar { display:grid; gap:4px; margin:12px 0 16px; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums }
+#bar div { display:grid; grid-template-columns:65px 1fr 60px; align-items:center; gap:6px }
+#bar span { background:linear-gradient(to right,var(--blue) var(--used),#e6edf5 var(--used)); height:5px; border-radius:5px }
 #contents,#power { display:grid; gap:7px; font-size:13px; color:var(--muted) }
 #contents button,#power button { text-align:left; color:#253852; display:flex; align-items:center; gap:12px }
-#contents span { min-width:30px; font-size:12px; color:var(--blue) }
+#contents span { flex:none; min-width:30px; font-size:12px; color:var(--blue) }
+#contents span:has(br) { width:65px; line-height:1.35 }
 #optional-power label { display:flex; align-items:center; gap:6px; font-size:13px; cursor:pointer }
 #optional-power input { margin:0; accent-color:var(--blue) }
 #psu-count { margin-top:6px }

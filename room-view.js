@@ -5,7 +5,8 @@ import {OrbitControls} from './vendor/OrbitControls.js';
 import {distributionFrame} from './render/fibre.js';
 import {footprint,managerMounts,odf} from './room.js';
 import {devices} from './catalog.js';
-import {baseHeight,centreY,mountingPlane} from './rack.js';
+import {baseHeight} from './rack.js';
+import {placeModel} from './mounting.js';
 import {cableManager,frame,equipment,disposeFrame,setStatusLight,moduleLabels} from './models.js';
 
 // Room selection uses rack footprints. Merge fixed parts per rack instead of
@@ -15,8 +16,7 @@ export function roomEquipment(rack) {
   const group=new T.Group(), batches=new Map();
   for (const item of rack.items) {
     const model=equipment(item.type,item);
-    const obj=new T.Group();
-    obj.position.set(0,centreY(item),mountingPlane(rack));
+    const obj=placeModel(new T.Group(),rack,item);
     for (const mesh of model.children) {
       if (!mesh.isInstancedMesh) {
         obj.add(mesh.clone());
@@ -26,21 +26,20 @@ export function roomEquipment(rack) {
       if (!batches.has(key)) batches.set(key,{geometry:mesh.geometry,material:mesh.material,count:0,sources:[]});
       const batch=batches.get(key);
       batch.count+=mesh.count;
-      batch.sources.push({mesh,offset:obj.position});
+      batch.sources.push({mesh,transform:obj.matrix});
     }
     if (devices[item.type].status) setStatusLight(obj,item.statusLed);
     if (item.modules?.some(Boolean)) moduleLabels(obj,item.modules,devices[item.type].module);
     if (obj.children.length) group.add(obj);
   }
-  const matrix=new T.Matrix4(),translation=new T.Matrix4();
+  const matrix=new T.Matrix4();
   for (const {geometry,material,count,sources} of batches.values()) {
     const combined=new T.InstancedMesh(geometry,material,count);
     let index=0;
-    for (const {mesh,offset} of sources) {
-      translation.makeTranslation(offset);
+    for (const {mesh,transform} of sources) {
       for (let i=0;i<mesh.count;i++) {
         mesh.getMatrixAt(i,matrix);
-        combined.setMatrixAt(index++,matrix.premultiply(translation));
+        combined.setMatrixAt(index++,matrix.premultiply(transform));
       }
     }
     group.add(combined);

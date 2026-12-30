@@ -76,6 +76,7 @@
       <section>
         <h2>Device library</h2>
         <div id="catalog"></div>
+        <label class="rail-field" hidden>Mounting rails<select id="mount-side" form="add"></select></label>
         <form id="add">
           <label id="mount-label" for="unit">Mount at</label>
           <div class="stepper">U<input type="number" id="unit" min="1" required></div>
@@ -145,6 +146,7 @@
         <div class="dimensions"><span>Chassis depth</span><strong id="depth"></strong></div>
         <div class="dimensions"><span id="clearance-label">Rear clearance</span><strong id="clearance"></strong></div>
         <p id="mount-warning" hidden></p>
+        <label class="rail-field" hidden>Mounting rails<select id="move-side" form="move"></select></label>
         <form id="move">
           <label id="move-label" for="destination">Position</label>
           <div class="stepper">U<input id="destination" type="number" min="1" required></div>
@@ -270,14 +272,15 @@
         <label>Usable height (U)<input name="units" type="number" required></label>
         <label><span id="width-label">Width (mm)</span><input name="width" type="number" required></label>
         <label><span id="depth-label">Depth (mm)</span><input name="depth" type="number" required></label>
-        <label id="inset-field">Rail inset (mm)<input name="inset" type="number" required></label>
+        <label id="inset-field">Outer inset (mm)<input name="inset" type="number" required></label>
+        <label id="inner-field">Inner offset (mm)<input type="number" name="innerOffset" min="0"></label>
       </div>
       <div class="fields" id="grow" hidden>
         <label>Insert extra U at<input type="number" min="1" id="insert-at"></label>
         <label>Fill new units<select id="insert-fill"><option>Empty</option><option>Blanking plates</option></select></label>
       </div>
       <label id="plates-field"><input type="checkbox" name="endPlates"> Fixed 2U base and 1U top plate</label>
-      <label id="open-field"><input type="checkbox" name="openRear"> Open rear · allow chassis overhang</label>
+      <label id="open-field"><input type="checkbox" name="openRear"> Allow chassis overhang</label>
       <p id="style-hint"></p>
       <p id="error" role="alert"></p>
       <div class="actions"><button type="button" id="cancel">Cancel</button><button class="primary">Save rack</button></div>

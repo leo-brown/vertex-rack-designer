@@ -29,6 +29,7 @@ export function parsePage(hash) {
   };
   if (kind==='rack' && id) return {
     kind,id,mode:rackModes.includes(mode)?mode:'iso',u:number('u'),socket:number('socket'),
+    ...(params.has('side') ? {side:params.get('side')} : {}),
     grid,full,style:['shaded','wireframe'].includes(params.get('style'))?params.get('style'):'colour',
     room:number('room'),from:roomModes.includes(params.get('from'))?params.get('from'):'orbit',
     roomGrid:params.get('roomGrid')!=='0',roomLabels:params.get('roomLabels')!=='0',

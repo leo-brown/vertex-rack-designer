@@ -1,10 +1,11 @@
+import {innerOffset} from '../mounting.js';
 import * as THREE from '../vendor/three.module.js';
 import {isBay,pitch,position,mountingPlane,isComms,commsWidth,postDepth} from '../rack.js';
 import {frameSpec} from '../catalog.js';
 import {builder,material,cylinder,drilledPlate,black} from './parts.js';
 
-const {fixingX,fixingY}=frameSpec;
-const railFace = drilledPlate(25,pitch,4,fixingX-237.5,[-fixingY,0,fixingY],3.4);
+const {fixingX,fixingY,fourPost:{stripThickness}}=frameSpec;
+const railFace = drilledPlate(25,pitch,stripThickness,fixingX-237.5,[-fixingY,0,fixingY],3.4);
 
 function railNumbers(units) {
   const canvas = document.createElement('canvas');
@@ -85,6 +86,16 @@ export function frame(rack) {
       }
     }
   }
+  function rail(side,end,z) {
+    const labels=new THREE.Mesh(strip,numbers);
+    labels.position.set(side*245.5,h/2,z+end*0.9);
+    if (end<0) labels.rotation.y=Math.PI;
+    group.add(labels);
+    for (let u=1;u<=units;u++) {
+      add(railFace,comms?0x38414e:0x5b6979,side*237.5,position(u),z-end*stripThickness/2,1,1,1,side<0?Math.PI:0);
+      box(side*245.5,u*pitch,z+end*0.6,9,1.1,0.5,0xf4f6fa);
+    }
+  }
   for (const side of [-1,1]) {
     const x = side*(width/2-12);
     if (odf) {
@@ -108,14 +119,13 @@ export function frame(rack) {
         box(side*249,h/2,z-end*14,4,h,20,steel);
         box(side*(width/2-2),h/2,z-end*11,2,h,22,0x485567);
       }
-      const labels = new THREE.Mesh(strip,numbers);
-      labels.position.set(side*245.5,h/2,z+end*0.9);
-      if (end<0) labels.rotation.y = Math.PI;
-      group.add(labels);
-      for (let u=1;u<=units;u++) {
-        add(railFace,comms?0x38414e:0x5b6979,side*237.5,position(u),z-end*2,1,1,1,side<0?Math.PI:0);
-        box(side*245.5,u*pitch,z+end*0.6,9,1.1,0.5,0xf4f6fa);
+      const offset=innerOffset(rack);
+      if (offset) {
+        // A return on the same upright supports the second perforated strip.
+        box(side*249,h/2,z-end*offset/2,3,h,offset,steel);
+        rail(side,end,z-end*offset);
       }
+      rail(side,end,z);
     }
     if (comms) continue;
     if (rack.endPlates) {
