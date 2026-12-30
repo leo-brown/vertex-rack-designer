@@ -86,7 +86,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable) {
   const camera=new T.PerspectiveCamera(41,1,5,500000);
   const orbit=new OrbitControls(camera,canvas);
   orbit.maxPolarAngle=Math.PI/2-0.012;
-  orbit.minDistance=250;
+  orbit.minDistance=90;
   orbit.screenSpacePanning=true;
   const labels=callouts(canvas,camera);
   let anchors=[],cables,names,focus;
@@ -177,6 +177,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable) {
   function draw(next,racks,selected,showGrid,showLabels,showRunway=true,links=[],showRoutes=true) {
     clear();
     room=next;
+    frameRoom(false);
     names=showLabels;
     cables=cableMeshes(links);
     cables.visible=showRoutes;
@@ -292,12 +293,12 @@ export function roomView(canvas,onSelect,onOpen,inspectCable) {
     render();
   }
 
-  // Position the camera for the requested room preset.
-  function fit(preset=mode) {
+  // Recompute the dolly limit when the room or viewport changes. A small
+  // margin beyond Fit keeps the whole floor visible without losing the room.
+  function frameRoom(reset) {
     if (!room || !canvas.clientHeight) return;
-    mode=preset;
     const {width:w,depth:d,height:h}=room;
-    const centre=orbit.target.set(w/2,h*0.39,d/2);
+    const centre=new T.Vector3(w/2,h*0.39,d/2);
     const dir=(mode==='aisle'?new T.Vector3(0,0.055,1):new T.Vector3(.09,.93,1.15)).normalize();
     const right=new T.Vector3().crossVectors(camera.up,dir).normalize();
     const up=new T.Vector3().crossVectors(dir,right);
@@ -307,7 +308,11 @@ export function roomView(canvas,onSelect,onOpen,inspectCable) {
       const v=new T.Vector3(x,y,z).sub(centre);
       distance=Math.max(distance,v.dot(dir)+Math.max(Math.abs(v.dot(right))*1.13/camera.aspect,Math.abs(v.dot(up))*1.28)/tan);
     }
-    camera.position.copy(centre).addScaledVector(dir,distance);
+    orbit.maxDistance=distance*1.1;
+    if (reset) {
+      orbit.target.copy(centre);
+      camera.position.copy(centre).addScaledVector(dir,distance);
+    }
     orbit.update();
     render();
   }
@@ -321,8 +326,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable) {
     camera.aspect=w/h;
     camera.updateProjectionMatrix();
     scaleTags();
-    if (memory.moved) render();
-    else fit();
+    frameRoom(!memory.moved);
   }
   new ResizeObserver(resize).observe(canvas);
   resize();
@@ -355,11 +359,11 @@ export function roomView(canvas,onSelect,onOpen,inspectCable) {
     open(id,preset) {
       mode=preset;
       resize();
-      fit(preset);
+      frameRoom(true);
       memory.restore('room/'+id+'/'+preset);
     },
     // Clear the manual pose before returning to the preset.
-    fit() { memory.reset(); fit(); },
+    fit() { memory.reset(); frameRoom(true); },
     // Change layer visibility without rebuilding the room.
     options(showGrid,showLabels,showRunway=true,showRoutes=true) {
       names=showLabels;

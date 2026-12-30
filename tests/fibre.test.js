@@ -157,3 +157,19 @@ test('cassette models reject unknown profiles and overlapping or protruding tray
     assert.throws(()=>checkAdaptors(device,{...profiles,pairedApc}),/adaptor/);
   }
 });
+
+test('spool covers are upright ovals and the drums run into the frame',()=>{
+  const assembly=distributionFrame(odf,[false,false,false]);
+  const {length,radius,columns}=odf.spools;
+  const z=17-odf.depth/2+length;
+  for (const {x,first,count,pitch} of columns) for (let i=0;i<count;i++) {
+    // Probe the axes and the corners the old square plate used to fill.
+    const hit=(dx,dy)=>new Raycaster(new Vector3(x+dx,first+i*pitch+dy,z+10),
+      new Vector3(0,0,-1),0,20).intersectObject(assembly,true).length>0;
+    assert.ok(hit(0,radius+10));
+    assert.ok(hit(radius+4,0));
+    assert.ok(!hit(radius+4,-radius));
+    assert.ok(!hit(0,radius+20));
+  }
+  assembly.children.forEach(mesh=>mesh.dispose());
+});

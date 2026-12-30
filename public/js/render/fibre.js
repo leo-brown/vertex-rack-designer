@@ -145,12 +145,12 @@ export function distributionFrame(odf,doors) {
     const {radius:r,length,flange}=spools;
     for (let i=0;i<count;i++) {
       const y=first+i*pitch, z=rear+17;
-      add(drum,0x343941,x,y,z+length/2,r,length,r);
+      add(drum,0x343941,x,y,z+length/2,r,r,length);
       box(x,y+r-1,z+length/2,10,3,length,0x929aa5);
-      for (const offset of [10,length]) {
-        add(drum,flange,x,y,z+offset,r+6,6,r+6);
-        box(x,y-11,z+offset,2*r+10,2*r+16,6,flange);
-      }
+      // The shared cylinder already points along Z. Scale its XY face
+      // into an oval, keeping both retaining flanges concentric with the drum.
+      for (const offset of [10,length])
+        add(drum,flange,x,y,z+offset,r+6,r+13,6);
       disk(x,y,z+length+4,4,2,0x242c47);
     }
   }
