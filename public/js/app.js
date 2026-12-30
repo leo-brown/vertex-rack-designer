@@ -24,7 +24,7 @@ if (new URLSearchParams(location.search).has('view')) {
   await openViewer();
 } else {
   const opening=openWorkspace(),initial=initialPage();
-  if (initial.mode && initial.mode!=='plan') graphics(initial.kind).catch(()=>{});
+  if (initial.mode && !['plan','connections'].includes(initial.mode)) graphics(initial.kind).catch(()=>{});
   const storage=await opening;
   if (storage) start(storage,initial);
 }
@@ -473,7 +473,7 @@ function start(storage,initial) {
     cards.forEach(card=>{card.hidden = !card.textContent.toLowerCase().includes(query);});
     $('gallery-status').textContent = cards.every(card=>card.hidden) ? 'No matching projects.' : '';
   };
-  $('browse').onclick = showGallery;
+  $('browse').onclick = ()=>{if (designer.canLeave()) showGallery();};
   document.querySelector('.brand').onclick = event=>{
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
@@ -555,6 +555,7 @@ function start(storage,initial) {
 
   // Resolve a saved route against the current projects.
   function restorePage(page) {
+    if (!designer.canLeave()) return;
     view?.stopFlashing();
     // Native fullscreen needs a user gesture. On reload, use our CSS equivalent.
     const roomPage=page.kind==='room' && rooms[page.id-1];
@@ -893,6 +894,7 @@ function start(storage,initial) {
   }
   document.addEventListener('keydown',event=>{
     if ((!designer.active() && document.querySelector('main').hidden) || document.querySelector('dialog[open]')) return;
+    if (designer.active() && designer.inTable()) return;
     const action=rackShortcut(event);
     const draft=designer.active()?designer.linker:linker;
     if ((event.key==='Escape' || action==='remove') && draft.cancel()) {

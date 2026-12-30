@@ -1,5 +1,5 @@
 const prefix='vertex-rack-designer-view-v1:';
-const roomModes=['orbit','aisle','plan'];
+const roomModes=['orbit','aisle','plan','connections'];
 const rackModes=['iso','front','rear','left','right','top','bottom','face','detail'];
 // Treat missing or unreadable browser preferences as an initial visit.
 function read(key) {

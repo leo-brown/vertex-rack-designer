@@ -171,7 +171,7 @@ export function showConnections(context) {
     context.linker?.cancel();
     editCable(context,original,estimate);
   };
-  bindTable({...context,inspect},edit,description);
+  const openTable=bindTable({...context,inspect},edit,description);
   const list=$(scope+'-connections');
   list.replaceChildren();
   $(scope+'-link-count').textContent=links.length
@@ -198,4 +198,5 @@ export function showConnections(context) {
       list.append(change);
     }
   }
+  return openTable;
 }

@@ -399,11 +399,11 @@ dialog.sheet { width:min(1260px,96vw); padding:20px; max-height:95dvh }
 #table-count { margin-left:auto }
 #table-empty { padding:24px; text-align:center; color:var(--muted); margin:0 }
 .tray-marker { display:inline-block; width:12px; height:12px; border:1px solid #182d4b29; border-radius:3px; vertical-align:-1px; margin-right:5px }
-#cable-table td:nth-child(-n+2) { width:23%; min-width:164px; overflow-wrap:anywhere }
-#cable-table td:nth-child(3) { min-width:114px; max-width:205px; overflow-wrap:anywhere }
-#cable-table td:nth-child(7) { min-width:100px }
-#cable-table td:last-child { min-width:128px }
-#cable-table td button+button { margin-left:5px; color:var(--blue) }
+#table-form td:nth-child(-n+2) { width:23%; min-width:164px; overflow-wrap:anywhere }
+#table-form td:nth-child(3) { min-width:114px; max-width:205px; overflow-wrap:anywhere }
+#table-form td:nth-child(7) { min-width:100px }
+#table-form td:last-child { min-width:128px }
+#table-form td button+button { margin-left:5px; color:var(--blue) }
 #tray-dialog td { padding:5px 7px }
 #tray-dialog td:nth-child(3) input { width:128px }
 #tray-dialog td:nth-child(4) input { width:100%; min-width:170px }
@@ -417,10 +417,10 @@ dialog.sheet { width:min(1260px,96vw); padding:20px; max-height:95dvh }
   .sheet .actions { margin-left:auto }
   .sheet :is(input,select) { font-size:16px }
   #table-search { width:100%; max-width:none }
-  #cable-table td:last-child { position:sticky; right:0; background:white; box-shadow:-2px 0 4px #18325215; min-width:65px }
-  #cable-table td button { width:100% }
-  #cable-table td button+button { margin:5px 0 0 }
-  #cable-table th:last-child { right:0; z-index:2 }
+  #table-form td:last-child { position:sticky; right:0; background:white; box-shadow:-2px 0 4px #18325215; min-width:65px }
+  #table-form td button { width:100% }
+  #table-form td button+button { margin:5px 0 0 }
+  #table-form th:last-child { right:0; z-index:2 }
 }
 
 /* Link management and the independent, view-only canvas. */
@@ -462,6 +462,31 @@ body.viewer { display:flex; flex-direction:column; height:100dvh }
   .port-link strong,.port-link span { grid-column:1 / -1 }
   .port-link button:first-of-type { grid-area:3 / 1 }
   .port-link button:last-of-type { grid-area:3 / 2 }
+}
+
+/* The room schedule occupies the same workspace as its plan and 3D views. */
+#room-editor:has(#room-sheet:not([hidden])) { grid-template-columns:minmax(0,1fr) }
+#room-editor:has(#room-sheet:not([hidden])) aside { display:none }
+#room-stage:has(#room-sheet:not([hidden])) { display:flex; flex-direction:column; background:white }
+#room-stage:has(#room-sheet:not([hidden])) > :not(.toolbar,#room-sheet),
+#room-stage:has(#room-sheet:not([hidden])) .overlays,
+#room-stage:has(#room-sheet:not([hidden])) .framing { display:none }
+#room-stage:has(#room-sheet:not([hidden])) .toolbar {
+  position:static; order:-1; padding:10px 20px; justify-content:flex-start;
+  background:#f2f6fc; border-bottom:1px solid var(--line);
+}
+#room-sheet { flex:1; min-height:0; display:flex; flex-direction:column }
+#room-sheet form { height:100%; min-height:0; max-height:none }
+#room-sheet .sheet-scroll { flex:1; min-height:0 }
+#room-sheet .heading { gap:10px }
+#room-sheet .heading .actions { flex-wrap:wrap }
+#room-sheet #table-empty { margin-top:0 }
+@media(max-width:780px) {
+  #room-stage:has(#room-sheet:not([hidden])):not(.full-screen) { height:calc(100dvh - 112px); min-height:540px }
+  #room-editor #room-sheet { padding:12px }
+  #room-stage:has(#room-sheet:not([hidden])) .toolbar { padding:8px 12px }
+  #room-stage:has(#room-sheet:not([hidden])) .toolbar .modes { max-width:100% }
+  #room-stage:has(#room-sheet:not([hidden])) .toolbar button { padding:6px }
 }
 
 /* Cable labels use the same physical face for preview and print. */

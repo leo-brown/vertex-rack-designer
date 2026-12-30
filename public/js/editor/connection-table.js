@@ -15,28 +15,41 @@ export function updateLeads(owner,changes,room) {
 // Both the room and rack editors rebuild their connection lists on every save.
 export function bindTable(context,edit,description) {
   const {room,id,racks,links,commit,inspect,openLabels}=context;
-  const scope=room?'room':'rack',owner=room||racks.get(id);
-  const dialog=$('cable-table'),body=$('cable-rows'),search=$('table-search'),type=$('table-type');
-  $(scope+'-table').onclick=()=>{
+  const owner=room||racks.get(id);
+  const dialog=$('cable-table'),sheet=$('room-sheet'),form=$('table-form');
+  const body=$('cable-rows'),search=$('table-search'),type=$('table-type');
+  const visible=()=>room?!sheet.hidden:dialog.open;
+  const closeTable=()=>room?context.returnToRoom():dialog.close();
+  function openTable() {
+    if (visible()) return;
     search.value=type.value='';
-    dialog.dataset.scope=scope;
+    (room?sheet:dialog).append(form);
+    if (room) sheet.hidden=false;
+    body.closest('.sheet-scroll').scrollTop=0;
     populate();
-    dialog.showModal();
-    search.focus();
-  };
-  if (dialog.open && dialog.dataset.scope===scope) populate();
+    if (!room) dialog.showModal();
+    search.focus({preventScroll:true});
+  }
+  if (!room) $('rack-table').onclick=openTable;
+  if (visible() && form.parentElement===(room?sheet:dialog)) populate();
+
+  return openTable;
 
   // Construct the rows lazily to avoid adding work to room loads and 3D pans.
   function populate() {
     const changes=new Map(),actions=[$('table-add')],rows=[];
     const feedback=$('table-feedback'),save=$('table-save'),close=$('table-close');
-    const scroll=body.closest('.sheet-scroll'),top=dialog.open?scroll.scrollTop:0;
+    const scroll=body.closest('.sheet-scroll'),top=scroll.scrollTop;
     $('table-title').textContent='Connections · '+(room?room.name:displayName(owner));
     body.replaceChildren();
     $('table-add').onclick=()=>edit();
     const labels=$('table-labels');
     labels.onclick=()=>openLabels(rows.filter(entry=>!entry.row.hidden).map(entry=>entry.link));
-    close.onclick=()=>dialog.close();
+    close.onclick=()=>{
+      changes.clear();
+      status();
+      closeTable();
+    };
     dialog.oncancel=event=>{
       if (changes.size && !confirm('Discard unsaved cable changes?')) event.preventDefault();
     };
@@ -47,7 +60,7 @@ export function bindTable(context,edit,description) {
       feedback.textContent=dirty?quantity(changes.size,'change')+' pending. Save or discard before opening another cable.':
         'Edit jacket, diameter and length here. Use Edit to change ports.';
       save.disabled=!dirty;
-      close.textContent=dirty?'Discard':'Close';
+      close.textContent=dirty?'Discard':room?'Back to room':'Close';
       for (const action of actions) action.disabled=dirty;
     }
 
@@ -114,7 +127,7 @@ export function bindTable(context,edit,description) {
         fields.push(input);
       }
       const route=row.insertCell(),tools=row.insertCell();
-      const trace=button('Trace',()=>{dialog.close();inspect(link);});
+      const trace=button('Trace',()=>{closeTable();inspect(link);});
       tools.append(trace);
       actions.push(trace);
       if (editable) {
@@ -150,7 +163,6 @@ export function bindTable(context,edit,description) {
       rows.push({row,link,type:spec.type,text:normalise(text.join(' '))});
     }
     search.oninput=type.onchange=filter;
-    const form=$('table-form');
     // Reveal a filtered-out invalid input before the browser tries to focus it.
     form.noValidate=true;
     form.onsubmit=event=>{

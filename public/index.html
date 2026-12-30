@@ -231,6 +231,7 @@
   </main>
   <section id="room-editor" hidden aria-label="Data room designer">
     <div class="workspace" id="room-stage">
+      <section id="room-sheet" class="sheet" aria-labelledby="table-title" hidden></section>
       <canvas id="room-scene" aria-label="3D room. Orbit, zoom or select a rack or cable."></canvas>
       <div id="floor" hidden><div id="plan"></div></div>
       <div class="toolbar">
@@ -238,6 +239,7 @@
           <button data-room="orbit" data-icon="iso">3D</button>
           <button data-room="aisle">Aisle</button>
           <button data-room="plan">Plan</button>
+          <button data-room="connections" id="room-schedule">Connections</button>
         </div>
         <div class="modes overlays" role="group" aria-label="Show or hide">
           <button id="room-grid" data-icon="grid" data-toggle aria-pressed="true">Grid</button>

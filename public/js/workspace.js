@@ -190,7 +190,7 @@ function syncServer(session,workspace) {
   });
   let checking=false;
   // Defer automatic refresh while editing or interacting with the scene.
-  const busy=()=>queue.dirty || document.hidden || document.querySelector('dialog[open]') ||
+  const busy=()=>queue.dirty || document.hidden || document.querySelector('dialog[open],#room-sheet:not([hidden]) #table-save:enabled') ||
     document.activeElement?.matches('input,textarea,select') || document.querySelector('canvas:active');
   // Fetch the revision first and recheck for local edits before reloading.
   async function check() {

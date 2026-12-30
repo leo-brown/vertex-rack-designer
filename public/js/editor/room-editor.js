@@ -39,6 +39,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
   const status=message=>$('room-status').textContent=message;
   let loading;
   let current=-1,selected=-1,mode='orbit',view,racks,dirty=true;
+  let openTable,previousMode='orbit';
   // Resolve the latest saved version of the active room.
   const room=()=>rooms[current];
   // Indicate whether navigation should preserve a room route.
@@ -47,6 +48,10 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
   const currentPlace=()=>room().places[selected];
   // Identify the editable floor plan independently of WebGL availability.
   const isPlan=()=>mode==='plan';
+  const inTable=()=>mode==='connections';
+  const sheet=$('room-sheet');
+  const canLeave=()=>!active() || !inTable() || $('table-save').disabled ||
+    confirm('Discard unsaved cable changes?');
   const runway=setupRunway(room,()=>room().places.map(p=>footprint(p,racks)),next=>commit(next,selected),paint);
   faces.forEach((name,i)=>$('facing').add(new Option(name,i)));
 
@@ -83,6 +88,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     linker.cancel();
     trace.close();
     view?.clear();
+    sheet.hidden=true;
     $('room-editor').hidden=true;
     $('new').hidden=$('import').hidden=false;
   }
@@ -92,6 +98,8 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     if (!rooms[i]) return;
     setPressed(grid,options.grid??true);
     for (const panel of document.querySelectorAll('#room-editor details')) panel.open=false;
+    sheet.hidden=true;
+    if (current!==i) previousMode='orbit';
     current=i;
     selected=Number.isInteger(selection) && rooms[i].places[selection]?selection:-1;
     racks=rackMap();
@@ -109,24 +117,34 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
 
   // Initialise 3D on demand and keep the plan usable if loading fails.
   function changeView(next) {
+    if (inTable() && next==='connections' && !sheet.hidden) return;
+    if (!sheet.hidden && !canLeave()) return;
+    if (next==='connections' && !inTable()) previousMode=mode;
     trace.close();
     mode=next;
+    sheet.hidden=true;
+    for (const b of document.querySelectorAll('[data-room]')) b.setAttribute('aria-pressed',b.dataset.room===mode);
+    if (inTable()) {
+      linker.cancel();
+      openTable();
+      changed();
+      return;
+    }
     if (isPlan()) linker.cancel();
     canvas.hidden=isPlan();
     $('floor').hidden=!isPlan();
     $('room-fit').hidden=isPlan();
-    for (const b of document.querySelectorAll('[data-room]')) b.setAttribute('aria-pressed',b.dataset.room===mode);
     $('room-hint').textContent=isPlan()?'Double-click a rack or bay to open · Drag to move (10 mm) · Teal edge faces front':'Double-click a rack or bay to open · Click a fibre or power port to link';
     if (!isPlan() && !view) {
       $('room-fit').disabled=true;
       $('room-hint').textContent='Loading 3D room…';
       loading??=graphics('room').then(({roomView})=>{
-        if (!active() || isPlan()) return;
+        if (!active() || isPlan() || inTable()) return;
         view=roomView(canvas,select,openProject,trace.show,linker);
         $('room-fit').disabled=false;
         changeView(mode);
       }).catch(()=>{
-        if (!active() || isPlan()) return;
+        if (!active() || isPlan() || inTable()) return;
         changeView('plan');
         status('3D view is unavailable. You can still edit the floor plan.');
       }).finally(()=>{loading=null;});
@@ -139,6 +157,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
 
   // Rebuild geometry only when the room has changed.
   function paint() {
+    if (inTable()) return;
     const types=visibleTypes(routes,trace);
     if (isPlan()) trace.close();
     if (isPlan()) drawPlan();
@@ -149,6 +168,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     } else view.options(pressed(grid),pressed(labels),runway.visible,types);
   }
   for (const b of document.querySelectorAll('[data-room]')) b.onclick=()=>changeView(b.dataset.room);
+  $('room-table').onclick=()=>changeView('connections');
   grid.onclick=labels.onclick=()=>{paint();changed();};
   $('room-fit').onclick=()=>view.fit(mode);
   // Synchronise the inspector and highlight without rebuilding the plan.
@@ -171,7 +191,8 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     trace.close();
     runway.controls();
     links=roomRoutes(room(),racks);
-    showConnections({room:room(),rooms,racks,links,linker,commitRack,openLabels,inspect:trace.show,
+    openTable=showConnections({room:room(),rooms,racks,links,linker,commitRack,openLabels,inspect:trace.show,
+      returnToRoom:()=>changeView(previousMode),
       // Only the two newly connected devices need persistent identities.
       commit(next,pending) {
         checkRoom(next,racks);
@@ -530,7 +551,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
   }
 
   return {
-    gallery,active,close,open,linker,currentRoom:room,refresh,removeSelected,status,
+    gallery,active,close,open,linker,currentRoom:room,refresh,removeSelected,status,canLeave,inTable,
     get links(){return links;},
     get index(){return current;},
     get selection(){return selected;},

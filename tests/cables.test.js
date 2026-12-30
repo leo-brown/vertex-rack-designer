@@ -134,6 +134,43 @@ test('routed ODF patch and rear splice share a cassette and trace corresponding 
   assert.ok(roomRoutes(room,racks).every(r=>r.error));
 });
 
+test('cross-bay patches rise over the top centre spool without a dip or side drum contact',()=>{
+  const {spools}=odf;
+  const centre=spools.columns.find(c=>c.x===0);
+  const height=centre.first+(centre.count-1)*centre.pitch;
+  for (const [left,right] of [[36,1],[1,36],[42,1],[42,42],[1,1]]) {
+    const racks=new Map(['a','b'].map((id,i)=>{
+      const type=i?'lisaRight':'lisaLeft';
+      return [id,{...newBay(id,odf),items:[item(type,i?right:left,{cassettes:Array(12).fill('white')})]}];
+    }));
+    const ends=['a','b'].map((rack,i)=>({rack,device:i?'lisaRight':'lisaLeft',bank:'panel',
+      port:i?1:287,termination:i?'LC/APC':'SC/UPC'}));
+    for (const turn of [0,1,2,3]) {
+      const room={...newRoom('Room'),places:[{odf:odf.id,x:50,z:100,turn,bays:['a','b']}],
+        cables:[fibre(ends,'duplex')]};
+      const [link]=roomRoutes(room,racks);
+      const [reverse]=roomRoutes({...room,cables:[fibre([...ends].reverse(),'duplex')]},racks);
+      assert.deepEqual(link.points,[...reverse.points].reverse());
+      assert.equal(link.used,reverse.used);
+      const {frame}=link.ports[0];
+      const points=link.points.map(p=>[frame.local(p)[0]+frame.dx,p[1]]);
+      const peak=Math.max(...points.map(p=>p[1]));
+      assert.ok(peak>=height+spools.radius && peak<odf.height-36);
+      const apex=points.findIndex(p=>p[1]===peak);
+      assert.ok(Math.abs(points[apex][0])<1);
+      for (const [i,[x,y]] of points.entries()) {
+        if (i) assert.ok((y-points[i-1][1])*(i<=apex?1:-1)>=-1e-8);
+        for (const column of spools.columns) {
+          for (let j=0;j<column.count;j++) {
+            const gap=Math.hypot(x-column.x,y-column.first-j*column.pitch);
+            assert.ok(gap>spools.radius+link.cable.diameter, 'drum clearance '+gap);
+          }
+        }
+      }
+    }
+  }
+});
+
 test('unmodified legacy 100G leads retain their saved shape',()=>{
   const old={type:'duplex-lc-upc',length:7000,ends:['one','two'].map(device=>({device,port:2}))};
   assert.deepEqual(readCables([old]),[old]);

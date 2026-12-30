@@ -350,32 +350,48 @@ function patch(a,b) {
   return curve(a.boot,offset(a.boot,a.normal,120,-sag),offset(b.boot,b.normal,120,-sag),b.boot,40);
 }
 
-// Choose the closest central spool to the midpoint of the two trays.
-// Work in frame coordinates so a rotated ODF follows exactly the same path.
+// Cross-bay patches rise outside the side drums and pass over the highest
+// centre spool. Build in frame coordinates so quarter turns preserve the path.
 function spoolPatch(a,b) {
   if (a.frame.index===1) return spoolPatch(b,a).reverse();
-  const {spools,depth,baseHeight:base}=a.frame.model;
-  const column=spools.columns.find(c=>c.x===0);
-  const middle=(a.point[1]+b.point[1])/2;
-  const level=Math.max(0,Math.min(column.count-1,Math.round((middle-column.first)/column.pitch)));
-  const y=column.first+level*column.pitch;
-  const r=spools.radius+9,z=17-depth/2+spools.length*.8;
   const {frame}=a;
-  const arc=Array.from({length:33},(_,i)=>{
-    const angle=Math.PI*i/32;
-    return frame.world([-r*Math.cos(angle)-frame.dx,y-base+r*Math.sin(angle),z-frame.dz]);
-  });
-  // Approach the outside of the drum tangentially and turn back down.
-  function lead(p,end) {
-    // Pass through the open inner edge of this bay before reaching the drum.
-    const sign=p.frame.index===0?1:-1;
-    const gap=p.frame.world([sign*p.frame.width/2,
-      Math.max(18,Math.min(p.frame.top-base-50,(p.point[1]+end[1])/2-base-40)),p.lateral?55:96]);
-    const inward=[p.frame.normal[1]*sign,-p.frame.normal[0]*sign];
-    return curve(p.boot,offset(p.boot,p.normal,50),offset(gap,inward,-45),gap)
-      .concat(curve(gap,offset(gap,inward,55),offset(end,p.normal,0,-75),end).slice(1));
+  const {spools,depth}=frame.model;
+  const column=spools.columns.find(c=>c.x===0);
+  const top=column.first+(column.count-1)*column.pitch;
+  const radius=spools.radius+9,z=17-depth/2+spools.length*.8;
+  const channel=Math.max(...spools.columns.map(c=>Math.abs(c.x)))+spools.radius+15;
+  const world=([x,y,z])=>frame.world([x-frame.dx,y-frame.base,z-frame.dz]);
+
+  // Uppermost trays can already be above the drum. Keep the crest above
+  // both ports and bring those leads straight across the top of the frame.
+  const crest=Math.max(top+radius,a.boot[1]+12,b.boot[1]+12);
+  const arc=angle=>[-radius*Math.cos(angle),crest-radius*(1-Math.sin(angle)),z];
+  function lead(port,side) {
+    const [x,y,localZ]=frame.local(port.boot);
+    const boot=[x+frame.dx,y+frame.base,localZ+frame.dz];
+    const end=arc(side<0?0:Math.PI);
+    const rise=end[1]-boot[1];
+    if (rise<2*fibre.bend) {
+      // A short approach meets the upper arc tangentially without a dip.
+      const angle=Math.min(1,1-rise/(2*fibre.bend))*Math.PI/2;
+      const contact=[side*radius*Math.cos(angle),end[1]+radius*Math.sin(angle),z];
+      const tangent=Math.min(fibre.bend,(contact[1]-boot[1])/Math.max(.01,Math.cos(angle)));
+      return {angle,points:curve(boot,[boot[0]-side*fibre.bend,boot[1],boot[2]],
+        [contact[0]+side*tangent*Math.sin(angle),contact[1]-tangent*Math.cos(angle),z],contact)};
+    }
+    const lane=side*channel;
+    const entry=[lane,boot[1]+fibre.bend,z];
+    const shoulder=[lane,end[1]-fibre.bend,z];
+    const turn=curve(boot,[boot[0]-side*fibre.bend,boot[1],boot[2]],
+      [lane,entry[1]-fibre.bend*.6,z],entry);
+    const approach=curve(shoulder,[lane,end[1]-fibre.bend*.3,z],
+      [end[0],end[1]-fibre.bend*.7,z],end);
+    return {angle:0,points:turn.concat(approach)};
   }
-  return lead(a,arc[0]).concat(arc.slice(1,-1),lead(b,arc.at(-1)).reverse());
+  const left=lead(a,-1),right=lead(b,1);
+  const sweep=Math.PI-left.angle-right.angle;
+  const middle=Array.from({length:31},(_,i)=>arc(left.angle+sweep*(i+1)/32));
+  return left.points.concat(middle,right.points.reverse()).map(world);
 }
 
 // Choose a path only after both ends have been resolved. Legacy optical

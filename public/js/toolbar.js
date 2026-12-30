@@ -8,6 +8,7 @@ const icons={
   rear:'M4 3h16v18H4z M4 12h16 M8 6v3m4-3v3m4-3v3M8 15v3m4-3v3m4-3v3',
   aisle:'M2 3l6 3v12l-6 3zM22 3l-6 3v12l6 3zM8 6h8M8 18h8M2 9l6 1m8 0 6-1M2 15l6-1m8 0 6 1',
   plan:'M3 3h18v18H3z M3 10h9V3m4 18v-7h5M8 10v5',
+  connections:'M3 4h18v16H3z M3 9h18M3 14h18M10 4v16',
   colour:'M12 3a9 9 0 1 0 0 18c4 0-1-6 4-6h2c6 0 3-12-6-12z M7 12h.5M9 8h.5M14 7h.5M17 10h.5',
   shaded:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18m3-16v14m3-13v12',
   wireframe:'M12 2 3 7v10l9 5 9-5V7z M3 7l9 5 9-5M3 17l9-5 9 5M12 2v20',
