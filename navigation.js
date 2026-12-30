@@ -37,6 +37,11 @@ export function parsePage(hash) {
   return {kind:'projects'};
 }
 
+export function initialPage() {
+  const last=read('page');
+  return parsePage(location.hash || (typeof last==='string'?last:'#projects'));
+}
+
 // A hash always wins over the last page. Replace selection changes in place,
 // so Back navigates between views rather than every item clicked on a rack.
 export function navigation(current,open) {
@@ -54,9 +59,7 @@ export function navigation(current,open) {
   function restore() {
     restoring=true;
     try {
-      const last=read('page');
-      const hash=location.hash || (typeof last==='string'?last:'#projects');
-      open(parsePage(hash));
+      open(initialPage());
       sync();
     } finally { restoring=false; }
   }

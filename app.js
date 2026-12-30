@@ -1,18 +1,22 @@
-import {fragment,navigation} from './navigation.js';
+import {fragment,navigation,initialPage} from './navigation.js';
 import {setupRooms} from './room-editor.js';
 import {openWorkspace} from './workspace.js';
 import {devices, growRack, deviceFor, setOltPower, statusModes, defaultStatus, newRack, span, usedUnits, unitRange, limits, clearance, isComms, postDepth, footMargin, setModule, moduleLabelLimit, validate, freeUnit, insert, move, readLayout} from './rack.js';
-import {createView, previews} from './view.js';
+import {graphics} from './graphics.js';
 
 const $ = id => document.getElementById(id);
-const storage=await openWorkspace();
+// Start the private fetch in parallel with the requested 3D modules.
+const opening=openWorkspace();
+const initial=initialPage();
+if (initial.mode && initial.mode!=='plan') graphics(initial.kind).catch(()=>{});
+const storage=await opening;
 if (storage) start(storage);
 
 function start(storage) {
 const mm = n => n.toLocaleString('en-GB') + ' mm';
 const styleName = rack => isComms(rack) ? '2-post comms' : '4-post standard';
 let racks = [newRack()], index = 0, selected = null, socket = null, type = 'olt';
-let creating = false, view;
+let creating = false, view, loadingView, stopCards, pendingMode='iso';
 let rackIds=[], rooms=[], designer, returnRoom;
 let appearance='colour';
 const pages=navigation(currentPage,restorePage);
@@ -49,6 +53,7 @@ function button(text,action) {
 }
 
 function orient(mode) {
+  pendingMode=mode;
   for (const el of document.querySelectorAll('[data-view]'))
     el.setAttribute('aria-pressed',el.dataset.view===mode);
   if (mode !== 'detail' && mode !== 'face') $('camera').value = mode;
@@ -218,8 +223,10 @@ function showGallery() {
   list.replaceChildren();
   const images = racks.map((layout,i)=>{
     const card = button('',()=>openRack(i));
-    const image = document.createElement('img');
-    image.alt = '';
+    const image = document.createElement('canvas');
+    image.width=480;
+    image.height=320;
+    image.setAttribute('aria-hidden','true');
     const name = document.createElement('strong');
     name.textContent = layout.name;
     const meta = document.createElement('span');
@@ -228,7 +235,10 @@ function showGallery() {
     list.append(card);
     return image;
   });
-  if (view) previews(racks,images);
+  stopCards?.();
+  graphics('rack').then(({previews})=>{
+    if (!$('gallery').hidden && images[0]?.isConnected) stopCards=previews(racks,images);
+  }).catch(()=>notify('3D previews unavailable. You can still open a rack.'));
   $('gallery-status').textContent = $('notice').textContent;
   window.scrollTo(0,0);
 }
@@ -246,7 +256,24 @@ document.querySelector('.brand').onclick = event=>{
   showGallery();
 };
 
+function loadRackView() {
+  if (view || loadingView) return;
+  loadingView=graphics('rack').then(({createView,previews})=>{
+    const canvas=$('scene');
+    if (document.querySelector('main').hidden) return;
+    view=createView(canvas,select);
+    view.setProject(rackIds[index]);
+    view.update(rack(),selected,socket);
+    view.style(appearance);
+    view.setGrid($('grid').checked);
+    orient(pendingMode);
+    previews();
+  }).catch(()=>notify('3D view requires WebGL. Rack editing and export are available.'))
+    .finally(()=>{loadingView=null;});
+}
+
 function openRack(i,options={}) {
+  stopCards?.();
   designer.close();
   const room=rooms[options.room-1];
   const place=room?.places.findIndex(p=>p.id===rackIds[i]);
@@ -271,6 +298,7 @@ function openRack(i,options={}) {
   $('grid').checked=options.grid??$('grid').checked;
   view?.setGrid($('grid').checked);
   orient(mode);
+  loadRackView();
 }
 $('back-room').onclick=()=>{
   if (!returnRoom) return;
@@ -281,7 +309,7 @@ $('back-room').onclick=()=>{
 function currentPage() {
   if (designer.active()) return designer.hash();
   if (!$('gallery').hidden) return '#projects';
-  return fragment('rack',rackIds[index],view?.mode || 'iso',{
+  return fragment('rack',rackIds[index],view?.mode || pendingMode,{
     u:selected, socket, style:appearance==='colour'?null:appearance, grid:$('grid').checked?null:0,
     library:type==='olt'?null:type, room:returnRoom?.id,from:returnRoom?.mode,
     roomGrid:returnRoom?.grid===false?0:null,roomLabels:returnRoom?.labels===false?0:null
@@ -435,7 +463,7 @@ for (const [id,device] of Object.entries(devices)) {
   });
   el.dataset.device = id;
   el.setAttribute('aria-pressed',id===type);
-  el.innerHTML = `<img alt=""><span><small>${device.brand}</small><strong>${device.name}</strong><small>${device.type}</small></span>`;
+  el.innerHTML = `<canvas width="310" height="130" aria-hidden="true"></canvas><span><small>${device.brand}</small><strong>${device.name}</strong><small>${device.type}</small></span>`;
   $('catalog').append(el);
 }
 $('unit').oninput = fit;
@@ -534,11 +562,5 @@ const roomFull=setupFullscreen($('room-stage'),$('room-fullscreen'));
 if (storage.workspace) ({racks,rackIds,rooms}=storage.workspace);
 document.body.classList.remove('loading');
 designer=setupRooms({rooms,rackMap,save,openRack,changed:pages.changed});
-try {
-  view = createView($('scene'),select);
-  previews();
-} catch {
-  notify('3D view requires WebGL. Rack editing and export are available.');
-}
 pages.restore();
 }

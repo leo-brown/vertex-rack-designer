@@ -1,9 +1,50 @@
+import {scheduleRender} from './graphics.js';
 import {cameraMemory} from './navigation.js';
 import * as T from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
 import {footprint} from './room.js';
 import {baseHeight,centreY,mountingPlane} from './rack.js';
 import {cableManager,frame,equipment,disposeFrame,setStatusLight,moduleLabels} from './models.js';
+
+// Room selection uses rack footprints. Merge fixed parts per rack instead of
+// cloning a full set of instance buffers and draw calls for every device.
+// Labels, ports and status lights remain independently positioned.
+export function roomEquipment(rack) {
+  const group=new T.Group(), batches=new Map();
+  for (const item of rack.items) {
+    const model=equipment(item.type,item);
+    const obj=new T.Group();
+    obj.position.set(0,centreY(item),mountingPlane(rack));
+    for (const mesh of model.children) {
+      if (!mesh.isInstancedMesh) {
+        obj.add(mesh.clone());
+        continue;
+      }
+      const key=mesh.geometry.id+':'+mesh.material.id;
+      if (!batches.has(key)) batches.set(key,{geometry:mesh.geometry,material:mesh.material,count:0,sources:[]});
+      const batch=batches.get(key);
+      batch.count+=mesh.count;
+      batch.sources.push({mesh,offset:obj.position});
+    }
+    if (item.type==='olt') setStatusLight(obj,item.statusLed);
+    if (item.modules?.some(Boolean)) moduleLabels(obj,item.modules);
+    if (obj.children.length) group.add(obj);
+  }
+  const matrix=new T.Matrix4(),translation=new T.Matrix4();
+  for (const {geometry,material,count,sources} of batches.values()) {
+    const combined=new T.InstancedMesh(geometry,material,count);
+    let index=0;
+    for (const {mesh,offset} of sources) {
+      translation.makeTranslation(offset);
+      for (let i=0;i<mesh.count;i++) {
+        mesh.getMatrixAt(i,matrix);
+        combined.setMatrixAt(index++,matrix.premultiply(translation));
+      }
+    }
+    group.add(combined);
+  }
+  return group;
+}
 
 export function roomView(canvas,onSelect) {
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
@@ -14,7 +55,9 @@ export function roomView(canvas,onSelect) {
   orbit.maxPolarAngle=Math.PI/2-0.012;
   orbit.minDistance=250;
   orbit.screenSpacePanning=true;
-  const render=()=>renderer.render(scene,camera);
+  const render=scheduleRender(()=>{
+    if (room && canvas.clientWidth) renderer.render(scene,camera);
+  });
   orbit.addEventListener('change',render);
   const memory=cameraMemory(camera,orbit,render);
   scene.add(new T.HemisphereLight(0xffffff,0xbfcde2,2.2));
@@ -127,21 +170,14 @@ export function roomView(canvas,onSelect) {
         g.rotation.y=p.turn*Math.PI/2;
         root.add(g);
         cleanup.push(()=>disposeFrame(f));
-        for (const item of r.items) {
-          const obj=equipment(item.type,item).clone();
-          if (item.type==='olt') setStatusLight(obj,item.statusLed);
-          if (item.modules) moduleLabels(obj,item.modules);
-          obj.position.set(0,centreY(item),mountingPlane(r));
-          g.add(obj);
-          cleanup.push(()=>{
-            for(const mesh of obj.children) {
-              if (mesh.isInstancedMesh) mesh.dispose();
-              if (mesh.name==='Module labels') {
-                mesh.material.map.dispose();mesh.material.dispose();mesh.geometry.dispose();
-              }
-            }
-          });
-        }
+        const contents=roomEquipment(r);
+        g.add(contents);
+        cleanup.push(()=>contents.traverse(mesh=>{
+          if (mesh.isInstancedMesh) mesh.dispose();
+          if (mesh.name==='Module labels') {
+            mesh.material.map.dispose();mesh.material.dispose();mesh.geometry.dispose();
+          }
+        }));
       } else {
         block(x,8,z,b.width,12,b.depth,0xe2a138);
         block(x,15,z,Math.max(1,b.width-32),4,Math.max(1,b.depth-32),0xffe3a6);
@@ -178,9 +214,11 @@ export function roomView(canvas,onSelect) {
     orbit.update();
     render();
   }
+  let lastWidth,lastHeight;
   function resize() {
     const w=canvas.clientWidth,h=canvas.clientHeight;
-    if (!w || !h) return;
+    if (!w || !h || (w===lastWidth && h===lastHeight)) return;
+    lastWidth=w; lastHeight=h;
     renderer.setSize(w,h,false);
     camera.aspect=w/h;
     camera.updateProjectionMatrix();

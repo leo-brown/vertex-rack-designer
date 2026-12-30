@@ -1,3 +1,4 @@
+import {scheduleRender} from './graphics.js';
 import {cameraMemory} from './navigation.js';
 import * as THREE from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
@@ -19,56 +20,98 @@ function light(scene) {
   }
 }
 
-export function previews(racks, cards) {
-  const renderer = new THREE.WebGLRenderer({alpha:true, antialias:true});
-  renderer.setSize(310,130);
-  const scene = new THREE.Scene();
-  light(scene);
-  const camera = new THREE.OrthographicCamera(-300,300,126,-126,1,3000);
-  camera.position.set(470,340,1500);
-  if (!racks) for (const [type, device] of Object.entries(devices)) {
-    const model = equipment(type);
-    camera.lookAt(0,0,-device.depth/2);
-    scene.add(model);
-    renderer.render(scene,camera);
-    document.querySelector('[data-device="'+type+'"] img').src = renderer.domElement.toDataURL();
-    scene.remove(model);
+// Reuse one offscreen context. Copy pixels directly to the visible cards,
+// without synchronous PNG compression or persisting private images.
+let previewRenderer;
+const thumbnails=new WeakMap();
+function paintPreview(card,entry) {
+  const rack=typeof entry==='string'?null:entry;
+  const signature=rack && JSON.stringify(rack);
+  const cached=rack && thumbnails.get(rack);
+  const ctx=card.getContext('2d');
+  if (cached && signature===cached.signature) {
+    ctx.drawImage(cached.card,0,0);
+    thumbnails.set(rack,{signature,card});
+    return;
   }
-  if (racks) {
-    renderer.setSize(480,320);
+  const renderer=previewRenderer??=new THREE.WebGLRenderer({alpha:true,antialias:true});
+  if (renderer.domElement.width!==card.width) renderer.setSize(card.width,card.height,false);
+  const scene=new THREE.Scene();
+  light(scene);
+  const camera=new THREE.OrthographicCamera(-300,300,126,-126,1,3000);
+  if (!rack) {
+    camera.position.set(470,340,1500);
+    camera.lookAt(0,0,-devices[entry].depth/2);
+    scene.add(equipment(entry));
+    renderer.render(scene,camera);
+    ctx.drawImage(renderer.domElement,0,0);
+  } else {
     camera.position.set(1800,1250,3500);
-    camera.far = 10000;
-    for (const [i,rack] of racks.entries()) {
-      const h = frameHeight(rack);
-      const {depth,centre} = bounds(rack);
-      const size = Math.max(h+100+0.3*depth,(rack.width+0.6*depth)/1.5);
-      camera.left = -size*.75;
-      camera.right = size*.75;
-      camera.top = size*.5;
-      camera.bottom = -size*.5;
-      camera.lookAt(0,h/2-baseHeight(rack),centre);
-      camera.updateProjectionMatrix();
-      const structure = frame(rack);
-      scene.add(structure);
-      const objects = rack.items.map(item=>{
-        const model = equipment(item.type,item).clone();
-        if (item.type==='olt') setStatusLight(model,item.statusLed);
-        model.position.set(0,centreY(item),mountingPlane(rack));
-        scene.add(model);
-        return model;
-      });
-      renderer.render(scene,camera);
-      cards[i].src = renderer.domElement.toDataURL();
-      disposeFrame(structure);
-      scene.remove(structure);
-      for (const object of objects) {
-        scene.remove(object);
-        object.children.forEach(mesh=>{if (mesh.isInstancedMesh) mesh.dispose();});
-      }
+    camera.far=10000;
+    const h = frameHeight(rack);
+    const {depth,centre} = bounds(rack);
+    const size = Math.max(h+100+0.3*depth,(rack.width+0.6*depth)/1.5);
+    camera.left = -size*.75;
+    camera.right = size*.75;
+    camera.top = size*.5;
+    camera.bottom = -size*.5;
+    camera.lookAt(0,h/2-baseHeight(rack),centre);
+    camera.updateProjectionMatrix();
+    const structure = frame(rack);
+    scene.add(structure);
+    const objects = rack.items.map(item=>{
+      const model = equipment(item.type,item).clone();
+      if (item.type==='olt') setStatusLight(model,item.statusLed);
+      model.position.set(0,centreY(item),mountingPlane(rack));
+      scene.add(model);
+      return model;
+    });
+    renderer.render(scene,camera);
+    ctx.drawImage(renderer.domElement,0,0);
+    thumbnails.set(rack,{signature,card});
+    disposeFrame(structure);
+    for (const object of objects) {
+      object.children.forEach(mesh=>{if (mesh.isInstancedMesh) mesh.dispose();});
     }
   }
-  renderer.dispose();
-  renderer.forceContextLoss();
+}
+
+export function previews(racks=Object.keys(devices),cards=[...document.querySelectorAll('#catalog canvas')]) {
+  const entries=new Map(cards.map((card,i)=>[card,racks[i]]));
+  const visible=new Set();
+  let scheduled;
+  function next() {
+    scheduled=null;
+    const card=visible.values().next().value;
+    if (!card) return;
+    visible.delete(card);
+    if (card.isConnected && card.clientWidth) {
+      observer.unobserve(card);
+      try { paintPreview(card,entries.get(card)); }
+      catch (error) {
+        // Keep the project list usable if the browser cannot allocate WebGL.
+        console.warn('Preview rendering unavailable',error);
+        observer.disconnect();
+        visible.clear();
+        return;
+      }
+      entries.delete(card);
+    }
+    if (visible.size) scheduled=requestAnimationFrame(next);
+  }
+  const observer=new IntersectionObserver(changes=>{
+    for (const {target,isIntersecting} of changes) {
+      if (isIntersecting && entries.has(target)) visible.add(target);
+      else visible.delete(target);
+    }
+    if (visible.size && !scheduled) scheduled=requestAnimationFrame(next);
+  });
+  for (const card of cards) observer.observe(card);
+  return ()=>{
+    observer.disconnect();
+    cancelAnimationFrame(scheduled);
+    visible.clear();
+  };
 }
 
 export function createView(canvas, select) {
@@ -116,7 +159,9 @@ export function createView(canvas, select) {
     grid.visible = enabled && structure.visible;
     render();
   }
-  const render = ()=>renderer.render(scene,camera);
+  const render=scheduleRender(()=>{
+    if (rack && canvas.clientWidth) renderer.render(scene,camera);
+  });
   orbit.addEventListener('change',render);
   const memory=cameraMemory(camera,orbit,render);
   let project;
@@ -165,9 +210,11 @@ export function createView(canvas, select) {
     render();
     if (restore) restoreCamera();
   }
+  let lastWidth,lastHeight;
   function resize() {
     const {clientWidth:w, clientHeight:h} = canvas;
-    if (!w || !h) return;
+    if (!w || !h || (w===lastWidth && h===lastHeight)) return;
+    lastWidth=w; lastHeight=h;
     renderer.setSize(w,h,false);
     camera.aspect = w/h;
     camera.updateProjectionMatrix();

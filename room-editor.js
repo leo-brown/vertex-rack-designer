@@ -1,5 +1,5 @@
 import {fragment} from './navigation.js';
-import {roomView} from './room-view.js';
+import {graphics} from './graphics.js';
 import {rackRow,fitManagers,managerSize,checkRoom,newRoom,footprint,readRoom,roomFile,firstFree,projectionWarnings,faces} from './room.js';
 
 const $=id=>document.getElementById(id);
@@ -12,6 +12,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed}) {
   const plan=$('plan'), canvas=$('room-scene');
   const grid=$('room-grid'), labels=$('room-labels');
   const status=message=>$('room-status').textContent=message;
+  let loading;
   let current=-1,selected=-1,mode='orbit',view,racks,dirty=true;
   const room=()=>rooms[current];
   const active=()=>!$('room-editor').hidden;
@@ -71,24 +72,33 @@ export function setupRooms({rooms,rackMap,save,openRack,changed}) {
   }
   function changeView(next) {
     mode=next;
-    if (!isPlan() && !view) {
-      try { view=roomView(canvas,select); }
-      catch {
-        mode='plan';
-        status('WebGL is unavailable. You can still edit the floor plan.');
-      }
-    }
     canvas.hidden=isPlan();
     $('floor').hidden=!isPlan();
     $('room-fit').hidden=isPlan();
     for (const b of document.querySelectorAll('[data-room]')) b.setAttribute('aria-pressed',b.dataset.room===mode);
     $('room-hint').textContent=isPlan()?'Drag to move · 10 mm snap · Teal edge faces front · Entrance below':'Drag to orbit · Scroll to zoom · Select a rack · Move racks in Plan';
-    paint();
-    if (!isPlan()) view.open(current+1,mode);
+    if (!isPlan() && !view) {
+      $('room-fit').disabled=true;
+      $('room-hint').textContent='Loading 3D room…';
+      loading??=graphics('room').then(({roomView})=>{
+        if (!active() || isPlan()) return;
+        view=roomView(canvas,select);
+        $('room-fit').disabled=false;
+        changeView(mode);
+      }).catch(()=>{
+        if (!active() || isPlan()) return;
+        changeView('plan');
+        status('3D view is unavailable. You can still edit the floor plan.');
+      }).finally(()=>{loading=null;});
+    } else {
+      paint();
+      if (!isPlan()) view.open(current+1,mode);
+    }
     changed();
   }
   function paint() {
     if (isPlan()) drawPlan();
+    else if (!view) return;
     else if (dirty) {
       view.draw(room(),racks,selected,grid.checked,labels.checked);
       dirty=false;
@@ -102,7 +112,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed}) {
     status('');
     inspector();
     if (isPlan()) highlight();
-    else view.select(index);
+    else view?.select(index);
     changed();
   }
   function controls() {
@@ -254,7 +264,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed}) {
         else {
           const r={...defaults,...dims,name,height:f.height.valueAsNumber};
           if (create) addRoom(r);
-          else { commit(r,selected); if (!isPlan()) view.fit(); }
+          else { commit(r,selected); if (!isPlan()) view?.fit(); }
         }
         $('room-dialog').close();
       } catch(err) { $('room-error').textContent=err.message; }
