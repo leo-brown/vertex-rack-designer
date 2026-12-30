@@ -1,6 +1,6 @@
 import {readRunway,checkRunway} from './runway.js';
 import {projections} from './mounting.js';
-import {frameSpec} from './catalog.js';
+import {frameSpec,managerFor} from './catalog.js';
 import {isBay,frameHeight,isComms,commsWidth,mountingPlane} from './rack.js';
 
 export const faces = ['Towards entrance','Right','Towards far wall','Left'];
@@ -46,9 +46,9 @@ export function checkRoom(room,racks) {
         ids.add(id);
       }
     } else if (p.manager!==undefined) {
-      if (p.manager!==true || p.id!==undefined || p.space!==undefined || ![120,200].includes(p.width) ||
+      if (p.manager!==true || p.id!==undefined || p.space!==undefined || !managerFor(p.width) ||
           !valid(p.height,100,20000) || !valid(p.depth,60,1500))
-        throw Error('Use a 120 or 200 mm cable manager, 60–1500 mm deep and at least 100 mm high.');
+        throw Error('Choose a listed cable manager, 60–1500 mm deep and at least 100 mm high.');
     } else if (p.id!==undefined) {
       if (!racks.has(p.id)) throw Error('A rack is missing from Projects.');
       if (isBay(racks.get(p.id))) throw Error('Add this bay as part of a distribution frame.');
@@ -137,7 +137,7 @@ export function readRoom(data,racks,stored=false) {
   return checkRoom(room,racks);
 }
 
-export const managerSize = width=>width===120?'S':'M';
+export const managerSize=width=>managerFor(width)?.name;
 
 // A row runs from the left wall or far wall towards increasing plan coordinates.
 // Centre on two-post uprights, or line up with the fronts of four-post frames.

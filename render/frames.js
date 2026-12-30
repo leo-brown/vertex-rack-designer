@@ -1,7 +1,7 @@
 import {innerOffset} from '../mounting.js';
 import * as THREE from '../vendor/three.module.js';
 import {isBay,pitch,position,mountingPlane,isComms,commsWidth,postDepth} from '../rack.js';
-import {frameSpec} from '../catalog.js';
+import {frameSpec,managerFor} from '../catalog.js';
 import {builder,material,cylinder,drilledPlate,black} from './parts.js';
 
 const {fixingX,fixingY,fourPost:{stripThickness}}=frameSpec;
@@ -161,14 +161,17 @@ export function disposeFrame(group) {
 
 // Reuse a perforated section across the full channel. The openings pass
 // through the backplate so the room and cables can be seen from either side.
-function managerPanel() {
+function managerPanel(width) {
+  const half=width/2-2;
   const panel=new THREE.Shape();
-  panel.moveTo(-98,-65);
-  panel.lineTo(98,-65);
-  panel.lineTo(98,65);
-  panel.lineTo(-98,65);
+  panel.moveTo(-half,-65);
+  panel.lineTo(half,-65);
+  panel.lineTo(half,65);
+  panel.lineTo(-half,65);
   panel.closePath();
-  for (const x of [-48,48]) {
+  const columns=Math.max(1,Math.floor(width/80));
+  for (let i=0;i<columns;i++) {
+    const x=(i-(columns-1)/2)*(width-8)/columns;
     const hole=new THREE.Path();
     hole.absarc(x,17,24,0,Math.PI,false);
     hole.absarc(x,-17,24,Math.PI,Math.PI*2,false);
@@ -177,7 +180,7 @@ function managerPanel() {
   }
   return new THREE.ExtrudeGeometry(panel,{depth:3,curveSegments:8,bevelEnabled:false});
 }
-const perforated=managerPanel();
+const panels=new Map();
 
 const sideFastener=cylinder.clone().rotateY(Math.PI/2);
 
@@ -196,15 +199,18 @@ export function cableManager({width,depth,height:h},mounts=[]) {
       box(edgeX-side*12.6,y,z,0.6,6,1.5,black);
     }
   }
-  const covered=width===120;
+  const {covered}=managerFor(width);
   if (covered) {
     box(0,h/2,back+2,width-4,h,4,steel);
     box(0,h/2,front-10,width-10,h-32,9,black);
     box(0,h/2,front-5,width-14,h-40,6,edge);
-    box(-32,h/2,front-1.6,23,68,1,0x636873);
-    box(-32,h/2,front-1,20,65,1,black);
-    box(-37,h/2,front-0.5,4,57,1,0x49515b);
+    const handle=28-width/2;
+    box(handle,h/2,front-1.6,23,68,1,0x636873);
+    box(handle,h/2,front-1,20,65,1,black);
+    box(handle-5,h/2,front-0.5,4,57,1,0x49515b);
   } else {
+    if (!panels.has(width)) panels.set(width,managerPanel(width));
+    const perforated=panels.get(width);
     const count=Math.max(1,Math.round(h/(3*pitch))), step=h/count;
     for (let i=0;i<count;i++) {
       const y=step*(i+.5);

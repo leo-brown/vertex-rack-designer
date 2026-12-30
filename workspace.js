@@ -1,7 +1,7 @@
+import {$,download} from './ui.js';
 import {newRack,readLayout} from './rack.js';
 import {readRoom} from './room.js';
 
-const $=id=>document.getElementById(id);
 const legacyKey='vertex-rack-designer-v1';
 const formatId=id=>id.match(/.{4}/g).join('-');
 
@@ -102,14 +102,6 @@ function requestAccess(id) {
   },4000);
 }
 
-function download(snapshot,filename) {
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([snapshot],{type:'application/json'}));
-  a.download=filename+'.json';
-  a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
-}
-
 function setupAccess(id,queue) {
   $('server-backup').onclick=()=>download(queue.snapshot,'vertex-workspace');
   const dialog=$('access');
@@ -179,7 +171,11 @@ function syncServer(session,workspace) {
 export async function openWorkspace() {
   try {
     if (document.documentElement.dataset.storage==='local') {
-      return {workspace:localWorkspace(),save:data=>localStorage.setItem(legacyKey,JSON.stringify(data))};
+      return {
+        workspace:localWorkspace(),
+        // The standalone editor stores its workspace only in this browser.
+        save:data=>localStorage.setItem(legacyKey,JSON.stringify(data))
+      };
     }
     const session=await api();
     if (session.pending) { requestAccess(session.pending); return null; }

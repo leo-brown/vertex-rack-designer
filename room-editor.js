@@ -1,14 +1,12 @@
+import {frameSpec} from './catalog.js';
+import {$,mm,number,quantity,svg} from './ui.js';
 import {setupRunway,runwayPlan} from './runway-editor.js';
 import {fragment} from './navigation.js';
 import {graphics} from './graphics.js';
 import {newBay,isBay} from './rack.js';
 import {odf,linkedIds,rackRow,fitManagers,managerSize,checkRoom,newRoom,footprint,readRoom,roomFile,firstFree,projectionWarnings,faces} from './room.js';
 
-const $=id=>document.getElementById(id);
-const number=n=>n.toLocaleString('en-GB');
-const mm=n=>number(n)+' mm';
 const count=room=>room.places.filter(p=>p.id).length;
-const quantity=(n,noun)=>n+' '+noun+(n===1?'':'s');
 
 function summary(r) {
   const frames=r.places.filter(p=>p.odf).length;
@@ -35,13 +33,9 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     racks=rackMap();
     $('rooms').replaceChildren(...rooms.map((r,i)=>{
       const card=document.createElement('button');
-      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-      svg.setAttribute('viewBox',[0,0,r.width,r.depth].join(' '));
-      function rect(box,color) {
-        const el=document.createElementNS(svg.namespaceURI,'rect');
-        for (const [k,v] of Object.entries({x:box.x,y:box.z,width:box.width,height:box.depth,fill:color}))
-          el.setAttribute(k,v);
-        svg.append(el);
+      const thumbnail=svg('svg',{viewBox:[0,0,r.width,r.depth].join(' ')});
+      function rect({x,z,width,depth},fill) {
+        thumbnail.append(svg('rect',{x,y:z,width,height:depth,fill}));
       }
       rect({...r,x:0,z:0},'white');
       for(const p of r.places) {
@@ -51,7 +45,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
       const info=document.createElement('span'), title=document.createElement('strong');
       title.textContent=r.name;
       info.append(title,'Data room · '+summary(r),document.createElement('br'),number(r.width)+' × '+mm(r.depth));
-      card.append(svg,info);
+      card.append(thumbnail,info);
       card.onclick=()=>open(i);
       return card;
     }));
@@ -264,10 +258,13 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
 
   const form=$('manager-settings'), dialog=$('manager-dialog');
   const start=$('row-start'), between=$('row-between'), end=$('row-end'), depth=$('row-depth');
+  const {sizes,defaults:rowDefaults}=frameSpec.managers;
   for (const field of [start,between,end]) {
     field.add(new Option('None',0));
-    field.add(new Option('S · 120 mm · Covered',120));
-    field.add(new Option('M · 200 mm · Open',200));
+    for (const size of sizes) {
+      const finish=size.covered?'Covered':'Open';
+      field.add(new Option([size.name,mm(size.width),finish].join(' · '),size.width));
+    }
   }
   $('row-cancel').onclick=()=>dialog.close();
   $('managers').onclick=()=>{
@@ -280,12 +277,12 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     const names=frames.map(p=>footprint(p,racks).name);
     $('row-order').textContent=(axis==='x'?'From left to right':'From far wall to entrance')+
       ' · '+names.join(' → ')+'. The row starts at '+mm(row[0][axis])+'.';
-    start.value=existing?(row[0].width??0):120;
+    start.value=existing?(row[0].width??0):rowDefaults.start;
     between.disabled=frames.length===1;
-    between.value=existing?(row.slice(1,-1).find(p=>p.manager)?.width??0):200;
-    end.value=existing?(row.at(-1).width??0):120;
-    depth.value=existing?.depth??300;
-    const settings=()=>({start:+start.value,between:+between.value,end:+end.value,depth:depth.valueAsNumber});
+    between.value=existing?(row.slice(1,-1).find(p=>p.manager)?.width??0):rowDefaults.between;
+    end.value=existing?(row.at(-1).width??0):rowDefaults.end;
+    depth.value=existing?.depth??rowDefaults.depth;
+    const rowSettings=()=>({start:+start.value,between:+between.value,end:+end.value,depth:depth.valueAsNumber});
     form.oninput=()=>{
       const preview=[];
       let length=0;
@@ -301,7 +298,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
       spacer(+end.value);
       $('row-preview').textContent=preview.join(' – ')+' · '+mm(length);
       $('row-error').textContent='';
-      try { fitManagers(room(),racks,selected,settings()); }
+      try { fitManagers(room(),racks,selected,rowSettings()); }
       catch (err) { $('row-error').textContent=err.message; }
     };
     form.oninput();
@@ -309,7 +306,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
       e.preventDefault();
       try {
         const id=currentPlace().id;
-        const next=fitManagers(room(),racks,selected,settings());
+        const next=fitManagers(room(),racks,selected,rowSettings());
         commit(next,next.places.findIndex(p=>p.id===id));
         dialog.close();
       } catch(err) { $('row-error').textContent=err.message; }

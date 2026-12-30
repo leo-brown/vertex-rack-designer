@@ -25,7 +25,11 @@ export function rackHistory(limit=50) {
     h.group=null;
     return source.pop();
   }
-  return {record,step,can:(id,action)=>!!stack(id)[action].length};
+  return {
+    record,step,
+    // Check button availability without consuming a history entry.
+    can:(id,action)=>!!stack(id)[action].length
+  };
 }
 
 export function rackShortcut(event) {

@@ -74,8 +74,12 @@ To add equipment that uses an existing shape, copy a similar model into its manu
 | [Device file](models/ubiquiti/uf-olt.json) | Name, dimensions in mm, occupied units, sources, power sockets, optional hardware and geometry |
 | [Network example](models/mikrotik/ccr2004-16g-2s-plus.json) | Port banks, legends, indicators, fan layout, PSU style and variant group |
 | [Modular example](models/hubersuhner/ianos-standard-1u.json) | Bay coordinates, label limit and fibre count per module |
+| [Cable managers](models/generic/cable-managers.json) | Available widths, open or covered construction and row defaults. Keep widths unique because saved rooms use them to identify managers. |
+| [Fibre runway](models/generic/fibre-runway.json) | Channel profile, bends, joint dimensions, strut spacing, clearance and finishes |
 | [Catalogue loader](catalog.js) | Reads definitions and resolves fitted options |
-| [Rack logic](rack.js) | Validates and positions equipment |
+| [Rack logic](rack.js) and [mounting](mounting.js) | Validate equipment, rail positions and physical clearances |
+| [Room logic](room.js) and [runway](runway.js) | Check floor placements, rows, drops and overhead clearances |
+| [Shared controls](ui.js) and [rack panels](rack-panel.js) | Format dimensions, manage full screen and display equipment options |
 | [Renderer dispatch](models.js) and [render/](render/) | Cache geometry and draw shared components. Add a renderer for a new kind of shape. |
 
 The origin is the centre of the front mounting plane. Looking at the front, positive X points right and positive Y points up. The chassis extends towards negative Z. Socket positions are X coordinates in that same frame. Network port banks list their X coordinates from the front. Printed labels use `[text, x, y, fontSize, bold, colour]`, with the final two fields optional.

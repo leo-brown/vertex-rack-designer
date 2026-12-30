@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Matrix4, Raycaster, Vector3} from '../vendor/three.module.js';
+import {Box3,Matrix4, Raycaster, Vector3} from '../vendor/three.module.js';
 import {cableManager, frame, equipment, disposeFrame, setStatusLight} from '../models.js';
-import {deviceFor} from '../catalog.js';
+import {fitManagers,managerSize,newRoom} from '../room.js';
+import {deviceFor,frameSpec} from '../catalog.js';
 import {newRack,position,mountingPlane,pitch,frameHeight,baseHeight} from '../rack.js';
 
 // The rail number texture is incidental to the geometry being tested.
@@ -195,4 +196,18 @@ test('fibre CCR2004 has twelve SFP+ labels, two 25G cages and two power inlets',
     const sockets=model.children.filter(mesh=>mesh.name==='IEC C14');
     assert.deepEqual(sockets.map(mesh=>mesh.position.x),[190,110]);
   } finally { delete globalThis.document; }
+});
+
+test('a catalogue entry defines a new cable manager for layout and rendering',t=>{
+  const {sizes}=frameSpec.managers;
+  sizes.push({width:260,name:'Wide',covered:false});
+  t.after(()=>sizes.pop());
+  const room={...newRoom('Room'),places:[{id:'a',turn:0,x:0,z:0}]};
+  const racks=new Map([['a',newRack('Frame')]]);
+  const next=fitManagers(room,racks,0,{start:260,between:0,end:0,depth:300});
+  const [rack,manager]=next.places;
+  assert.equal(rack.x,260);
+  assert.equal(managerSize(manager.width),'Wide');
+  const bounds=new Box3().setFromObject(cableManager(manager));
+  assert.equal(bounds.getSize(new Vector3()).x,260);
 });

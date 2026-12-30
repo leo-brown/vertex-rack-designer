@@ -61,7 +61,8 @@ function couplings(part,start,stop,width) {
 // All support hardware uses the local run axes, including the side arms.
 function suspend(part,run,width,rise) {
   for (const v of supportPositions(run)) {
-    part(v,0,-19,36,width+2*spec.bracketOverhang,22,bracket);
+    const beam=spec.bracketHeight-10;
+    part(v,0,-8-beam/2,36,width+2*spec.bracketOverhang,beam,bracket);
     for (const side of [-1,1]) {
       const a=side*(width/2+spec.bracketOverhang-15);
       part(v,a,(rise-12)/2,11,11,rise+12,bracket);

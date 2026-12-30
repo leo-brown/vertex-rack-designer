@@ -1,3 +1,4 @@
+import {$,button,download,mm,quantity,setupFullscreen} from './ui.js';
 import {rackHistory,rackShortcut} from './edit-history.js';
 import {fragment,navigation,initialPage} from './navigation.js';
 import {linkedIds,odf} from './room.js';
@@ -6,10 +7,9 @@ import {openWorkspace} from './workspace.js';
 import {devices,deviceFor,defaultDevice,variantsFor} from './catalog.js';
 import {removeDevice,setBatteryLead,growRack,setSecondPsu,newRack,limits,setModule,validate,insert,move,readLayout} from './rack.js';
 import {batteryPair,address,itemAt,sideOf,facing,span,clearance,isComms,isBay,commsWidth,postDepth,freeUnit,innerOffset} from './mounting.js';
-import {showContents,showClearance} from './rack-panel.js';
+import {showContents,showCassettes,showDevice,showPower} from './rack-panel.js';
 import {graphics} from './graphics.js';
 
-const $ = id => document.getElementById(id);
 // Start the private fetch in parallel with the requested 3D modules.
 const opening=openWorkspace();
 const initial=initialPage();
@@ -18,7 +18,6 @@ const storage=await opening;
 if (storage) start(storage);
 
 function start(storage) {
-const mm = n => n.toLocaleString('en-GB') + ' mm';
 const styleName = rack => isBay(rack) ? odf.name+' bay' : isComms(rack) ? '2-post comms' : '4-post standard';
 let racks = [newRack()], index = 0, selected = null, socket = null, type = defaultDevice;
 let creating = false, view, loadingView, stopCards, pendingMode='iso';
@@ -71,14 +70,6 @@ function save() {
     notify('Local storage unavailable. Export your layout to keep it.');
     $('room-status').textContent=$('notice').textContent;
   }
-}
-
-function button(text,action) {
-  const el = document.createElement('button');
-  el.type = 'button';
-  el.textContent = text;
-  el.onclick = action;
-  return el;
 }
 
 function orient(mode) {
@@ -185,6 +176,33 @@ function showBays(device) {
   }
 }
 
+function showModules(item,device) {
+  $('module-editor').hidden = !item.modules;
+  if (item.modules) {
+    showBays(device);
+    $('module-spec').href = device.moduleSource;
+    moduleTotal();
+    item.modules.forEach((label,i)=>{
+      const [toggle,text] = $('bays').children[i].querySelectorAll('input');
+      toggle.checked = label!==null;
+      text.value = label ?? '';
+      text.disabled = !toggle.checked;
+      text.placeholder = toggle.checked ? 'Label' : 'Empty';
+    });
+  }
+}
+
+// A view change clears any previous socket focus unless a specific inlet is requested.
+function chooseView(mode,inlet=null) {
+  socket=inlet;
+  render();
+  orient(mode);
+}
+
+function inspectSocket(i) {
+  chooseView('detail',i);
+}
+
 function render() {
   historyButtons();
   const r = rack();
@@ -198,89 +216,14 @@ function render() {
   chooseUnit();
   $('inspection').hidden = !item;
   if (item) {
-    const device = deviceFor(item);
-    $('model').textContent = device.brand+' '+device.model;
-    const variants=variantsFor(device);
-    $('variant-field').hidden = !variants.length;
-    if (variants.length) {
-      $('variant-name').textContent=device.variantGroup+' variant';
-      $('variant').replaceChildren(...variants.map(id=>new Option(devices[id].model,id)));
-      $('variant').value=item.type;
-    }
-    $('device-label').value = item.label || '';
-    $('status-field').hidden = !device.status;
-    if (device.status) {
-      $('status-led').replaceChildren(...Object.entries(device.status.modes).map(([value,label])=>new Option(label,value)));
-      $('status-led').value=item.statusLed ?? device.status.default;
-    }
-    const cassette=device.geometry.kind==='cassette';
-    $('cassette-editor').hidden=!cassette;
-    if (cassette) {
-      const slots=item.cassettes ?? Array(device.geometry.levels).fill(null);
-      const states=[null,...Object.keys(device.geometry.labels)];
-      $('cassette-total').textContent=slots.filter(Boolean).length+' / '+slots.length;
-      $('cassette-slots').replaceChildren(...slots.map((fitted,i)=>{
-        const el=button(String(i+1),()=>{
-          const cassettes=slots.slice();
-          cassettes[i]=states[(states.indexOf(fitted)+1)%states.length];
-          apply({...r,items:r.items.map(part=>part===item?{...item,cassettes}:part)},selected);
-        });
-        el.title='Cassette '+(i+1)+' · '+(fitted || 'empty');
-        el.setAttribute('aria-label',el.title);
-        el.setAttribute('aria-pressed',!!fitted);
-        if (fitted) el.style.backgroundColor=device.geometry.labels[fitted];
-        return el;
-      }));
-    }
-    $('module-editor').hidden = !item.modules;
-    if (item.modules) {
-      showBays(device);
-      $('module-spec').href = device.moduleSource;
-      moduleTotal();
-      item.modules.forEach((label,i)=>{
-        const [toggle,text] = $('bays').children[i].querySelectorAll('input');
-        toggle.checked = label!==null;
-        text.value = label ?? '';
-        text.disabled = !toggle.checked;
-        text.placeholder = toggle.checked ? 'Label' : 'Empty';
-      });
-    }
-    $('depth').textContent = mm(device.depth);
-    $('mount-warning').textContent = device.mountWarning ?? '';
-    $('mount-warning').hidden = !device.fourPost || !isComms(r);
-    showClearance(r,item,mm);
-    $('destination').max = r.units-span(item.type)+1;
-    $('move-label').textContent = span(item.type)===1 ? 'Position' : 'Bottom U';
-    $('destination').value = item.u;
-    $('spec').hidden = !device.source;
-    if (device.source) $('spec').href = device.source;
-    else $('spec').removeAttribute('href');
-    $('power-title').hidden = $('power').hidden = !device.sockets.length;
-    const pair=batteryPair(r,item);
-    $('battery-accessory').hidden=!pair;
-    if (pair) {
-      $('battery-lead').checked=!!pair.battery.batteryLead;
-      $('inspect-lead').hidden=!pair.battery.batteryLead || pair.battery===item;
-    }
-    $('optional-power').hidden = device.optionalSocket===undefined;
-    if (device.optionalSocket!==undefined) {
-      const matching = r.items.filter(part=>part.type===item.type);
-      const fitted = matching.filter(part=>part.secondPsu).length;
-      $('second-psu').checked = !!item.secondPsu;
-      $('fit-all-psus').hidden = matching.length<2 || fitted===matching.length;
-      $('fit-all-psus').textContent = 'Fit second AC PSU to all '+device.name+' units';
-      $('psu-count').hidden = matching.length<2;
-      $('psu-count').textContent = fitted+' of '+matching.length+' with dual AC power';
-    }
-    $('power').replaceChildren(...device.sockets.map((x,i)=>{
-      const el = button(item.batteryLead ? 'View battery lead' : device.inlet || 'PSU '+(i+1)+' · IEC C14',()=>{
-        socket = i;
-        render();
-        orient('detail');
-      });
-      el.setAttribute('aria-pressed',i===socket);
-      return el;
-    }));
+    const device=deviceFor(item);
+    showDevice(r,item,device);
+    showCassettes(item,device,cassettes=>{
+      const items=r.items.map(part=>part===item?{...part,cassettes}:part);
+      apply({...r,items},selected);
+    });
+    showModules(item,device);
+    showPower(r,item,device,socket,inspectSocket);
   }
   view?.update(r,item,socket);
   pages.changed();
@@ -313,7 +256,7 @@ function showGallery() {
     const name = document.createElement('strong');
     name.textContent = layout.name;
     const meta = document.createElement('span');
-    meta.textContent = `${styleName(layout)} · ${layout.units}U · ${layout.width} × ${layout.depth} mm · ${layout.items.length} ${layout.items.length === 1 ? 'device' : 'devices'}`;
+    meta.textContent = `${styleName(layout)} · ${layout.units}U · ${layout.width} × ${layout.depth} mm · ${quantity(layout.items.length,'device')}`;
     card.append(image,name,meta);
     list.append(card);
     return image;
@@ -510,12 +453,7 @@ $('settings').onclick = ()=>configure(false);
 $('cancel').onclick = ()=>$('dialog').close();
 $('export').onclick = ()=>{
   const file=designer.active()?designer.exportRoom():{version:1,rack:rack()};
-  const data = JSON.stringify(file,null,2);
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([data],{type:'application/json'}));
-  a.download = (file.room || file.rack).name+'.json';
-  a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  download(JSON.stringify(file,null,2),(file.room || file.rack).name);
 };
 function importLayout(text) {
   const data = JSON.parse(text);
@@ -631,9 +569,7 @@ $('battery-lead').onchange=event=>{
 $('inspect-lead').onclick=()=>{
   const {battery}=batteryPair(rack(),current());
   selected=address(battery.u,battery.side);
-  socket=0;
-  render();
-  orient('detail');
+  inspectSocket(0);
 };
 $('second-psu').onchange = event=>apply(setSecondPsu(rack(),selected,event.target.checked),selected);
 $('fit-all-psus').onclick = ()=>apply(setSecondPsu(rack(),null,true,current().type),selected);
@@ -653,18 +589,9 @@ document.addEventListener('keydown',event=>{
   if (action==='remove') removeSelected();
   else restoreEdit(action);
 });
-for (const [id,mode] of [['inspect','detail'],['face','face']]) {
-  $(id).onclick = ()=>{
-    socket = null;
-    render();
-    orient(mode);
-  };
-}
-for (const el of document.querySelectorAll('[data-view]')) el.onclick = ()=>{
-  socket = null;
-  render();
-  orient(el.dataset.view);
-};
+for (const [id,mode] of [['inspect','detail'],['face','face']]) $(id).onclick=()=>chooseView(mode);
+for (const el of document.querySelectorAll('[data-view]')) el.onclick=()=>chooseView(el.dataset.view);
+
 function setStyle(mode) {
   appearance=mode;
   for (const el of document.querySelectorAll('[data-style]')) el.setAttribute('aria-pressed',el.dataset.style===mode);
@@ -675,30 +602,8 @@ for (const el of document.querySelectorAll('[data-style]')) el.onclick=()=>setSt
 $('grid').onchange = event=>{view?.setGrid(event.target.checked);pages.changed();};
 $('fit-view').onclick = ()=>view?.fit();
 $('camera').onchange = event=>orient(event.target.value);
-function setupFullscreen(workspace,button) {
-  function fullscreen(active) {
-    if (workspace.classList.contains('full-screen')===active) return;
-    workspace.classList.toggle('full-screen',active);
-    pages.changed();
-    button.textContent = active ? 'Exit full screen' : 'Full screen';
-    button.setAttribute('aria-pressed',active);
-  }
-  button.onclick = async ()=>{
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else if (workspace.classList.contains('full-screen')) fullscreen(false);
-    else {
-      try { await workspace.requestFullscreen(); }
-      catch { fullscreen(true); }
-    }
-  };
-  document.addEventListener('fullscreenchange',()=>fullscreen(document.fullscreenElement===workspace));
-  document.addEventListener('keydown',event=>{
-    if (event.key==='Escape' && !document.fullscreenElement) fullscreen(false);
-  });
-  return fullscreen;
-}
-const rackFull=setupFullscreen(document.querySelector('main .workspace'),$('fullscreen'));
-const roomFull=setupFullscreen($('room-stage'),$('room-fullscreen'));
+const rackFull=setupFullscreen(document.querySelector('main .workspace'),$('fullscreen'),pages.changed);
+const roomFull=setupFullscreen($('room-stage'),$('room-fullscreen'),pages.changed);
 
 if (storage.workspace) ({racks,rackIds,rooms}=storage.workspace);
 document.body.classList.remove('loading');

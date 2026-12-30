@@ -1,6 +1,6 @@
+import {$,svg} from './ui.js';
 import {newRunway,profile,radius,straights} from './runway.js';
 
-const $=id=>document.getElementById(id);
 const fields=['left','right','back','end','base','width','centre'];
 const lists=['crossDrops','sideDrops'];
 
@@ -48,18 +48,17 @@ export function setupRunway(room,boxes,apply,refresh) {
     }
   };
   show.onchange=refresh;
-  return {controls,get visible(){return show.checked;}};
+  return {
+    controls,
+    // Hiding the overlay leaves the installation and clearances intact.
+    get visible(){return show.checked;}
+  };
 }
 
 // A translucent overlay preserves the clickable rack footprints underneath.
 export function runwayPlan(room) {
   const r=room.runway,curve=radius(r);
   const {left,right,back,end}=r;
-  function svg(tag,attrs) {
-    const node=document.createElementNS('http://www.w3.org/2000/svg',tag);
-    for (const [k,v] of Object.entries(attrs)) node.setAttribute(k,v);
-    return node;
-  }
   const layer=svg('svg',{class:'runway','aria-hidden':true,viewBox:[0,0,room.width,room.depth].join(' ')});
   const arc=' A '+curve+' '+curve+' 0 0 1 ';
   const d='M '+left+' '+end+' V '+(back+curve)+arc+(left+curve)+' '+back+

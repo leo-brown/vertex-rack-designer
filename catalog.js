@@ -51,19 +51,41 @@ function definition(source) {
   return read(source);
 }
 
+// Resolve frame accessories in parallel with equipment. Plain frame
+// properties such as the filler device ID are already values.
+async function loadFrame(frame) {
+  const entries=await Promise.all(Object.entries(frame).map(async ([key,value])=>[
+    key,typeof value==='string' && value.endsWith('.json') ? await definition(value) : value
+  ]));
+  const model=Object.fromEntries(entries);
+  for (const key of ['supportPitch','supportStep','bracketHeight','bracketOverhang','jointHeight','jointOverhang']) {
+    if (!Number.isFinite(model.runway[key]) || model.runway[key]<=0)
+      throw Error('Invalid runway '+key);
+  }
+  const {bracketHeight,bracketOverhang,jointHeight,jointOverhang}=model.runway;
+  if (bracketHeight<=10 || bracketHeight<jointHeight || bracketOverhang<30 || bracketOverhang<jointOverhang)
+    throw Error('Runway supports must clear the couplings and ceiling plates');
+  const {sizes,defaults}=model.managers;
+  const widths=new Set(sizes.map(size=>size.width));
+  if (!sizes.length || widths.size!==sizes.length ||
+      sizes.some(s=>!s.name || !Number.isInteger(s.width) || s.width<100 || typeof s.covered!=='boolean') ||
+      ['start','between','end'].some(k=>defaults[k]!==0 && !widths.has(defaults[k])) ||
+      !Number.isInteger(defaults.depth) || defaults.depth<60 || defaults.depth>1500)
+    throw Error('Invalid cable manager profiles');
+  return model;
+}
+
 async function load() {
-  const {frame,devices}=await read('index.json');
-  const [odf,runway,entries]=await Promise.all([
-    definition(frame.odf),
-    definition(frame.runway),
-    Promise.all(Object.entries(devices).map(async ([id,source])=>[id,checkDevice(id,await definition(source))]))
+  const index=await read('index.json');
+  const [frame,entries]=await Promise.all([
+    loadFrame(index.frame),
+    Promise.all(Object.entries(index.devices).map(async ([id,source])=>[id,checkDevice(id,await definition(source))]))
   ]);
+  const {odf}=frame;
   if (odf.width<=2*odf.bay.width || odf.depth<odf.bay.depth ||
       odf.height<odf.baseHeight+odf.bay.units*frame.pitch ||
       odf.doors.reduce((sum,door)=>sum+door.width,0)!==odf.width)
     throw Error('Invalid distribution frame dimensions');
-  frame.odf=odf;
-  frame.runway=runway;
   if (!entries.length) throw Error('Empty equipment catalogue');
   const catalogue=Object.fromEntries(entries);
   if (!Object.hasOwn(catalogue,frame.filler) || catalogue[frame.filler].units!==1)
@@ -77,6 +99,8 @@ export const {frame:frameSpec,devices}=await load().catch(error=>{
   }
   throw error;
 });
+// Saved rooms identify a manager by width, independent of display order.
+export const managerFor=width=>frameSpec.managers.sizes.find(s=>s.width===width);
 export const defaultDevice=Object.keys(devices)[0];
 
 export function deviceFor(item) {
