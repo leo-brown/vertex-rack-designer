@@ -21,7 +21,7 @@ function summary(r) {
 }
 
 // Share a single room selection between the plan, inspector and 3D scene.
-export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare,remember,historyButtons,commitRack,editTracedCable,openLabels}) {
+export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare,remember,historyButtons,commitRack,editTracedCable,openLabels,openTray}) {
   const plan=$('plan'), canvas=$('room-scene');
   let links=[];
   const routes=preference('room-routes',paint);
@@ -232,6 +232,18 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
       $('odf-spec').href=odf.source;
       const totals=p.bays.map(id=>racks.get(id).items.reduce((n,item)=>n+(item.cassettes?.filter(Boolean).length ?? 0),0));
       $('odf-totals').textContent='Cassettes · '+totals[0]+' Incoming · '+totals[1]+' Outgoing';
+      const trays=p.bays.flatMap((id,i)=>racks.get(id).items.flatMap(item=>
+        (item.cassettes??[]).flatMap((fit,slot)=>fit?[{id,item,slot,side:i?'Outgoing':'Incoming'}]:[])));
+      const picker=$('odf-tray');
+      picker.replaceChildren(new Option(trays.length?'Choose a cassette…':'No fitted cassettes',''),
+        ...trays.map(({item,slot,side},n)=>new Option([side,'U'+item.u,'Cassette '+(slot+1),
+          item.trayLabels?.[slot]?.code].filter(Boolean).join(' · '),n)));
+      picker.disabled=!trays.length;
+      picker.onchange=()=>{
+        if (picker.value==='') return;
+        openProject(null,trays[Number(picker.value)]);
+        picker.value='';
+      };
       $('odf-doors').replaceChildren(...odf.doors.map((door,i)=>{
         const label=document.createElement('label');
         const input=document.createElement('input');
@@ -349,7 +361,13 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
   }
   $('unplace').onclick=removeSelected;
   // Carry the current room view into the linked rack's return route.
-  function openProject(id) {
+  function openProject(id,tray) {
+    if (tray) {
+      trace.close();
+      linker.cancel();
+      openTray(tray);
+      return;
+    }
     openRack([...racks.keys()].indexOf(id),{room:current+1,from:mode,roomGrid:pressed(grid)});
   }
   $('open-linked').onclick=()=>openProject(currentPlace().id);
@@ -552,6 +570,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
 
   return {
     gallery,active,close,open,linker,currentRoom:room,refresh,removeSelected,status,canLeave,inTable,
+    trace:trace.show,
     get links(){return links;},
     get index(){return current;},
     get selection(){return selected;},

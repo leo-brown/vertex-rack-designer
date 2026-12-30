@@ -187,7 +187,7 @@
           <div id="cassette-editor" hidden>
             <div class="heading"><h3>Cassettes</h3><span id="cassette-total"></span></div>
             <div id="cassette-slots" aria-label="Cassette positions"></div>
-            <small>Slot 1 is at the bottom. Select a slot to edit its label and adaptors.</small>
+            <small>Slot 1 is at the bottom. Select a fitted cassette to open Tray View.</small>
             <button type="button" class="link" id="edit-trays">Edit all trays</button>
           </div>
           <div id="module-editor" hidden>
@@ -294,6 +294,7 @@
               <button type="button" id="bay-left">Open Incoming</button>
               <button type="button" id="bay-right">Open Outgoing</button>
             </div>
+            <label>Tray View<select id="odf-tray"></select></label>
             <div class="heading"><h3>Fitted doors</h3><a id="odf-spec" target="_blank" rel="noopener">Specifications ↗</a></div>
             <div id="odf-doors"></div>
           </div>
@@ -319,6 +320,52 @@
       </div>
     </aside>
   </section>
+  <dialog id="tray-view" aria-labelledby="tray-view-title">
+    <div class="heading">
+      <div><h2 id="tray-view-title">Tray View</h2><p id="tray-location"></p></div>
+      <button type="button" id="tray-view-close">Close</button>
+    </div>
+    <div class="tray-layout">
+      <section class="tray-board">
+        <div class="heading">
+          <select id="tray-slot" aria-label="Cassette"></select>
+          <select id="tray-bank" aria-label="Tray"></select>
+          <strong id="tray-count"></strong>
+        </div>
+        <div id="tray-fibres"></div>
+      </section>
+      <section class="tray-details">
+        <div class="heading"><h2 id="fibre-title"></h2><span id="fibre-termination"></span></div>
+        <p id="fibre-connection"></p>
+        <div class="actions">
+          <button class="primary" type="button" id="fibre-connect">Connect</button>
+          <button type="button" id="fibre-trace">Trace</button>
+        </div>
+        <form id="tray-label-form">
+          <label>Fibre label<input id="fibre-label" maxlength="64" placeholder="Use generated label"></label>
+          <h2>Tray labels</h2>
+          <div class="tray-fields">
+            <label>Tray code<input id="tray-code" maxlength="16"></label>
+            <label>Colour<input id="tray-colour" type="color"></label>
+          </div>
+          <label>Service<input id="tray-service" maxlength="32"></label>
+          <label>Generate fibre labels from
+            <select id="tray-format">
+              <option value="remote">Connected end · cable label settings</option>
+              <option value="code">Tray code + fibre number</option>
+              <option value="service">Service + fibre number</option>
+              <option value="number">Fibre number</option>
+            </select>
+          </label>
+          <p id="tray-message" role="status"></p>
+          <div class="actions">
+            <button type="button" id="tray-print">Print tray card</button>
+            <button type="submit" class="primary" id="tray-save">Save labels</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </dialog>
   <dialog id="tray-dialog" class="sheet" aria-labelledby="tray-title">
     <form id="tray-form">
       <div class="heading"><h2 id="tray-title">Tray labels</h2><span id="tray-chassis"></span></div>

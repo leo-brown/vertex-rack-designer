@@ -96,7 +96,7 @@ export function showClearance(rack,item) {
 }
 
 // Draw a compact physical overview and edit all trays in one undoable change.
-export function showCassettes(item,device,onChange) {
+export function showCassettes(item,device,onChange,openTray) {
   const cassette=device.geometry.kind==='cassette';
   $('cassette-editor').hidden=!cassette;
   if (!cassette) return;
@@ -106,7 +106,7 @@ export function showCassettes(item,device,onChange) {
   $('edit-trays').onclick=()=>edit();
   $('cassette-slots').replaceChildren(...slots.map((fitted,i)=>{
     const tag=item.trayLabels?.[i];
-    const el=button(String(i+1),()=>edit(i));
+    const el=button(String(i+1),()=>fitted?openTray(i):edit(i));
     el.title=['Cassette '+(i+1),tag?.code,tag?.service,fitted?adaptorName(device.geometry,fitted):'empty'].filter(Boolean).join(' · ');
     el.setAttribute('aria-label',el.title);
     if (fitted) el.style.borderBottom='5px solid '+(tag?.colour??device.geometry.labels[fitted]);
@@ -152,9 +152,11 @@ function editTrays(item,device,slots,index,onChange) {
   $('tray-form').onsubmit=event=>{
     event.preventDefault();
     const updated={...item,cassettes:rows.map(r=>r.fit.value||null)};
-    updated.trayLabels=rows.map(({fit,code,service,colour})=>{
-      if (!fit.value || (!code.value.trim() && !service.value.trim() && colour.value===device.geometry.labels[fit.value])) return null;
-      return {code:code.value.trim(),service:service.value.trim(),colour:colour.value};
+    updated.trayLabels=rows.map(({fit,code,service,colour},i)=>{
+      const old=item.trayLabels?.[i];
+      const preserve=old && fit.value===slots[i] && (old.format || old.fibres);
+      if (!fit.value || (!preserve && !code.value.trim() && !service.value.trim() && colour.value===device.geometry.labels[fit.value])) return null;
+      return {...(preserve?old:{}),code:code.value.trim(),service:service.value.trim(),colour:colour.value};
     });
     if (!updated.trayLabels.some(Boolean)) delete updated.trayLabels;
     onChange(updated);

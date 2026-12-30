@@ -1,4 +1,5 @@
 import {cableFamilies} from '../core/cables.js';
+import {trayAt} from './tray-picking.js';
 import {portPicking} from './port-picking.js';
 import {callouts,labelAnchors} from './callouts.js';
 import {filterCables,cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
@@ -71,11 +72,12 @@ export function bindRoomPicking(canvas,pick,onSelect,onOpen) {
     }
     const hit=pick(e);
     if (hit && !hit.traced) onSelect(hit.index);
-    if (hit?.id && hit.id===previous) candidate=hit.id;
-    previous=hit?.id;
+    if (hit?.id && hit.id===previous?.id &&
+        hit.tray?.item===previous.tray?.item && hit.tray?.slot===previous.tray?.slot) candidate=hit;
+    previous=hit;
   });
   canvas.addEventListener('dblclick',()=>{
-    if (candidate) onOpen(candidate);
+    if (candidate) onOpen(candidate.id,candidate.tray);
     previous=candidate=null;
   });
 }
@@ -91,7 +93,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   tuneNavigation(orbit);
   const labels=callouts(canvas,camera);
   let anchors=[],cables,names,focus;
-  const leads=[],doors=[],equipmentGroups=[],solids=[];
+  const leads=[],doors=[],equipmentGroups=[],solids=[],trayBays=[];
   const render=scheduleRender(()=>{
     if (room && canvas.clientWidth) {
       sockets?.sync();
@@ -168,7 +170,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     cleanup=[];groups=[];targets=[];tags=[];
     sockets?.clear();
     root.clear();
-    leads.length=doors.length=equipmentGroups.length=solids.length=0;
+    leads.length=doors.length=equipmentGroups.length=solids.length=trayBays.length=0;
     anchors=[];
     labels(anchors,false);
     cables=null;
@@ -217,6 +219,8 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     grid.visible=showGrid;
     root.add(grid);
     cleanup.push(()=>{geom.dispose();mat.dispose();});
+    orbit.zoomToCursor=room.places.some(p=>p.odf);
+    orbit.minDistance=orbit.zoomToCursor?25:90;
     room.places.forEach((p,i)=>{
       const b=footprint(p,racks),r=b.rack,odf=frameById(p.odf);
       const x=b.x+b.width/2,z=b.z+b.depth/2;
@@ -247,6 +251,10 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
         g.position.set(dx,baseHeight(r),dy);
         parent.add(g);
         sockets?.add(r,id,g);
+        if (linker && r.items.some(item=>item.cassettes?.some(Boolean))) {
+          g.updateWorldMatrix(true,false);
+          trayBays.push({frame:g,rack:r,id,index:i});
+        }
         anchors.push(...labelAnchors(r,g,i));
         cleanup.push(()=>disposeFrame(f));
         const contents=roomEquipment(r,cables.userData.feeds);
@@ -341,7 +349,15 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     const rect=canvas.getBoundingClientRect();
     const ray=new T.Raycaster();
     ray.setFromCamera(new T.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),camera);
-    if (sockets?.pick(ray)) return;
+    let trayHit;
+    for (const {frame,rack,id,index} of trayBays) {
+      const tray=trayAt(ray.ray,frame,rack,id);
+      if (tray) {
+        trayHit={index,id,tray};
+        break;
+      }
+    }
+    if (sockets?.pick(ray)) return trayHit && {...trayHit,traced:true};
     // Trace the cable on a single click. Still keep the underlying bay
     // available to the double-click gesture in densely wired frames.
     let link=pickCable(ray,cables,camera,rect.height,e.pointerType==='touch'?13:6);
@@ -361,6 +377,9 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     const {position,scale}=targets[index];
     const id=project??projectAt(room.places[index],.5+(hit.point.x-position.x)/scale.x,
       .5+(hit.point.z-position.z)/scale.z);
+    const place=room.places[index];
+    if (trayHit?.index===index && !project && !place.doors?.[place.bays.indexOf(trayHit.id)*2])
+      return {...trayHit,traced:!!link};
     return {index,id,traced:!!link};
   },onSelect,onOpen);
   return {draw,select,clear,

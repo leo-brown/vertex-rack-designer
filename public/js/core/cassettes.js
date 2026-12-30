@@ -29,3 +29,11 @@ export function cassettePair({hand,patchEdge},pair) {
   const sign=hand==='right'?-1:1;
   return {sign,x:sign*patchEdge.offset,z:patchEdge.firstZ-pair*patchEdge.pitch};
 }
+
+export const trayFormats=['remote','code','service','number'];
+
+export function validTrayLabels(tag,rows) {
+  return (tag.format===undefined || trayFormats.includes(tag.format)) &&
+    (tag.fibres===undefined || (Array.isArray(tag.fibres) && tag.fibres.length===rows*24 &&
+      tag.fibres.every(label=>typeof label==='string' && label.length<=64)));
+}

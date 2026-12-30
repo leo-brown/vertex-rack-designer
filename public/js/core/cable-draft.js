@@ -47,7 +47,7 @@ function pickedCable(picks,ports,occupied) {
   const ends=chosen.map(p=>p?.end);
   if (picks[0]?.type!=='fibre') return {type:'power',...defaults.power,ends};
   const reserved=new Set();
-  const duplex=chosen.every(p=>{
+  const duplex=!picks[0].singleFibre && chosen.every(p=>{
     if (!p) return true;
     if (p.end.bank==='PON') return false;
     for (const key of socketKeys({...pairStart(p.end),rack:p.rackId},'duplex')) {

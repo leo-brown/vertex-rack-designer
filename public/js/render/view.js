@@ -1,5 +1,6 @@
 import {cableFamilies} from '../core/cables.js';
 import {pickRail,stripZ} from './frames.js';
+import {trayAt} from './tray-picking.js';
 import {portPicking} from './port-picking.js';
 import {callouts,labelAnchors} from './callouts.js';
 import {filterCables,cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
@@ -130,7 +131,7 @@ export function previews(racks=Object.keys(devices),cards=[...document.querySele
 }
 
 // Bind rack rendering, device picking and camera controls to a canvas.
-export function createView(canvas,select,inspectCable,selectUnit,linker) {
+export function createView(canvas,select,inspectCable,selectUnit,linker,openTray) {
   const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
   const scene = new THREE.Scene();
@@ -319,6 +320,8 @@ export function createView(canvas,select,inspectCable,selectUnit,linker) {
     const flashing = [];
     const changed = !rack || ['style','units','width','depth','rearFoot','inset','innerOffset','endPlates'].some(k=>rack[k]!==next[k]);
     rack = next;
+    orbit.zoomToCursor=rack.items.some(item=>item.cassettes?.some(Boolean));
+    orbit.minDistance=orbit.zoomToCursor?25:90;
     anchors=labelAnchors(rack);
     if (changed) {
       if (structure) {
@@ -439,6 +442,11 @@ export function createView(canvas,select,inspectCable,selectUnit,linker) {
     });
   }
   canvas.addEventListener('pointerdown',event=>{start=event;});
+  if (openTray) canvas.addEventListener('dblclick',event=>{
+    const ray=pointerRay(event,canvas.getBoundingClientRect());
+    const tray=trayAt(ray.ray,scene,rack);
+    if (tray && objects.some(obj=>obj.visible && obj.userData.item===tray.item)) openTray(tray);
+  });
   canvas.addEventListener('pointercancel',()=>{start=null;});
   canvas.addEventListener('pointerup',event=>{
     if (start?.pointerId!==event.pointerId || !event.isPrimary || event.button!==0 ||

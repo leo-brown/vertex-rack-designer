@@ -9,6 +9,7 @@ import {fragment,navigation,initialPage} from './navigation.js';
 import {checkRoom,linkedIds} from './core/room.js';
 import {setupRooms} from './editor/room-editor.js';
 import {openWorkspace} from './workspace.js';
+import {setupTrayView} from './editor/tray-view.js';
 import {setupLabels} from './editor/labels.js';
 import {devices,deviceFor,defaultDevice,variantsFor,bayModel} from './core/catalog.js';
 import {displayName,removeDevice,setBatteryLead,growRack,setSecondPsu,newRack,limits,setModule,validate,insert,move,readLayout} from './core/rack.js';
@@ -113,7 +114,11 @@ function start(storage,initial) {
   // Redraw the visible project after an edit to either end of a link.
   function refreshEdit(state={}) {
     save();
-    if (designer.active()) return designer.refresh(state.place);
+    if (designer.active()) {
+      designer.refresh(state.place);
+      trayView.refresh();
+      return;
+    }
     trace.close();
     routedRack=null;
     if (state.mode) {
@@ -124,6 +129,7 @@ function start(storage,initial) {
     }
     if (!current()) selected=socket=null;
     render();
+    trayView.refresh();
     if (state.mode && state.mode!==(view?.mode || pendingMode)) orient(state.mode);
   }
 
@@ -414,7 +420,7 @@ function start(storage,initial) {
       showCassettes(item,device,updated=>{
         const items=r.items.map(part=>part===item?updated:part);
         apply(validate({...r,items}),selected);
-      });
+      },slot=>openTray({item,slot}));
       showModules(item,device);
       showPower(r,item,device,socket,inspectSocket);
     }
@@ -477,7 +483,7 @@ function start(storage,initial) {
   document.querySelector('.brand').onclick = event=>{
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    showGallery();
+    if (designer.canLeave()) showGallery();
   };
 
   // Initialise WebGL once and ignore late results after leaving the rack.
@@ -486,7 +492,7 @@ function start(storage,initial) {
     loadingView=graphics('rack').then(({createView,previews})=>{
       const canvas=$('scene');
       if (document.querySelector('main').hidden) return;
-      view=createView(canvas,select,trace.show,selectUnit,linker);
+      view=createView(canvas,select,trace.show,selectUnit,linker,openTray);
       view.connections(links);
       overlays();
       view.setProject(rackIds[index]);
@@ -831,24 +837,24 @@ function start(storage,initial) {
 
   // A room trace can show a rack-local patch and a rack trace can show
   // part of a room run. Edit the original layout, preserving the open view.
-  function editTracedCable({cable,room}) {
+  function editTracedCable({cable,room,id,picks}) {
     const map=rackMap();
     const context={racks:map,rooms};
     if (!room) {
-      const id=rackIds[racks.findIndex(r=>r.cables?.includes(cable))];
+      id??=rackIds[racks.findIndex(r=>r.cables?.includes(cable))];
       if (!id) return;
-      editTrace({...context,id,commit:next=>commitRack(id,next)},cable);
+      editTrace({...context,id,commit:next=>commitRack(id,next)},cable,picks);
       return;
     }
     const owner=rooms.indexOf(room);
     if (owner<0) return;
-    editTrace({...context,room,commit(next,pending) {
+    editTrace({...context,room,commitRack,commit(next,pending) {
       checkRoom(next,map);
       remember(null,owner);
       for (const [item,deviceId] of pending) item.deviceId=deviceId;
       rooms[owner]=next;
       refreshEdit();
-    }},cable);
+    }},cable,picks);
   }
 
   // Resolve the actual saved lead by identity. A traced splice may highlight
@@ -936,12 +942,37 @@ function start(storage,initial) {
       shareDialog(project,room,storage.share);
     };
   }
+  // A tray can be opened inside a room or from its bay project. Prefer the
+  // room used to enter the rack, and preserve the owner of existing leads.
+  function trayRoom(id) {
+    if (designer.active()) return designer.currentRoom();
+    const placed=rooms.filter(r=>r.places.some(p=>linkedIds(p).includes(id)));
+    return placed.find(r=>r===rooms[returnRoom?.id-1])??(placed.length===1?placed[0]:undefined);
+  }
+  const trayView=setupTrayView({
+    context:id=>({rack:racks[rackIds.indexOf(id)],links:designer.active()?designer.links:links,
+      settings:labelSettings}),
+    save(id,item,updated) {
+      const rack=racks[rackIds.indexOf(id)];
+      commitRack(id,{...rack,items:rack.items.map(part=>part===item?updated:part)});
+    },
+    connect(id,port) {
+      editTracedCable({id,room:trayRoom(id),picks:[port]});
+    },
+    edit:editTracedCable,
+    trace:link=>designer.active()?designer.trace(link):trace.show(link)
+  });
+  function openTray(target) {
+    linker.cancel();
+    trace.close();
+    trayView.open({...target,id:target.id??rackIds[index]});
+  }
   const openLabels=setupLabels(labelSettings,settings=>{
     labelSettings=settings;
     save();
   },()=>designer.active()?designer.links:$('gallery').hidden?links:[]);
   designer=setupRooms({rooms,rackMap,save,openRack,remember,historyButtons,changed:pages.changed,canShare:!!storage.share,
-    commitRack,editTracedCable,openLabels,
+    commitRack,editTracedCable,openLabels,openTray,
     // Register both bay projects with the same IDs used by the room.
     addBays(entries) {
       for (const [id,bay] of entries) {

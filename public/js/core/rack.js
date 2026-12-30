@@ -1,3 +1,4 @@
+import {validTrayLabels} from './cassettes.js';
 import {readCables} from './cables.js';
 import {devices,frameSpec,fullChassis,bayModel} from './catalog.js';
 import {isBay,isComms,postDepth,span,pitch,clearance,mount,itemAt,sameMount,sideOf,batteryPair,validateMounts} from './mounting.js';
@@ -140,6 +141,7 @@ function validateItem(item,units) {
   if (item.trayLabels!==undefined && (!item.cassettes || !Array.isArray(item.trayLabels) ||
       item.trayLabels.length!==item.cassettes.length || item.trayLabels.some((tag,i)=>tag!==null &&
       (!item.cassettes[i] || typeof tag?.code!=='string' || tag.code.length>16 ||
+       !validTrayLabels(tag,frameSpec.cassetteAdaptors[item.cassettes[i]].offsets.length) ||
        typeof tag.service!=='string' || tag.service.length>32 ||
        typeof tag.colour!=='string' || !/^#[a-f0-9]{6}$/i.test(tag.colour)))))
     throw Error('Invalid tray labels.');
@@ -196,7 +198,10 @@ function copyItem({type,u,side,orientation,deviceId,label,modules,secondPsu,stat
   if (deviceId) item.deviceId=deviceId;
   if (label) item.label=label;
   if (cassettes) item.cassettes=[...cassettes];
-  if (trayLabels) item.trayLabels=trayLabels.map(tag=>tag && ({code:tag.code,service:tag.service,colour:tag.colour}));
+  if (trayLabels) item.trayLabels=trayLabels.map(tag=>tag && ({
+    code:tag.code,service:tag.service,colour:tag.colour,
+    ...(tag.format && {format:tag.format}),...(tag.fibres && {fibres:[...tag.fibres]})
+  }));
   if (secondPsu) item.secondPsu=true;
   if (batteryLead) item.batteryLead=true;
   if (statusLed) item.statusLed=statusLed;

@@ -131,8 +131,8 @@ export function cableInspector(workspace,highlight,edit) {
 }
 
 // Reuse the full editor even when the selected route is cropped to a rack.
-export function editTrace(context,cable) {
-  editCable(context,cable,estimate);
+export function editTrace(context,cable,picks) {
+  editCable(context,cable,estimate,picks);
 }
 
 // A transparent hit stroke is wider than the visible line on touch screens.
