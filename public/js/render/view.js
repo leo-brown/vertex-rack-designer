@@ -2,7 +2,7 @@ import {pickRail,stripZ} from './frames.js';
 import {powerPicking} from './power-picking.js';
 import {callouts,labelAnchors} from './callouts.js';
 import {cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
-import {scheduleRender} from './graphics.js';
+import {scheduleRender,tuneNavigation} from './graphics.js';
 import {cameraMemory} from '../navigation.js';
 import * as THREE from '../../vendor/three.module.js';
 import {OrbitControls} from '../../vendor/OrbitControls.js';
@@ -136,10 +136,9 @@ export function createView(canvas,select,inspectCable,selectUnit,power) {
   light(scene);
   const camera = new THREE.PerspectiveCamera(34,1,1,40000);
   const orbit = new OrbitControls(camera,canvas);
-  orbit.minDistance = 90;
+  tuneNavigation(orbit);
   orbit.maxDistance = 18000;
   orbit.maxPolarAngle = Math.PI;
-  orbit.screenSpacePanning = true;
   const grid = new THREE.GridHelper(10000,100,0xb4c6d9,0xcbd9e8);
 
   grid.material.transparent = true;

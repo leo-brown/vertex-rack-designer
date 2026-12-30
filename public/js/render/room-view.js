@@ -2,7 +2,7 @@ import {powerPicking} from './power-picking.js';
 import {callouts,labelAnchors} from './callouts.js';
 import {cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
 import {fibreRunway,disposeRunway} from './runway.js';
-import {scheduleRender} from './graphics.js';
+import {scheduleRender,tuneNavigation} from './graphics.js';
 import {cameraMemory} from '../navigation.js';
 import * as T from '../../vendor/three.module.js';
 import {OrbitControls} from '../../vendor/OrbitControls.js';
@@ -87,8 +87,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,power) {
   const camera=new T.PerspectiveCamera(41,1,5,500000);
   const orbit=new OrbitControls(camera,canvas);
   orbit.maxPolarAngle=Math.PI/2-0.012;
-  orbit.minDistance=90;
-  orbit.screenSpacePanning=true;
+  tuneNavigation(orbit);
   const labels=callouts(canvas,camera);
   let anchors=[],cables,names,focus;
   const leads=[],doors=[],equipmentGroups=[],solids=[];

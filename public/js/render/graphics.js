@@ -24,3 +24,19 @@ export function scheduleRender(draw) {
     });
   };
 }
+
+// OrbitControls already scales pan and dolly travel with camera distance.
+// Ease that slowdown over the last two metres without changing the fit,
+// zoom limits or the saved pose. Mouse and touch share these multipliers.
+export function tuneNavigation(orbit) {
+  orbit.minDistance=90;
+  orbit.screenSpacePanning=true;
+  function adjustSpeed() {
+    const t=Math.max(0,Math.min(1,(2000-orbit.getDistance())/(2000-orbit.minDistance)));
+    const close=t*t*(3-2*t);
+    orbit.panSpeed=1+.45*close;
+    orbit.zoomSpeed=1+.2*close;
+  }
+  orbit.addEventListener('change',adjustSpeed);
+  adjustSpeed();
+}

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {tuneNavigation} from '../public/js/render/graphics.js';
 import {fragment,parsePage,cameraMemory} from '../public/js/navigation.js';
 import {EventDispatcher,Vector3} from '../public/vendor/three.module.js';
 
@@ -49,4 +50,21 @@ test('camera restores the target and distance per pane and Fit clears only that 
   memory.reset();
   memory.restore('example/orbit');
   assert.equal(memory.moved,false);
+});
+
+test('close views ease the pan and zoom slowdown and wide views regain normal speed',()=>{
+  let distance=3500;
+  const orbit=Object.assign(new EventDispatcher(),{getDistance:()=>distance,maxDistance:9000});
+  tuneNavigation(orbit);
+  assert.deepEqual([orbit.panSpeed,orbit.zoomSpeed],[1,1]);
+  const moveTo=mm=>{
+    distance=mm;
+    orbit.dispatchEvent({type:'change'});
+    return [orbit.panSpeed,orbit.zoomSpeed];
+  };
+  const middle=moveTo(1050),near=moveTo(90);
+  assert.ok(middle.every((v,i)=>1<v && v<near[i]));
+  assert.deepEqual(near,[1.45,1.2]);
+  assert.deepEqual(moveTo(5000),[1,1]);
+  assert.deepEqual([orbit.minDistance,orbit.maxDistance],[90,9000]);
 });
