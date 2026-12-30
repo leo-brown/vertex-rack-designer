@@ -159,7 +159,7 @@ export function editCable(context,original,estimate,picks) {
       length.value=chosen[0].rackId===chosen[1].rackId?1:7;
     const cable={type:type.value,length:Math.round(length.valueAsNumber*1000),
       jacket:jacket.value,diameter:diameter.valueAsNumber};
-    if (cable.type==='bundle' && manager.value) cable.managerSide=manager.value;
+    if (!manager.parentElement.hidden && manager.value) cable.managerSide=manager.value;
     if (cable.type==='fibre') cable.mode=mode.value;
     return draft.preview(chosen,cable,fields.map(f=>f.end.value));
   }
@@ -170,7 +170,11 @@ export function editCable(context,original,estimate,picks) {
     const captive=fields[1].choice?.captive;
     for (const [i,profile] of powerLeads.entries())
       lead.options[i].text=captive && lead.selectedIndex===i?profile.inlet+' · captive lead':profile.name;
-    manager.parentElement.hidden=type.value!=='bundle';
+    const [a,b]=fields.map(f=>f.choice);
+    const patch=type.value==='fibre' && (!room || (a && b && a.rackId===b.rackId));
+    manager.parentElement.hidden=!patch && type.value!=='bundle';
+    manager.options[0].text=patch?'Direct':'Automatic';
+    if (manager.parentElement.hidden) manager.value='';
     try {
       const result=candidate();
       const {route}=result;

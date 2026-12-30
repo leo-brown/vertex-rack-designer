@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {connectionPorts} from '../public/js/core/ports.js';
 import {fibre,readCables} from '../public/js/core/cables.js';
+import {distance} from '../public/js/core/cable-path.js';
 import {rackRoutes,roomRoutes,pathLength} from '../public/js/core/routes.js';
 import {newRack,readLayout,move,frameHeight,baseHeight,removeDevice} from '../public/js/core/rack.js';
-import {newRoom,roomFile,readRoom,checkRoom} from '../public/js/core/room.js';
+import {newRoom,roomFile,readRoom,checkRoom,fitManagers} from '../public/js/core/room.js';
 import {PerspectiveCamera,Raycaster,Vector3} from '../public/vendor/three.module.js';
 import {filterCables,cableMeshes,disposeCables,pickCable} from '../public/js/render/connections.js';
 import {labelAnchors} from '../public/js/render/callouts.js';
@@ -161,4 +162,41 @@ test('flipping a connected router keeps its cable on the same optic in both view
   const [stub]=rackRoutes('alpha',racks,[room]);
   assert.equal(stub.plugs[0].point[0],171);
   assert.equal(stub.used,after.used);
+});
+
+test('local fibre runs through the chosen manager in the rack and every room orientation',()=>{
+  const rack={...newRack('OLT'),style:'two-post',width:500,depth:560,units:47,
+    items:[{type:'olt',u:42,deviceId:'olt'},{type:'ianos',u:30,deviceId:'panel',
+      modules:['Y3-1',null,null,null,null,null]}]};
+  const cable={type:'fibre',length:2000,diameter:2,jacket:'#ffd324',mode:'simplex',
+    ends:[{device:'olt',bank:'PON',port:2,termination:'SC/UPC'},
+      {device:'panel',bank:'panel',port:1,termination:'LC/APC'}]};
+  rack.cables=[cable];
+  const racks=new Map([['r',rack]]);
+  const direct=rackRoutes('r',racks,[])[0];
+  assert.ok(direct.points.every(p=>Math.abs(p[0])<rack.width/2));
+  for (const turn of [0,1,2,3]) {
+    const room=fitManagers({...newRoom('Lab'),places:[{id:'r',x:1000,z:600,turn}]},racks,0,
+      {start:120,between:200,end:200,depth:300,projection:0});
+    for (const side of ['left','right']) {
+      cable.managerSide=side;
+      const copy=readLayout({version:1,rack});
+      assert.equal(copy.cables[0].managerSide,side);
+      const [local]=rackRoutes('r',racks,[room]);
+      const [placed]=roomRoutes(room,racks);
+      assert.equal(local.used,placed.used);
+      assert.ok(local.used>direct.used);
+      assert.ok(local.points.some(([x])=>(side==='right'?x:-x)>rack.width/2+30));
+      const {frame}=placed.ports[0];
+      assert.ok(local.points.every((p,i)=>distance(p,frame.local(placed.points[i]))<1e-7));
+      const manager=frame.channels.find(m=>side==='right'?m.x>0:m.x<0);
+      assert.ok(local.points.some(([x,y,z])=>Math.abs(x-manager.x)<1 && y>1400 && y<1700 &&
+        Math.abs(z-manager.z)<manager.depth/2));
+      cable.ends.reverse();
+      const reverse=rackRoutes('r',racks,[room])[0];
+      assert.deepEqual(reverse.points,[...local.points].reverse());
+      cable.ends.reverse();
+    }
+    assert.match(roomRoutes({...room,places:room.places.filter(p=>!p.manager)},racks)[0].error,/No right manager/);
+  }
 });

@@ -192,7 +192,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     runway.controls();
     links=roomRoutes(room(),racks);
     openTable=showConnections({room:room(),rooms,racks,links,linker,commitRack,openLabels,inspect:trace.show,
-      returnToRoom:()=>changeView(previousMode),
+      returnToRoom:()=>changeView(previousMode),editLocal:editTracedCable,
       // Only the two newly connected devices need persistent identities.
       commit(next,pending) {
         checkRoom(next,racks);

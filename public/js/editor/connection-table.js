@@ -130,8 +130,8 @@ export function bindTable(context,edit,description) {
       const trace=button('Trace',()=>{closeTable();inspect(link);});
       tools.append(trace);
       actions.push(trace);
-      if (editable) {
-        const change=button('Edit',()=>edit(cable));
+      if (editable || (room && spec.type==='fibre')) {
+        const change=button('Edit',()=>editable?edit(cable):context.editLocal(link));
         tools.append(change);
         actions.push(change);
       } else {

@@ -134,7 +134,7 @@ function channels(room,place,rack,frame) {
 
 // Only open managers have a perforated backplate for rear splice feeds.
 function availableChannels(port) {
-  const all=port.frame.channels;
+  const all=port.frame.channels??[];
   // Side is measured from the aisle in rack coordinates, independent of
   // the room rotation, endpoint order and whether the door is open.
   if (port.managerSide) return all.filter(m=>Math.sign(m.x)===(port.managerSide==='left'?-1:1));
@@ -343,6 +343,49 @@ function overhead(a,b,room) {
   return start.concat(bridge.slice(1,-1),stop.reverse());
 }
 
+// Enter through a gap between the manager fingers, run vertically inside
+// the channel, then turn back to the other port at its own mounting height.
+function managedPatch(a,b,manager,track) {
+  const {frame}=a;
+  const side=Math.sign(manager.x),edge=manager.x-side*manager.width/2;
+  const front=manager.z+manager.depth/2;
+  const lane=front-Math.min(45,manager.depth/2);
+  const x=manager.x+track*(manager.width-64);
+  const gap=port=>{
+    const y=frame.local(port.boot)[1]+frame.base;
+    const first=30+pitch/2;
+    const last=first+pitch*Math.floor((manager.height-first-18)/pitch);
+    return Math.max(first,Math.min(last,first+pitch*Math.round((y-first)/pitch)))-frame.base;
+  };
+  const start=gap(a),end=gap(b);
+  const direction=Math.sign(end-start);
+  const bend=Math.min(fibre.bend,Math.abs(x-edge)*.85,Math.abs(end-start)/2);
+  function lead(port,y,sign) {
+    const [bx,by,bz]=frame.local(port.boot);
+    // Keep the plug straight and get around the front post before turning in.
+    const approach=curve([bx,by,bz],[bx,by,bz+fibre.bend],
+      [edge-side*fibre.bend,y,lane],[edge,y,lane]);
+    const corner=[x-side*bend,y,lane];
+    if (!bend) return approach;
+    const k=.552285*bend;
+    const turn=curve(corner,[corner[0]+side*k,y,lane],
+      [x,y+sign*(bend-k),lane],[x,y+sign*bend,lane],10);
+    return approach.concat(turn);
+  }
+  const from=lead(a,start,direction),to=lead(b,end,-direction).reverse();
+  if (!bend) {
+    // A same-height patch returns through the same opening in a shallow loop.
+    const loop=curve(from.at(-1),[x,start,lane+20],[x,start,lane-20],to[0]);
+    return from.concat(loop.slice(1,-1),to).map(frame.world);
+  }
+  // Sample long vertical spans so the renderer follows the straight channel.
+  const low=from.at(-1),high=to[0];
+  const segments=Math.max(1,Math.ceil(distance(low,high)/40));
+  const run=Array.from({length:segments-1},(_,i)=>[x,low[1]+(high[1]-low[1])*(i+1)/segments,lane]);
+  if (distance(low,high)<.01) to.shift();
+  return from.concat(run,to).map(frame.world);
+}
+
 // A local patch cord hangs in front of its equipment and never visits the ceiling.
 function patch(a,b) {
   if (distance(a.normal,b.normal)>0) return aroundSide(a,b);
@@ -396,8 +439,15 @@ function spoolPatch(a,b) {
 
 // Choose a path only after both ends have been resolved. Legacy optical
 // links require a runway, while newer room patches can go directly overhead.
-function routePath(a,b,spec,room,legacy) {
+function routePath(a,b,spec,room,legacy,track) {
   if (spec.type==='power') return powerRoute(a,b,spec,room);
+  if (!room && spec.managerSide) {
+    a.managerSide=spec.managerSide;
+    const [manager]=availableChannels(a);
+    if (!manager) return {error:'No '+spec.managerSide+' manager on this rack. Fit one in the room or choose Direct.'};
+    if (a.sign<0 || b.sign<0) return {error:'Choose two front-facing ports for a side manager.'};
+    return {points:managedPatch(a,b,manager,track),via:spec.managerSide==='right'?'Right manager':'Left manager'};
+  }
   if (!room) return {points:patch(a,b)};
   if (spec.type==='fibre' && a.frame.odf && a.frame.odf===b.frame.odf)
     return {points:spoolPatch(a,b),via:'ODF spools'};
@@ -407,7 +457,7 @@ function routePath(a,b,spec,room,legacy) {
 }
 
 // Keep unavailable links editable after equipment or the runway has been removed.
-function route(cable,lookup,room,localName) {
+function route(cable,lookup,room,localName,track) {
   const spec=cableSpec(cable);
   const ports=spec.ends.map(end=>{
     const found=lookup.get(portKey(end));
@@ -430,7 +480,8 @@ function route(cable,lookup,room,localName) {
         return {...result,error:'No '+spec.managerSide+' manager on this rack. Refit it or change the cable route.'};
     }
   }
-  const {points,via}=routePath(a,b,spec,room,cable.type===fibre.id);
+  const {points,via,error}=routePath(a,b,spec,room,cable.type===fibre.id,track);
+  if (error) return {...result,error};
   if (!points) return {...result,error:'Fit a runway with at least two exits'};
   const used=Math.round(pathLength(points)+a.bootLength+b.bootLength);
   return {...result,via,points,used,spare:cable.length-used};
@@ -450,7 +501,15 @@ function localRoutes(rack,frame=transform(rack)) {
   if (!rack.cables?.length) return [];
   const lookup=new Map();
   indexPorts(lookup,rack,frame);
-  return rack.cables.map(cable=>route(cable,lookup,undefined,displayName(rack)));
+  // Separate the vertical runs of patches sharing the same manager.
+  const groups={left:[],right:[]};
+  for (const cable of rack.cables) if (cable.managerSide) groups[cable.managerSide].push(cable);
+  const tracks=new Map();
+  for (const group of Object.values(groups)) {
+    const step=Math.min(.08,1/Math.max(1,group.length-1));
+    group.forEach((cable,i)=>tracks.set(cable,(i-(group.length-1)/2)*step));
+  }
+  return rack.cables.map(cable=>route(cable,lookup,undefined,displayName(rack),tracks.get(cable)));
 }
 
 // Splices preserve fibre numbers across a bundle. Store only derived trace
@@ -500,8 +559,16 @@ export function roomRoutes(room,racks) {
 }
 
 // Clip an outgoing run at the top or side of its rack and retain the remote name.
-export function rackRoutes(id,racks,rooms) {
-  const rack=racks.get(id),routes=localRoutes(rack);
+export function rackRoutes(id,racks,rooms,preferredRoom) {
+  const rack=racks.get(id),frame=transform(rack);
+  // Carry the fitted manager positions into the isolated rack, keeping
+  // the path in rack coordinates even when the room is rotated.
+  if (rack.cables?.some(c=>c.managerSide)) {
+    const room=preferredRoom??rooms.find(r=>r.places.some(p=>p.id===id));
+    const place=room?.places.find(p=>p.id===id);
+    if (place) frame.channels=channels(room,place,rack,transform(rack,place));
+  }
+  const routes=localRoutes(rack,frame);
   for (const room of rooms) {
     if (!room.cables?.some(c=>c.ends.some(e=>e.rack===id))) continue;
     for (const link of roomRoutes(room,racks)) {

@@ -40,7 +40,8 @@ function description(cable,ports) {
   if (spec.type==='power') return 'IEC power · '+powerLead(spec.ends).name;
   if (spec.type==='ethernet') return 'Ethernet · RJ45';
   if (spec.type==='bundle') return '24F bundle · bare splices'+(spec.managerSide?' · '+spec.managerSide+' manager':'');
-  return (spec.mode==='simplex'?'Simplex':'Duplex')+' · '+spec.ends.map(e=>e.termination).join(' ↔ ');
+  const route=spec.managerSide?' · '+spec.managerSide+' manager':'';
+  return (spec.mode==='simplex'?'Simplex':'Duplex')+' · '+spec.ends.map(e=>e.termination).join(' ↔ ')+route;
 }
 
 // Include text for readers who cannot distinguish the jacket colours.
@@ -192,8 +193,8 @@ export function showConnections(context) {
     card.append(name,detail,jacketInfo(link.cable),length);
     if (!editable) card.append(link.room?'Saved in '+link.room.name:'Saved in rack '+link.localName);
     list.append(card);
-    if (editable) {
-      const change=button('Edit cable',()=>edit(link.cable));
+    if (editable || (room && cableSpec(link.cable).type==='fibre')) {
+      const change=button('Edit cable',()=>editable?edit(link.cable):context.editLocal(link));
       change.className='link';
       list.append(change);
     }

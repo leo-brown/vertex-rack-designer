@@ -61,7 +61,7 @@ function pickedCable(picks,ports,occupied) {
 
 // A draft is scoped to one dialog. Temporary IDs survive changes to either
 // end while cancellation leaves racks, rooms and undo history untouched.
-export function cableDraft({room,id,racks,rooms=[]},original,picks) {
+export function cableDraft({room,id,racks,rooms=[],placementRoom},original,picks) {
   const owner=room||racks.get(id);
   const projects=room?room.places.flatMap(linkedIds):[id];
   const {ports,occupied,ids}=inventory(racks,projects,rooms,room,original);
@@ -114,7 +114,7 @@ export function cableDraft({room,id,racks,rooms=[]},original,picks) {
     const updated=withDeviceIds(racks,chosen,pending);
     const next={...(rackId?updated.get(rackId):room),cables};
     if (rackId) updated.set(rackId,next);
-    const routes=rackId?rackRoutes(rackId,updated,[]):roomRoutes(next,updated);
+    const routes=rackId?rackRoutes(rackId,updated,room?[room]:rooms,room??placementRoom):roomRoutes(next,updated);
     const route=routes.find(r=>r.cable===cable);
     if (route.error) throw Error(route.error);
     return {next,pending,route,local,rackId};

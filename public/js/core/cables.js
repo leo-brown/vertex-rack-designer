@@ -91,8 +91,9 @@ export function readCables(input,resolve) {
     const optical=legacy || c.type==='fibre';
     const result={type:c.type,length:c.length};
     if (c.managerSide!==undefined) {
-      if (!resolve || c.type!=='bundle' || !['left','right'].includes(c.managerSide))
-        throw Error('Choose a left or right rack manager for a room bundle.');
+      const managed=resolve?c.type==='bundle':c.type==='fibre';
+      if (!managed || !['left','right'].includes(c.managerSide))
+        throw Error('Choose a left or right rack manager for a local fibre patch or room bundle.');
       result.managerSide=c.managerSide;
     }
     if (!legacy) {

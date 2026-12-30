@@ -62,8 +62,9 @@ function start(storage,initial) {
     trace.close();
     routedRack=rack();
     const racks=rackMap(),id=rackIds[index];
-    links=rackRoutes(id,racks,rooms);
-    showConnections({id,racks,rooms,links,linker,openLabels,inspect:trace.show,
+    const placementRoom=rooms[returnRoom?.id-1];
+    links=rackRoutes(id,racks,rooms,placementRoom);
+    showConnections({id,racks,rooms,placementRoom,links,linker,openLabels,inspect:trace.show,
       // Rack patching participates in the ordinary undo and room checks.
       commit(next) {
         designer.checkRack(id,validate(next));
@@ -843,7 +844,8 @@ function start(storage,initial) {
     if (!room) {
       id??=rackIds[racks.findIndex(r=>r.cables?.includes(cable))];
       if (!id) return;
-      editTrace({...context,id,commit:next=>commitRack(id,next)},cable,picks);
+      const placementRoom=designer.active()?designer.currentRoom():rooms[returnRoom?.id-1];
+      editTrace({...context,id,placementRoom,commit:next=>commitRack(id,next)},cable,picks);
       return;
     }
     const owner=rooms.indexOf(room);
