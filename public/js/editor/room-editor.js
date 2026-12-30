@@ -2,7 +2,7 @@ import {portLinker} from './port-link.js';
 import {roomRoutes} from '../core/routes.js';
 import {showConnections,preference,cableInspector} from './connection-editor.js';
 import {frameSpec,managerFor,frameById,bayModel} from '../core/catalog.js';
-import {$,mm,number,quantity,svg} from '../ui.js';
+import {$,pressed,setPressed,mm,number,quantity,svg} from '../ui.js';
 import {floorPlan} from '../floor-plan.js';
 import {setupRunway} from './runway-editor.js';
 import {fragment} from '../navigation.js';
@@ -20,7 +20,7 @@ function summary(r) {
 }
 
 // Share a single room selection between the plan, inspector and 3D scene.
-export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare,remember,historyButtons,commitRack}) {
+export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare,remember,historyButtons,commitRack,editTracedCable}) {
   const plan=$('plan'), canvas=$('room-scene');
   let links=[];
   const routes=preference('room-routes',paint);
@@ -32,7 +32,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
       const drawn=links[Number(route.dataset.index)];
       route.classList.toggle('traced',!!link && (link===drawn || !!link.splices?.some(s=>s.cable===drawn?.cable)));
     });
-  });
+  },editTracedCable);
   const linker=portLinker($('room-stage'),trace);
   // Show room feedback without replacing the current selection.
   const status=message=>$('room-status').textContent=message;
@@ -89,7 +89,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
   // Restore an existing room and its linked rack references.
   function open(i,selection=-1,preset='orbit',options={}) {
     if (!rooms[i]) return;
-    grid.checked=options.grid??true;
+    setPressed(grid,options.grid??true);
     for (const panel of document.querySelectorAll('#room-editor details')) panel.open=false;
     current=i;
     selected=Number.isInteger(selection) && rooms[i].places[selection]?selection:-1;
@@ -138,16 +138,16 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
 
   // Rebuild geometry only when the room has changed.
   function paint() {
-    if (!routes.checked || isPlan()) trace.close();
+    if (!pressed(routes) || isPlan()) trace.close();
     if (isPlan()) drawPlan();
     else if (!view) return;
     else if (dirty) {
-      view.draw(room(),racks,selected,grid.checked,labels.checked,runway.visible,links,routes.checked);
+      view.draw(room(),racks,selected,pressed(grid),pressed(labels),runway.visible,links,pressed(routes));
       dirty=false;
-    } else view.options(grid.checked,labels.checked,runway.visible,routes.checked);
+    } else view.options(pressed(grid),pressed(labels),runway.visible,pressed(routes));
   }
   for (const b of document.querySelectorAll('[data-room]')) b.onclick=()=>changeView(b.dataset.room);
-  grid.onchange=labels.onchange=()=>{paint();changed();};
+  grid.onclick=labels.onclick=()=>{paint();changed();};
   $('room-fit').onclick=()=>view.fit(mode);
   // Synchronise the inspector and highlight without rebuilding the plan.
   function select(index) {
@@ -327,7 +327,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
   $('unplace').onclick=removeSelected;
   // Carry the current room view into the linked rack's return route.
   function openProject(id) {
-    openRack([...racks.keys()].indexOf(id),{room:current+1,from:mode,roomGrid:grid.checked});
+    openRack([...racks.keys()].indexOf(id),{room:current+1,from:mode,roomGrid:pressed(grid)});
   }
   $('open-linked').onclick=()=>openProject(currentPlace().id);
   $('bay-left').onclick=()=>openProject(currentPlace().bays[0]);
@@ -534,7 +534,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     get cable(){return trace.selected;},
     // Store one-based room and placement numbers in the URL.
     hash:()=>fragment('room',current+1,mode,{
-      place:selected<0?null:selected+1,grid:grid.checked?null:0,labels:labels.checked?null:0
+      place:selected<0?null:selected+1,grid:pressed(grid)?null:0,labels:pressed(labels)?null:0
     }),
     // Resolve the export against the latest list of projects.
     importRoom:data=>addRoom(readRoom(data,rackMap())),

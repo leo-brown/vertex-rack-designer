@@ -26,6 +26,10 @@ export function button(text,action) {
   return el;
 }
 
+// Use the accessible pressed state as the single source of truth.
+export const pressed=button=>button.getAttribute('aria-pressed')==='true';
+export const setPressed=(button,value)=>button.setAttribute('aria-pressed',String(value));
+
 // Native full screen can fail during page restore or in an embedded browser.
 // Return a setter so navigation can also restore the CSS fallback.
 export function setupFullscreen(workspace,button,changed) {
@@ -34,7 +38,7 @@ export function setupFullscreen(workspace,button,changed) {
     if (workspace.classList.contains('full-screen')===active) return;
     workspace.classList.toggle('full-screen',active);
     changed();
-    button.textContent = active ? 'Exit full screen' : 'Full screen';
+    button.querySelector('span').textContent=button.title=active?'Exit full screen':'Full screen';
     button.setAttribute('aria-pressed',active);
   }
   // Prefer native full screen and fall back to the expanded workspace.

@@ -1,7 +1,8 @@
+import {setupToolbars} from './toolbar.js';
 import {portLinker} from './editor/port-link.js';
 import {rackRoutes} from './core/routes.js';
-import {showConnections,preference,cableInspector} from './editor/connection-editor.js';
-import {$,button,download,mm,quantity,setupFullscreen} from './ui.js';
+import {showConnections,preference,cableInspector,editTrace} from './editor/connection-editor.js';
+import {$,pressed,setPressed,button,download,mm,quantity,setupFullscreen} from './ui.js';
 import {rackHistory,rackShortcut} from './editor/edit-history.js';
 import {fragment,navigation,initialPage} from './navigation.js';
 import {checkRoom,linkedIds} from './core/room.js';
@@ -13,6 +14,7 @@ import {batteryPair,address,itemAt,sideOf,facing,span,clearance,isComms,isBay,co
 import {groupCatalogue,showContents,showCassettes,showDevice,showPower} from './editor/rack-panel.js';
 import {graphics} from './render/graphics.js';
 
+setupToolbars();
 // Start the private fetch in parallel with the requested 3D modules.
 if (new URLSearchParams(location.search).has('view')) {
   // A shared view never opens the private workspace, even for an editor.
@@ -37,17 +39,17 @@ function start(storage,initial) {
   const trace=cableInspector(workspace,link=>{
     if (link) closeSlot();
     view?.highlight(link);
-  });
+  },editTracedCable);
   const linker=portLinker(workspace,trace,closeSlot);
   // Honour older links on the first visit, then use the browser's choice.
-  if (initial.labels===false || initial.roomLabels===false) $('rack-labels').checked=false;
+  if (initial.labels===false || initial.roomLabels===false) setPressed($('rack-labels'),false);
   const labels=preference('rack-labels',overlays,'room-labels');
   const routes=preference('rack-routes',overlays);
 
   // Apply the two display choices without rebuilding the rack.
   function overlays() {
-    if (!routes.checked) trace.close();
-    view?.overlays(labels.checked,routes.checked);
+    if (!pressed(routes)) trace.close();
+    view?.overlays(pressed(labels),pressed(routes));
   }
 
   // Show complete rack links and only the local end of each room connection.
@@ -460,7 +462,7 @@ function start(storage,initial) {
       view.setProject(rackIds[index]);
       view.update(rack(),current(),socket);
       view.style(appearance);
-      view.setGrid($('grid').checked);
+      view.setGrid(pressed($('grid')));
       orient(pendingMode);
       previews();
     }).catch(()=>notify('3D view requires WebGL. Rack editing and export are available.'))
@@ -497,8 +499,8 @@ function start(storage,initial) {
     for (const card of $('catalog').children) card.setAttribute('aria-pressed',card.dataset.device===type);
     render();
     setStyle(options.style || appearance);
-    $('grid').checked=options.grid??$('grid').checked;
-    view?.setGrid($('grid').checked);
+    setPressed($('grid'),options.grid??pressed($('grid')));
+    view?.setGrid(pressed($('grid')));
     orient(mode);
     loadRackView();
   }
@@ -515,9 +517,9 @@ function start(storage,initial) {
     if (designer.active()) return designer.hash();
     if (!$('gallery').hidden) return '#projects';
     return fragment('rack',rackIds[index],view?.mode || pendingMode,{
-      u:selected?.u, side:selected?.side, socket, style:appearance==='colour'?null:appearance, grid:$('grid').checked?null:0,
+      u:selected?.u, side:selected?.side, socket, style:appearance==='colour'?null:appearance, grid:pressed($('grid'))?null:0,
       library:type===defaultDevice?null:type, room:returnRoom?.id,from:returnRoom?.mode,
-      roomGrid:returnRoom?.grid===false?0:null,roomLabels:returnRoom && !labels.checked?0:null
+      roomGrid:returnRoom?.grid===false?0:null,roomLabels:returnRoom && !pressed(labels)?0:null
     });
   }
 
@@ -788,6 +790,36 @@ function start(storage,initial) {
     apply(removeDevice(rack(),item));
   }
   $('remove').onclick=removeSelected;
+  // Keep the linked rack as the history owner when editing from a room.
+  function commitRack(id,next) {
+    designer.checkRack(id,validate(next));
+    remember(null,id);
+    racks[rackIds.indexOf(id)]=next;
+    refreshEdit();
+  }
+
+  // A room trace can show a rack-local patch and a rack trace can show
+  // part of a room run. Edit the original layout, preserving the open view.
+  function editTracedCable({cable,room}) {
+    const map=rackMap();
+    const context={racks:map,rooms};
+    if (!room) {
+      const id=rackIds[racks.findIndex(r=>r.cables?.includes(cable))];
+      if (!id) return;
+      editTrace({...context,id,commit:next=>commitRack(id,next)},cable);
+      return;
+    }
+    const owner=rooms.indexOf(room);
+    if (owner<0) return;
+    editTrace({...context,room,commit(next,pending) {
+      checkRoom(next,map);
+      remember(null,owner);
+      for (const [item,deviceId] of pending) item.deviceId=deviceId;
+      rooms[owner]=next;
+      refreshEdit();
+    }},cable);
+  }
+
   // Resolve the actual saved lead by identity. A traced splice may highlight
   // several other leads, but only the one the user picked is removed.
   function removeCable(link) {
@@ -853,7 +885,7 @@ function start(storage,initial) {
     pages.changed();
   }
   for (const el of document.querySelectorAll('[data-style]')) el.onclick=()=>setStyle(el.dataset.style);
-  $('grid').onchange = event=>{view?.setGrid(event.target.checked);pages.changed();};
+  $('grid').onclick = event=>{view?.setGrid(pressed(event.currentTarget));pages.changed();};
   $('fit-view').onclick = ()=>view?.fit();
   $('camera').onchange = event=>orient(event.target.value);
   const rackFull=setupFullscreen(workspace,$('fullscreen'),()=>{
@@ -873,13 +905,7 @@ function start(storage,initial) {
     };
   }
   designer=setupRooms({rooms,rackMap,save,openRack,remember,historyButtons,changed:pages.changed,canShare:!!storage.share,
-    // Edits made in the room use the same history owner as the rack editor.
-    commitRack(id,next) {
-      designer.checkRack(id,validate(next));
-      remember(null,id);
-      racks[rackIds.indexOf(id)]=next;
-      refreshEdit();
-    },
+    commitRack,editTracedCable,
     // Register both bay projects with the same IDs used by the room.
     addBays(entries) {
       for (const [id,bay] of entries) {

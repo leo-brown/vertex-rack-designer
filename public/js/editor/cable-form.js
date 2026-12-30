@@ -55,7 +55,7 @@ export function editCable(context,original,estimate,picks) {
     jacket.parentElement.hidden=power;
     if (power) powerColours(colour,powerLeads[lead.value],stockColour);
     for (const [i,legend] of form.querySelectorAll('legend').entries())
-      legend.textContent=power?(i?'Device input':'Power outlet'):(i?'End B':'End A');
+      legend.textContent=power?(i?'End B · Device input':'End A · Power outlet'):(i?'End B':'End A');
   }
 
   // Keep a selection across field changes only while it remains compatible.

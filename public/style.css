@@ -89,13 +89,35 @@ form button { margin-left:auto }
 .workspace { position:relative; min-height:0; background:radial-gradient(ellipse at 50% 40%,#f7faff,#dfe9f5); overflow:hidden }
 .workspace canvas { display:block; width:100%; height:100%; touch-action:none; cursor:grab }
 .workspace canvas:active { cursor:grabbing }
-.toolbar { position:absolute; top:20px; left:20px; right:20px; justify-content:center; flex-wrap:wrap; pointer-events:none; gap:7px }
-.toolbar button { pointer-events:auto; border:0; padding:8px 11px }
-.modes,.toolbar>button,.grid-toggle { background:white; padding:4px; gap:2px; border-radius:10px; box-shadow:0 2px 9px #193c6316 }
+.toolbar { position:absolute; top:20px; left:20px; right:20px; justify-content:center; flex-wrap:wrap;
+  pointer-events:none; gap:7px; container-type:inline-size }
+.modes { background:white; padding:4px; gap:2px; border-radius:10px; box-shadow:0 2px 9px #193c6316 }
+.toolbar button { display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  pointer-events:auto; border:0; padding:8px 10px; min-height:36px; white-space:nowrap }
+.toolbar svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8;
+  stroke-linecap:round; stroke-linejoin:round; flex:none }
+.toolbar [data-icon=expand][aria-pressed=false] path:last-child,
+.toolbar [data-icon=expand][aria-pressed=true] path:first-child { display:none }
 .modes button[aria-pressed=true] { color:white; background:var(--blue) }
-.toolbar>button,.grid-toggle { padding:9px 12px; font-size:13px; pointer-events:auto }
-.grid-toggle { display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:550 }
-.grid-toggle input { margin:0; accent-color:var(--blue) }
+.toolbar .overlays button[aria-pressed=true] { color:#134fb9; background:#e5efff; box-shadow:inset 0 0 0 1px #bfd6fd }
+.toolbar .overlays button[aria-pressed=true]:hover { background:#d2e4ff }
+.toolbar button:focus-visible { outline:2px solid #102f62; outline-offset:1px }
+/* Size controls against the canvas, including when the sidebars are open. */
+@container (max-width:1060px) {
+  .toolbar button { padding:7px 6px; font-size:12px; gap:4px }
+}
+@container (max-width:900px) {
+  .toolbar .framing span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  .toolbar .framing button { min-width:36px }
+}
+@container (max-width:790px) {
+  .toolbar [data-style] span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  .toolbar [data-style] { min-width:36px }
+}
+@container (max-width:610px) {
+  .toolbar button span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  .toolbar button { min-width:36px }
+}
 .workspace.full-screen { position:fixed; inset:0; z-index:10; height:100dvh; width:100vw }
 body:has(.full-screen) { overflow:hidden }
 .hint { display:flex; align-items:center; justify-content:space-between; padding:0 18px }
@@ -116,7 +138,6 @@ body:has(#gallery:not([hidden])) { background:#f2f6fc; min-height:100dvh }
 #projects span { margin:0 18px 16px; color:var(--muted); font-weight:400 }
 @media(max-width:780px) {
   #gallery { padding:18px }
-  .toolbar button,.grid-toggle { font-size:12px; padding:6px 9px }
   .hint span { display:none }
   .hint { justify-content:end }
   #gallery h1 { font-size:24px }
@@ -182,7 +203,7 @@ dialog p,dialog .actions { margin-top:16px }
 #room-editor section { padding:17px 19px }
 #room-editor aside .actions { margin:12px 0 6px; display:grid; grid-template-columns:minmax(0,1fr) auto }
 #room-editor aside.right button { margin:0 }
-#room-editor label:not(.grid-toggle) { display:grid; gap:4px; margin-top:10px; color:#526782; font-size:12px }
+#room-editor label { display:grid; gap:4px; margin-top:10px; color:#526782; font-size:12px }
 #room-editor aside input,#room-editor aside select { width:100%; color:#183452; padding:8px; font-size:14px }
 #room-editor h2 { overflow-wrap:anywhere }
 #room-editor p,#placements { margin-top:9px }
@@ -293,6 +314,8 @@ button.connection strong { color:var(--blue) }
   font-size:13px; overflow-wrap:anywhere; border-top:3px solid #00b9cc }
 .trace strong { font-size:15px }
 .trace button { float:right; padding:0 7px; font-size:19px; line-height:1.3; margin-left:6px }
+.trace .trace-edit { padding:4px 10px; font-size:13px; background:#edf4ff; color:#1753bb; border-color:#bfd4f8 }
+.trace .trace-edit:hover { background:#dceaff }
 .trace div { margin:10px 0; display:flex; align-items:baseline; gap:8px; font-weight:550 }
 .trace b { background:#e7f1ff; color:var(--blue); border-radius:6px; padding:2px 6px }
 .trace small { display:block; color:#067468; font-size:12px; margin-top:3px }

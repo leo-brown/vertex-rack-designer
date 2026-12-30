@@ -1,4 +1,4 @@
-import {$,setupFullscreen} from './ui.js';
+import {$,pressed,setupFullscreen} from './ui.js';
 import {graphics} from './render/graphics.js';
 import {validateWorkspace} from './workspace.js';
 import {rackRoutes,roomRoutes} from './core/routes.js';
@@ -72,12 +72,12 @@ function showDesign({racks,rackIds,rooms}) {
   }
   // Reuse the room scene across view switches.
   function overlays() {
-    if (!$('room-routes').checked) trace.close();
+    if (!pressed($('room-routes'))) trace.close();
     if (mode==='plan') plan.draw();
-    else roomScene?.options($('room-grid').checked,$('room-labels').checked,true,$('room-routes').checked);
+    else roomScene?.options(pressed($('room-grid')),pressed($('room-labels')),true,pressed($('room-routes')));
   }
-  for (const id of ['room-grid','room-labels','room-routes']) $(id).onchange=overlays;
-  $('room-routes').parentElement.hidden=!links.length;
+  for (const id of ['room-grid','room-labels','room-routes']) $(id).onclick=overlays;
+  $('room-routes').hidden=!links.length;
   $('room-fit').onclick=()=>roomScene?.fit();
   for (const b of document.querySelectorAll('[data-room]')) b.onclick=()=>openRoom(b.dataset.room);
   // Show only the room received from the link, including on WebGL fallback.
@@ -122,10 +122,10 @@ function showDesign({racks,rackIds,rooms}) {
   };
   $('camera').onchange=()=>orient($('camera').value);
   $('fit-view').onclick=()=>rackScene?.fit();
-  $('grid').onchange=()=>rackScene?.setGrid($('grid').checked);
-  $('rack-labels').onchange=$('rack-routes').onchange=()=>{
-    if (!$('rack-routes').checked) localTrace.close();
-    rackScene?.overlays($('rack-labels').checked,$('rack-routes').checked);
+  $('grid').onclick=()=>rackScene?.setGrid(pressed($('grid')));
+  $('rack-labels').onclick=$('rack-routes').onclick=()=>{
+    if (!pressed($('rack-routes'))) localTrace.close();
+    rackScene?.overlays(pressed($('rack-labels')),pressed($('rack-routes')));
   };
   // Clicking a chassis shows its label and mounting position.
   function inspect(item) {
@@ -150,11 +150,12 @@ function showDesign({racks,rackIds,rooms}) {
       if (active!==id) return;
       rackScene??=createView($('scene'),inspect,localTrace.show);
       const cables=rackRoutes(id,map,rooms);
-      $('rack-routes').parentElement.hidden=!cables.length;
+      $('rack-routes').hidden=!cables.length;
       rackScene.setProject('shared/'+rack.guid);
       rackScene.connections(cables);
       rackScene.update(rack);
-      $('rack-routes').onchange();
+      $('rack-routes').onclick();
+      $('grid').onclick();
       orient('iso');
     } catch { $('notice').textContent='3D view unavailable. Please enable WebGL.'; }
   }

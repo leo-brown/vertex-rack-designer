@@ -110,11 +110,15 @@
           <button data-style="shaded" aria-pressed="false">Shaded</button>
           <button data-style="wireframe" aria-pressed="false">Wireframe</button>
         </div>
-        <label class="grid-toggle"><input id="grid" type="checkbox" checked>Grid</label>
-        <label class="grid-toggle"><input id="rack-labels" type="checkbox" checked>Labels</label>
-        <label class="grid-toggle" hidden><input id="rack-routes" type="checkbox" checked>Routes</label>
-        <button id="fit-view">Fit view</button>
-        <button id="fullscreen" aria-pressed="false">Full screen</button>
+        <div class="modes overlays" role="group" aria-label="Show or hide">
+          <button id="grid" data-icon="grid" data-toggle aria-pressed="true">Grid</button>
+          <button id="rack-labels" data-icon="labels" data-toggle aria-pressed="true">Labels</button>
+          <button id="rack-routes" data-icon="cables" data-toggle aria-pressed="true" hidden>Cables</button>
+        </div>
+        <div class="modes framing">
+          <button id="fit-view" data-icon="fit">Fit view</button>
+          <button id="fullscreen" data-icon="expand" aria-pressed="false">Full screen</button>
+        </div>
       </div>
       <div class="hint">
         <span>Drag to orbit · Scroll to zoom · Click to select</span>
@@ -212,15 +216,19 @@
       <div id="floor" hidden><div id="plan"></div></div>
       <div class="toolbar">
         <div class="modes">
-          <button data-room="orbit">3D</button>
+          <button data-room="orbit" data-icon="iso">3D</button>
           <button data-room="aisle">Aisle</button>
           <button data-room="plan">Plan</button>
         </div>
-        <label class="grid-toggle"><input id="room-grid" type="checkbox" checked>Grid</label>
-        <label class="grid-toggle"><input id="room-labels" type="checkbox" checked>Labels</label>
-        <label class="grid-toggle" hidden><input id="room-routes" type="checkbox" checked>Routes</label>
-        <button id="room-fit">Fit view</button>
-        <button id="room-fullscreen" aria-pressed="false">Full screen</button>
+        <div class="modes overlays" role="group" aria-label="Show or hide">
+          <button id="room-grid" data-icon="grid" data-toggle aria-pressed="true">Grid</button>
+          <button id="room-labels" data-icon="labels" data-toggle aria-pressed="true">Labels</button>
+          <button id="room-routes" data-icon="cables" data-toggle aria-pressed="true" hidden>Cables</button>
+        </div>
+        <div class="modes framing">
+          <button id="room-fit" data-icon="fit">Fit view</button>
+          <button id="room-fullscreen" data-icon="expand" aria-pressed="false">Full screen</button>
+        </div>
       </div>
       <button id="door-action" hidden></button>
       <div class="hint">

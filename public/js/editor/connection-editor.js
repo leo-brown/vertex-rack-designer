@@ -1,31 +1,29 @@
-import {$,button,svg} from '../ui.js';
+import {$,pressed,setPressed,button,svg} from '../ui.js';
 import {cableSpec,powerLead} from '../core/cables.js';
 import {bindTable} from './connection-table.js';
 import {editCable} from './cable-form.js';
 
 // Remember display choices in this browser without changing a shared layout.
 export function preference(id,refresh,mirrorId) {
-  const box=$(id),key='vertex-view:'+id;
+  const toggle=$(id),key='vertex-view:'+id;
   const mirror=mirrorId && $(mirrorId);
   try {
     const saved=localStorage.getItem(key);
-    if (saved!==null) box.checked=saved!=='off';
-    else if (!box.checked) localStorage.setItem(key,'off');
+    if (saved!==null) setPressed(toggle,saved!=='off');
+    else if (!pressed(toggle)) localStorage.setItem(key,'off');
   } catch {}
-  // Keep the overlay usable even when the browser blocks local storage.
-  box.onchange=()=>{
-    try { localStorage.setItem(key,box.checked?'on':'off'); } catch {}
-    refresh();
-  };
-  if (mirror) {
-    mirror.checked=box.checked;
-    box.addEventListener('change',()=>{mirror.checked=box.checked;});
-    mirror.addEventListener('change',()=>{
-      box.checked=mirror.checked;
-      box.onchange();
-    });
+  // Both label controls share a preference. Refresh the active view only.
+  function store(button,other) {
+    const enabled=pressed(button);
+    if (other) setPressed(other,enabled);
+    try { localStorage.setItem(key,enabled?'on':'off'); } catch {}
   }
-  return box;
+  toggle.onclick=()=>{store(toggle,mirror);refresh();};
+  if (mirror) {
+    setPressed(mirror,pressed(toggle));
+    mirror.addEventListener('click',()=>store(mirror,toggle));
+  }
+  return toggle;
 }
 
 // Format measured distances separately from the purchased lead length.
@@ -56,7 +54,7 @@ function jacketInfo(cable) {
 
 // Keep the selection inside the viewport, including full screen and mobile.
 // All labels originate in project data, so insert them as text only.
-export function cableInspector(workspace,highlight) {
+export function cableInspector(workspace,highlight,edit) {
   let selected;
   const panel=document.createElement('div');
   panel.className='trace';
@@ -71,7 +69,7 @@ export function cableInspector(workspace,highlight) {
     panel.hidden=true;
     highlight(null);
   }
-  document.addEventListener('keydown',e=>{if (e.key==='Escape') close();});
+  document.addEventListener('keydown',e=>{if (e.key==='Escape' && !document.querySelector('dialog[open]')) close();});
   // Keep the trace visible during a drag so the route can be followed in 3D.
   let start;
   workspace.addEventListener('pointerdown',e=>{
@@ -89,10 +87,20 @@ export function cableInspector(workspace,highlight) {
     heading.textContent=link.battery?.name || description(link.cable,link.ports);
     const dismiss=button('×',close);
     dismiss.setAttribute('aria-label','Close cable details');
-    panel.append(dismiss,heading);
+    panel.append(dismiss);
+    // View-only links omit the callback. The battery jumper is a fitted
+    // accessory, with no editable A/B ports or cable properties.
+    if (edit && link.cable) {
+      const change=button('Edit',()=>edit(link));
+      change.className='trace-edit';
+      change.setAttribute('aria-label','Edit cable');
+      panel.append(change);
+    }
+    panel.append(heading);
     for (const [i,port] of link.ports.entries()) {
       const row=document.createElement('div'),letter=document.createElement('b');
       letter.textContent=i?'B':'A';
+      letter.setAttribute('aria-label','End '+letter.textContent);
       row.append(letter,(link.localName?link.localName+' · ':'')+(port?.title || 'Disconnected'));
       panel.append(row);
     }
@@ -118,6 +126,11 @@ export function cableInspector(workspace,highlight) {
     if (panel.getBoundingClientRect().top<0) panel.scrollIntoView({block:'center'});
   }
   return {show,close,get selected(){return selected;}};
+}
+
+// Reuse the full editor even when the selected route is cropped to a rack.
+export function editTrace(context,cable) {
+  editCable(context,cable,estimate);
 }
 
 // A transparent hit stroke is wider than the visible line on touch screens.
@@ -147,7 +160,7 @@ export function showConnections(context) {
   // Explicitly tracing a hidden route should reveal it in the current view.
   const inspect=link=>{
     const toggle=$(scope+'-routes');
-    if (!toggle.checked && !link.error) toggle.click();
+    if (!pressed(toggle) && !link.error) toggle.click();
     context.linker?.cancel();
     context.inspect(link);
   };
@@ -162,7 +175,7 @@ export function showConnections(context) {
   $(scope+'-link-count').textContent=links.length
     ? links.length+(links.length===1?' cable':' cables')+' · Select a cable to trace it'
     : room?'Link ports in different racks':'Link ports in this rack';
-  $(scope+'-routes').parentElement.hidden=!links.length;
+  $(scope+'-routes').hidden=!links.length;
   $(scope+'-connect').onclick=()=>edit();
   for (const link of links) {
     const editable=room?!!link.room:!link.room;
@@ -174,7 +187,7 @@ export function showConnections(context) {
     length.textContent=estimate(link);
     if (link.error || link.spare<0) length.className='short';
     card.append(name,detail,jacketInfo(link.cable),length);
-    if (!editable) card.append(link.room?'Edit in '+link.room.name:'Edit in rack '+link.localName);
+    if (!editable) card.append(link.room?'Saved in '+link.room.name:'Saved in rack '+link.localName);
     list.append(card);
     if (editable) {
       const change=button('Edit cable',()=>edit(link.cable));

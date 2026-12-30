@@ -1,4 +1,4 @@
-import {$,mm,svg} from './ui.js';
+import {$,pressed,mm,svg} from './ui.js';
 import {footprint,managerSize,projectAt} from './core/room.js';
 import {frameById} from './core/catalog.js';
 import {cablePlan} from './editor/connection-editor.js';
@@ -58,13 +58,13 @@ export function floorPlan({room,active,map,selection,links,runway,select,openPro
   // Draw selectable footprints and the optional runway overlay.
   function drawPlan() {
     const r=room();
-    plan.classList.toggle('lines',grid.checked);
+    plan.classList.toggle('lines',pressed(grid));
     plan.dataset.width=mm(r.width);
     plan.dataset.depth=mm(r.depth);
     resizePlan();
     plan.replaceChildren(...r.places.map((p,i)=>{
       const b=footprint(p,map()),el=document.createElement('button');
-      el.textContent=labels.checked?(p.manager?managerSize(p.width):b.name):'';
+      el.textContent=pressed(labels)?(p.manager?managerSize(p.width):b.name):'';
       if (p.manager) el.className='manager';
       el.title=b.name+' · '+b.width+' × '+mm(b.depth);
       el.setAttribute('aria-label',b.name);
@@ -90,7 +90,7 @@ export function floorPlan({room,active,map,selection,links,runway,select,openPro
     }));
     if (r.places.some(p=>p.doorOpen)) plan.append(doorPlan(r));
     if (r.runway && runway.visible) plan.append(runwayPlan(r));
-    if (routes.checked && links().length) plan.append(cablePlan(r,links(),trace.show));
+    if (pressed(routes) && links().length) plan.append(cablePlan(r,links(),trace.show));
     highlight();
   }
   return {draw:drawPlan,highlight,locate};
