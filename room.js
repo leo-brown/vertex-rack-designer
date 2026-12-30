@@ -56,6 +56,7 @@ export function checkRoom(room,racks) {
       }
     } else if (p.manager!==undefined) {
       if (p.manager!==true || p.id!==undefined || p.space!==undefined || !managerFor(p.width) ||
+          (p.doorOpen!==undefined && (typeof p.doorOpen!=='boolean' || !managerFor(p.width).covered)) ||
           !valid(p.height,100,20000) || !valid(p.depth,60,1500))
         throw Error('Choose a listed cable manager, 60–1500 mm deep and at least 100 mm high.');
     } else if (p.id!==undefined) {
@@ -151,6 +152,7 @@ export function readRoom(data,racks,stored=false) {
     else if (p.rack!==undefined) {
       place.id=byName(p.rack);
     } else if (p.manager===true) {
+      if (p.doorOpen!==undefined) place.doorOpen=p.doorOpen;
       Object.assign(place,{manager:true,width:p.width,depth:p.depth,height:p.height});
     } else Object.assign(place,{space:p.space,width:p.width,depth:p.depth});
     return place;
@@ -224,7 +226,9 @@ export function fitManagers(room,racks,index,{start,between,end,depth}) {
   function insert(width,p,previous) {
     if (width===0) return;
     const r=racks.get(p.id);
-    places.push({...previous,manager:true,width,depth,height:Math.round(frameHeight(r)),
+    const manager={...previous};
+    if (!managerFor(width)?.covered) delete manager.doorOpen;
+    places.push({...manager,manager:true,width,depth,height:Math.round(frameHeight(r)),
       turn:p.turn,[axis]:pos,[cross]:managerOffset(p,r,depth)});
     pos+=width;
   }

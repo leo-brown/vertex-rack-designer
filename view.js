@@ -1,5 +1,5 @@
 import {callouts,labelAnchors} from './render/callouts.js';
-import {cableMeshes,disposeCables} from './render/connections.js';
+import {cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './render/connections.js';
 import {scheduleRender} from './graphics.js';
 import {cameraMemory} from './navigation.js';
 import * as THREE from './vendor/three.module.js';
@@ -127,7 +127,7 @@ export function previews(racks=Object.keys(devices),cards=[...document.querySele
 }
 
 // Bind rack rendering, device picking and camera controls to a canvas.
-export function createView(canvas, select) {
+export function createView(canvas,select,inspectCable) {
   const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
   const scene = new THREE.Scene();
@@ -318,6 +318,7 @@ export function createView(canvas, select) {
       const mesh = equipment(item.type,item).clone();
       placeModel(mesh,rack,item);
       mesh.userData.item=item;
+      tagBatteryLead(mesh,rack,item);
       if (item.modules) moduleLabels(mesh,item.modules,devices[item.type].module);
       if (devices[item.type].status) {
         setStatusLight(mesh,item.statusLed);
@@ -364,6 +365,9 @@ export function createView(canvas, select) {
     ray.setFromCamera(new THREE.Vector2(
       2*(event.clientX-rect.left)/rect.width-1,1-2*(event.clientY-rect.top)/rect.height), camera);
     const hit = ray.intersectObjects(objects.filter(obj=>obj.visible),true)[0];
+    const link=hit?.object.userData.link || (showRoutes && structure.visible &&
+      pickCable(ray,cables,camera,rect.height,event.pointerType==='touch'?13:6,hit?.distance));
+    if (link) return inspectCable(link);
     if (hit) {
       canvas.focus({preventScroll:true});
       select(hit.object.parent.userData.item);
@@ -380,7 +384,13 @@ export function createView(canvas, select) {
     objects.find(obj=>sameMount(obj.userData.item,item))?.getObjectByName('Module labels')?.writeLabels(item.modules);
     render();
   }
-  return {update,orient,style,setGrid,overlays,connections,fit,updateLabels,stopFlashing,
+  // Keep cable focus separate from device selection and undo history.
+  function highlight(link) {
+    highlightCable(cables,link);
+    render();
+  }
+
+  return {highlight,update,orient,style,setGrid,overlays,connections,fit,updateLabels,stopFlashing,
     // Expose the active camera preset to navigation and undo.
     get mode(){return cameraMode;},
     // Switch the camera storage namespace before showing a different rack.

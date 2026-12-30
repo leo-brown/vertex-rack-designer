@@ -1,5 +1,5 @@
 import {callouts,labelAnchors} from './render/callouts.js';
-import {cableMeshes,disposeCables} from './render/connections.js';
+import {cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './render/connections.js';
 import {fibreRunway,disposeRunway} from './render/runway.js';
 import {scheduleRender} from './graphics.js';
 import {cameraMemory} from './navigation.js';
@@ -33,6 +33,7 @@ export function roomEquipment(rack) {
     }
     if (devices[item.type].status) setStatusLight(obj,item.statusLed);
     if (item.modules?.some(Boolean)) moduleLabels(obj,item.modules,devices[item.type].module);
+    tagBatteryLead(obj,rack,item);
     if (obj.children.length) group.add(obj);
   }
   const matrix=new T.Matrix4();
@@ -77,7 +78,7 @@ export function bindRoomPicking(canvas,pick,onSelect,onOpen) {
 }
 
 // Bind camera, picking and drawing to the shared room canvas.
-export function roomView(canvas,onSelect,onOpen) {
+export function roomView(canvas,onSelect,onOpen,inspectCable) {
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
   renderer.setPixelRatio(Math.min(2,devicePixelRatio));
   const scene=new T.Scene();
@@ -88,6 +89,7 @@ export function roomView(canvas,onSelect,onOpen) {
   orbit.screenSpacePanning=true;
   const labels=callouts(canvas,camera);
   let anchors=[],cables,names,focus;
+  const leads=[],doors=[],equipmentGroups=[];
   const render=scheduleRender(()=>{
     if (room && canvas.clientWidth) {
       renderer.render(scene,camera);
@@ -158,6 +160,7 @@ export function roomView(canvas,onSelect,onOpen) {
     for (const fn of cleanup) fn();
     cleanup=[];groups=[];targets=[];tags=[];
     root.clear();
+    leads.length=doors.length=equipmentGroups.length=0;
     anchors=[];
     labels(anchors,false);
     cables=null;
@@ -220,6 +223,10 @@ export function roomView(canvas,onSelect,onOpen) {
         channel.position.set(x,0,z);
         channel.rotation.y=p.turn*Math.PI/2;
         root.add(channel);
+        for (const mesh of channel.children) if (mesh.name==='Manager door') {
+          mesh.userData.index=i;
+          doors.push(mesh);
+        }
         cleanup.push(()=>channel.children.forEach(mesh=>mesh.dispose()));
         return; // Keep the adjacent rack badges readable.
       }
@@ -234,6 +241,8 @@ export function roomView(canvas,onSelect,onOpen) {
         cleanup.push(()=>disposeFrame(f));
         const contents=roomEquipment(r);
         g.add(contents);
+        equipmentGroups.push(contents);
+        contents.traverse(mesh=>{if (mesh.userData.link) leads.push(mesh);});
         cleanup.push(()=>contents.traverse(mesh=>{
           if (mesh.isInstancedMesh) mesh.dispose();
           if (mesh.name==='Module labels') {
@@ -312,12 +321,25 @@ export function roomView(canvas,onSelect,onOpen) {
     const rect=canvas.getBoundingClientRect();
     const ray=new T.Raycaster();
     ray.setFromCamera(new T.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),camera);
-    const hit=ray.intersectObjects(tags.filter(t=>t.visible),false)[0] || ray.intersectObjects(targets,false)[0];
+    const link=pickCable(ray,cables,camera,rect.height,e.pointerType==='touch'?13:6);
+    if (link) {
+      inspectCable(link);
+      return;
+    }
+    const lead=ray.intersectObjects(leads,false)[0];
+    if (lead && ray.intersectObjects(equipmentGroups,true)[0]?.object===lead.object) {
+      inspectCable(lead.object.userData.link);
+      return;
+    }
+    const hit=ray.intersectObjects(tags.filter(t=>t.visible),false)[0] ||
+      ray.intersectObjects([...targets,...doors],false)[0];
     if (!hit) return;
     const {index}=hit.object.userData;
     return {index,id:room.places[index].id};
   },onSelect,onOpen);
   return {draw,select,clear,
+    // Show the selected path without redrawing the equipment.
+    highlight(link) { highlightCable(cables,link); render(); },
     // Select the room and restore its saved camera for this preset.
     open(id,preset) {
       mode=preset;

@@ -22,6 +22,8 @@ For a standalone static installation, set `data-storage="local"` on the HTML roo
 
 ## Design a rack
 
+The right-hand groups start closed. Choose a heading to expand its tools. Selecting a device shows its settings, position and power controls. In a room, select an object to open **Placements**, then expand **Position and name** for exact coordinates.
+
 - The **Projects** gallery shows your saved racks. Search by name or select a preview to open a rack. Use **All projects** to return.
 - **New rack** creates a separate layout. Choose a style on creation or change it later with **Edit**. Both styles keep the 19-inch mounting width fixed and count up from U1 at the bottom.
   - **4-post standard** defaults to a 42U, 600 × 800 mm frame. Adjust height, outer width, depth and symmetric rail inset. Older layouts open in this style. Enable **Allow chassis overhang** for equipment that extends past the opposite rails.
@@ -50,18 +52,20 @@ Choose **New room** in Projects and enter the floor dimensions and ceiling heigh
 
 - **Fibre runway** adds an overhead U-shaped channel. **Ceiling support struts** is off by default. Enable it and save the runway to include suspension rods and brackets in that room. Enter the two arm centres and cross-run exits from the left wall (X). Measure the cross run, arm ends and mirrored side exits from the far wall (Z). The optional paired outlet turns down over a distribution frame. Heights are measured from the floor to the tray underside. The runway stays fixed when racks move. **Show** hides or reveals it without changing the saved design.
 - **Plan** shows the entrance at the bottom. Double-click a rack to open its project. **Back to room** returns to the same plan with the rack selected. Drag placements in 10 mm steps or enter exact offsets from the left and far walls to the top-left corner of the footprint. Choose the front direction and press **Apply**. Teal edges mark rack fronts.
-- Select a rack and use **Cable managers for this row** to space touching racks of the same style, depth and orientation. Choose covered 120 mm or open 200 mm managers at the ends and between racks. Check the preview before applying. The row expands to the right or towards the entrance. The depth defaults to 300 mm. Choose **None** in all three fields to close the row again.
+- Select a rack and use **Cable managers for this row** to space touching racks of the same style, depth and orientation. Choose covered 120 mm or open 200 mm managers at the ends and between racks. Check the preview before applying. The row expands to the right or towards the entrance. Both sizes share the same front projection at the default 300 mm depth. Select a small manager and choose **Open door** to swing the door out 90° on its left hinge. **Close door** folds it back. Each door position saves with its room. The plan shows the open leaf, but clearance checks use the fixed footprint. Choose **None** in all three fields to close the row again.
 - **3D** lets you orbit, zoom and select racks. **Aisle** looks in from the entrance. In either view, double-click a rack or its label to edit it, or select it and choose **Open rack**. **Back to room** returns to the same view with the rack selected. Removing a placement keeps the rack project.
 - Overlapping footprints, out-of-bounds placements and frames taller than the ceiling are rejected. Chassis projections at either end produce warnings. These checks include the fitted battery lead and exclude other cable bends, connectors and service clearance.
 - Export the room and each linked rack separately for backup. A room file references racks by project name. When restoring individual files to an empty workspace, import the racks first, making sure each referenced name occurs exactly once, then import the room.
 
 ### Fibre connections and device labels
 
-Choose **Connections → + Fibre** in the rack for a short patch between two devices on the same face. Use the room's **+ Fibre** for a link between racks. Select the two free 100G ports and enter the length in metres. This first cable model uses duplex LC/UPC optics on the CCR2216 and CRS518. The editor flags short cables and reports the estimated spare length. Click an entry in the view where it was created to edit or remove it.
+Choose **Connections → + Add fibre** in the rack for a short patch between two devices on the same face. Use the room's **+ Add fibre** for a link between racks. Select the two free 100G ports and enter the length in metres. This first cable model uses duplex LC/UPC optics on the CCR2216 and CRS518. The editor flags short cables and reports the estimated spare length. Use **Edit cable** in the view where it was created to edit or remove it.
+
+Select a fibre in 3D, in the plan or under **Connections** to highlight it and see both rack names, devices, U positions, ports, lead length and estimated spare or shortfall. The battery lead in 3D also identifies its two devices. Press Escape or close the card to dismiss it.
 
 Room routes follow the channel between existing exits. The planner chooses the shortest run between nearby outlets, allowing curved approaches at the connectors, drops and elbows. The path passes over the central distribution opening. The estimate excludes storage loops and routing obstacles outside the runway. Moving equipment or changing the runway recalculates the path. Missing devices stay disconnected until you repair or remove the link.
 
-**Routes** hides the cables independently of the runway. **Labels** controls floating device names and room badges. Select a rack or zoom in to see names that would overlap in a wider view. The rack editor shows only the local part of a room link and names the other end in the sidebar.
+**Routes** hides the cables independently of the runway. **Labels** controls floating device names and room badges. The browser remembers this setting across racks and rooms. Select a rack or zoom in to see names that would overlap in a wider view. The rack editor shows only the local part of a room link and names the other end in the sidebar.
 
 Rack exports include local cords and device IDs. Export the room as well as its linked racks to preserve inter-rack connections. When importing, add the racks first so room references can resolve by project name.
 

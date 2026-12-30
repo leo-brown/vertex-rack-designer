@@ -4,7 +4,8 @@ import {fibre,fibrePorts,readCables} from '../cables.js';
 import {rackRoutes,roomRoutes,pathLength} from '../routes.js';
 import {newRack,readLayout,move,frameHeight,baseHeight,removeDevice} from '../rack.js';
 import {newRoom,roomFile,readRoom,checkRoom} from '../room.js';
-import {cableMeshes,disposeCables} from '../render/connections.js';
+import {PerspectiveCamera,Raycaster,Vector3} from '../vendor/three.module.js';
+import {cableMeshes,disposeCables,pickCable} from '../render/connections.js';
 import {labelAnchors} from '../render/callouts.js';
 
 // Two independently named projects with a fibre crossbar and both side arms.
@@ -101,4 +102,23 @@ test('portable links resolve project names, reject duplicate ports and protect l
   assert.throws(()=>readCables([{...cable,length:0}],id=>id),/duplex/);
   room.places.pop();
   assert.throws(()=>checkRoom(room,racks),/removing/);
+});
+
+test('pick a strand, its connector or nearby pixels and ignore hidden or blocked fibres',()=>{
+  const {room,racks}=sample();
+  const [link]=roomRoutes(room,racks);
+  const group=cableMeshes([link]);
+  group.updateMatrixWorld();
+  const camera=new PerspectiveCamera(45,1,1,10000);
+  const [x,y,z]=link.ports[0].point;
+  const pick=dx=>new Raycaster(new Vector3(x+dx,y,z+1000),new Vector3(0,0,-1));
+  assert.equal(pickCable(pick(3),group,camera,800,0),link);
+  const [a,b,c]=link.points[14];
+  const near=new Raycaster(new Vector3(a+5,b,c+1000),new Vector3(0,0,-1));
+  assert.equal(pickCable(near,group,camera,800,7),link);
+  assert.equal(pickCable(near,group,camera,800,7,100),undefined);
+  assert.equal(pickCable(pick(-100),group,camera,800,7),undefined);
+  group.visible=false;
+  assert.equal(pickCable(pick(3),group,camera,800,7),undefined);
+  disposeCables(group);
 });

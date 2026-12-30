@@ -213,3 +213,16 @@ test('a catalogue entry defines a new cable manager for layout and rendering',t=
   const bounds=new Box3().setFromObject(cableManager(manager));
   assert.equal(bounds.getSize(new Vector3()).x,260);
 });
+
+test('small door opens at the left post and closes flush with the wider channel',()=>{
+  const spec={height:1950,depth:300,width:120};
+  const closed=cableManager(spec),open=cableManager({...spec,doorOpen:true});
+  const medium=cableManager({...spec,width:200});
+  const bounds=object=>new Box3().setFromObject(object);
+  assert.equal(bounds(closed).max.z,bounds(medium).max.z);
+  assert.equal(bounds(open).max.z,260);
+  assert.ok(hit(open,0,975)<0);
+  for (const mesh of open.children.filter(m=>m.name==='Manager door'))
+    assert.ok(bounds(mesh).max.x<0);
+  for (const channel of [closed,open,medium]) channel.children.forEach(mesh=>mesh.dispose());
+});

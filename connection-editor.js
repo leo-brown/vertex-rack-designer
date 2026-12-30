@@ -3,14 +3,27 @@ import {fibre,fibrePorts,portKey,readCables} from './cables.js';
 import {roomRoutes,rackRoutes} from './routes.js';
 
 // Remember display choices in this browser without changing a shared layout.
-export function preference(id,refresh) {
+export function preference(id,refresh,mirrorId) {
   const box=$(id),key='vertex-view:'+id;
-  try { box.checked=localStorage.getItem(key)!=='off'; } catch {}
+  const mirror=mirrorId && $(mirrorId);
+  try {
+    const saved=localStorage.getItem(key);
+    if (saved!==null) box.checked=saved!=='off';
+    else if (!box.checked) localStorage.setItem(key,'off');
+  } catch {}
   // Keep the overlay usable even when the browser blocks local storage.
   box.onchange=()=>{
     try { localStorage.setItem(key,box.checked?'on':'off'); } catch {}
     refresh();
   };
+  if (mirror) {
+    mirror.checked=box.checked;
+    box.addEventListener('change',()=>{mirror.checked=box.checked;});
+    mirror.addEventListener('change',()=>{
+      box.checked=mirror.checked;
+      box.onchange();
+    });
+  }
   return box;
 }
 
@@ -19,30 +32,94 @@ const metres=n=>Number((n/1000).toFixed(2))+' m';
 // Report slack even when the physical cable is shorter than the calculated run.
 const estimate=link=>link.error || (metres(link.used)+' route · '+metres(Math.abs(link.spare))+(link.spare<0?' short':' spare'));
 
-// Project the same sampled path onto a non-interactive plan layer.
-export function cablePlan(room,links) {
+// Keep the selection inside the viewport, including full screen and mobile.
+// All labels originate in project data, so insert them as text only.
+export function cableInspector(workspace,highlight) {
+  const panel=document.createElement('div');
+  panel.className='trace';
+  panel.setAttribute('role','region');
+  panel.setAttribute('aria-label','Cable details');
+  panel.hidden=true;
+  workspace.append(panel);
+  // Release the highlight before hiding or replacing a route.
+  function close() {
+    if (panel.hidden) return;
+    panel.hidden=true;
+    highlight(null);
+  }
+  document.addEventListener('keydown',e=>{if (e.key==='Escape') close();});
+  // Keep the trace visible during a drag so the route can be followed in 3D.
+  let start;
+  workspace.addEventListener('pointerdown',e=>{
+    start=panel.hidden || panel.contains(e.target)?null:e;
+  });
+  workspace.addEventListener('pointerup',e=>{
+    if (start?.pointerId===e.pointerId && Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)<=5) close();
+    start=null;
+  },true);
+  // Show both physical endpoints even in a cropped rack view.
+  function show(link) {
+    panel.replaceChildren();
+    const heading=document.createElement('strong');
+    heading.textContent=link.battery?.name || fibre.name;
+    const dismiss=button('×',close);
+    dismiss.setAttribute('aria-label','Close cable details');
+    panel.append(dismiss,heading);
+    for (const [i,port] of link.ports.entries()) {
+      const row=document.createElement('div'),letter=document.createElement('b');
+      letter.textContent=i?'B':'A';
+      row.append(letter,(link.localName?link.localName+' · ':'')+(port?.title || 'Disconnected'));
+      panel.append(row);
+    }
+    const meta=document.createElement('small');
+    meta.textContent=link.battery?'Rear power · '+link.battery.projection+' mm projection':
+      metres(link.cable.length)+' lead · '+estimate(link);
+    if (link.error || link.spare<0) meta.className='short';
+    panel.append(meta);
+    if (link.room && !link.error) {
+      const via=document.createElement('small');
+      via.textContent=link.room.name+' · via overhead runway';
+      panel.append(via);
+    }
+    panel.hidden=false;
+    highlight(link);
+    dismiss.focus({preventScroll:true});
+    if (panel.getBoundingClientRect().top<0) panel.scrollIntoView({block:'center'});
+  }
+  return {show,close};
+}
+
+// A transparent hit stroke is wider than the visible line on touch screens.
+export function cablePlan(room,links,select) {
   const layer=svg('svg',{class:'runway cable-plan','aria-hidden':true,viewBox:[0,0,room.width,room.depth].join(' ')});
-  for (const {points} of links) {
+  for (const [index,link] of links.entries()) {
+    const {points}=link;
     if (!points?.length) continue;
     const path=points.map(([x,,z])=>x+','+z).join(' ');
-    for (const [stroke,width] of [['#705010',5],[fibre.jacket,3]])
-      layer.append(svg('polyline',{points:path,fill:'none',stroke,'stroke-width':width,'vector-effect':'non-scaling-stroke'}));
+    const route=svg('g',{class:'cable-route','data-index':index});
+    route.onclick=()=>select(link);
+    layer.append(route);
+    for (const [stroke,width] of [['transparent',7],['#705010',5],[fibre.jacket,3]])
+      route.append(svg('polyline',{points:path,fill:'none',stroke,'stroke-width':width,'vector-effect':'non-scaling-stroke'}));
     for (const [x,,z] of [points[0],points.at(-1)])
-      layer.append(svg('circle',{cx:x,cy:z,r:32,fill:fibre.connector,stroke:'white','stroke-width':8}));
+      route.append(svg('circle',{cx:x,cy:z,r:32,fill:fibre.connector,stroke:'white','stroke-width':8}));
   }
   return layer;
 }
 
 // Build an editor for either local patch cords or links between placed racks.
-export function showConnections({room,id,racks,rooms,links,commit}) {
+export function showConnections({room,id,racks,rooms,links,commit,inspect}) {
   const scope=room?'room':'rack',owner=room||racks.get(id);
   const list=$(scope+'-connections');
   list.replaceChildren();
+  $(scope+'-link-count').textContent=links.length
+    ? links.length+(links.length===1?' cable':' cables')+' · Select a cable to trace it'
+    : room?'Link ports in different racks':'Link ports in this rack';
   $(scope+'-routes').parentElement.hidden=!links.length;
   $(scope+'-connect').onclick=()=>edit();
   for (const link of links) {
     const editable=room?!!link.room:!link.room;
-    const card=editable?button('',()=>edit(link.cable)):document.createElement('div');
+    const card=button('',()=>inspect(link));
     card.className='connection';
     const name=document.createElement('strong'),detail=document.createElement('span'),length=document.createElement('small');
     name.textContent=link.ports.map(p=>p?.title??'Disconnected').join(' ↔ ');
@@ -52,6 +129,11 @@ export function showConnections({room,id,racks,rooms,links,commit}) {
     card.append(name,detail,length);
     if (!editable) card.append(link.room?'Edit in '+link.room.name:'Edit in rack '+link.localName);
     list.append(card);
+    if (editable) {
+      const change=button('Edit cable',()=>edit(link.cable));
+      change.className='link';
+      list.append(change);
+    }
   }
 
   // Assign IDs only to the selected devices and only after a successful save.

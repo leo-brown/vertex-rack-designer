@@ -111,3 +111,17 @@ test('flush cable managers meet the posts on either side in all orientations',()
     assert.deepEqual(sides({...first,[axis]:first[axis]-1}),[]);
   }
 });
+
+test('door state belongs to one manager and clears on conversion to an open channel',()=>{
+  const racks=new Map([['a',newRack('Lab')]]);
+  const room={...newRoom('Room'),places:[{id:'a',x:0,z:0,turn:0}]};
+  const options={start:120,between:200,end:120,depth:300};
+  const fitted=fitManagers(room,racks,0,options);
+  fitted.places[1].doorOpen=true;
+  assert.deepEqual(readRoom(roomFile(fitted,racks),racks),fitted);
+  assert.deepEqual(fitManagers(fitted,racks,0,options),fitted);
+  const changed=fitManagers(fitted,racks,0,{...options,start:200});
+  assert.equal(changed.places[1].doorOpen,undefined);
+  fitted.places[1].doorOpen='false';
+  assert.throws(()=>checkRoom(fitted,racks));
+});

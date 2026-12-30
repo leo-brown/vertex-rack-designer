@@ -1,5 +1,5 @@
 import {rackRoutes} from './routes.js';
-import {showConnections,preference} from './connection-editor.js';
+import {showConnections,preference,cableInspector} from './connection-editor.js';
 import {$,button,download,mm,quantity,setupFullscreen} from './ui.js';
 import {rackHistory,rackShortcut} from './edit-history.js';
 import {fragment,navigation,initialPage} from './navigation.js';
@@ -27,21 +27,26 @@ function start(storage) {
   let creating = false, view, loadingView, stopCards, pendingMode='iso';
   let rackIds=[], rooms=[], designer, returnRoom;
   let appearance='colour',links=[],routedRack;
-  const labels=preference('rack-labels',overlays);
+  const trace=cableInspector($('scene').parentElement,link=>view?.highlight(link));
+  // Honour older links on the first visit, then use the browser's choice.
+  if (initial.labels===false || initial.roomLabels===false) $('rack-labels').checked=false;
+  const labels=preference('rack-labels',overlays,'room-labels');
   const routes=preference('rack-routes',overlays);
 
   // Apply the two display choices without rebuilding the rack.
   function overlays() {
+    if (!routes.checked) trace.close();
     view?.overlays(labels.checked,routes.checked);
   }
 
   // Show complete rack links and only the local end of each room connection.
   function refreshConnections(force=false) {
     if (!force && routedRack===rack()) return;
+    trace.close();
     routedRack=rack();
     const racks=rackMap(),id=rackIds[index];
     links=rackRoutes(id,racks,rooms);
-    showConnections({id,racks,rooms,links,
+    showConnections({id,racks,rooms,links,inspect:trace.show,
       // Rack patching participates in the ordinary undo and room checks.
       commit(next) {
         designer.checkRack(id,validate(next));
@@ -122,6 +127,10 @@ function start(storage) {
 
   // Select by mounting address and clear any previous socket focus.
   function select(location) {
+    trace.close();
+    if (!location || !selected || location.u!==selected.u || sideOf(location)!==sideOf(selected)) {
+      for (const panel of document.querySelectorAll('main .right details')) panel.open=false;
+    }
     selected=location ? address(location.u,location.side) : null;
     if (selected) $('mount-side').value=sideOf(selected);
     socket=null;
@@ -290,6 +299,7 @@ function start(storage) {
 
   // Return to project browsing and refresh the preview cards.
   function showGallery() {
+    trace.close();
     designer.gallery();
     returnRoom=null;
     pages.changed();
@@ -342,7 +352,7 @@ function start(storage) {
     loadingView=graphics('rack').then(({createView,previews})=>{
       const canvas=$('scene');
       if (document.querySelector('main').hidden) return;
-      view=createView(canvas,select);
+      view=createView(canvas,select,trace.show);
       view.connections(links);
       overlays();
       view.setProject(rackIds[index]);
@@ -357,13 +367,14 @@ function start(storage) {
 
   // Restore valid view options and remember the route back to a linked room.
   function openRack(i,options={}) {
+    for (const panel of document.querySelectorAll('main .right details')) panel.open=false;
     stopCards?.();
     if (document.fullscreenElement===$('room-stage')) document.exitFullscreen().catch(()=>{});
     roomFull(false);
     designer.close();
     const room=rooms[options.room-1];
     const place=room?.places.findIndex(p=>linkedIds(p).includes(rackIds[i]));
-    returnRoom=place>=0?{id:options.room,place,mode:options.from,grid:options.roomGrid,labels:options.roomLabels}:null;
+    returnRoom=place>=0?{id:options.room,place,mode:options.from,grid:options.roomGrid}:null;
     $('back-room').hidden=!returnRoom;
     $('new-room').hidden=true;
     $('paste-layout').hidden = $('gallery').hidden = true;
@@ -402,7 +413,7 @@ function start(storage) {
     return fragment('rack',rackIds[index],view?.mode || pendingMode,{
       u:selected?.u, side:selected?.side, socket, style:appearance==='colour'?null:appearance, grid:$('grid').checked?null:0,
       library:type===defaultDevice?null:type, room:returnRoom?.id,from:returnRoom?.mode,
-      roomGrid:returnRoom?.grid===false?0:null,roomLabels:returnRoom?.labels===false?0:null
+      roomGrid:returnRoom?.grid===false?0:null,roomLabels:returnRoom && !labels.checked?0:null
     });
   }
 
@@ -663,7 +674,7 @@ function start(storage) {
   $('remove').onclick=removeSelected;
   for (const action of ['undo','redo']) $(action).onclick=()=>restoreEdit(action);
   document.addEventListener('keydown',event=>{
-    if (document.querySelector('main').hidden || document.querySelector('dialog[open]')) return;
+    if (document.querySelector('main .trace:not([hidden])') || document.querySelector('main').hidden || document.querySelector('dialog[open]')) return;
     const action=rackShortcut(event);
     if (!action) return;
     event.preventDefault();

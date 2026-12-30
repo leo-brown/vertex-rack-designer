@@ -86,7 +86,7 @@
       </section>
     </aside>
     <section class="workspace" aria-label="3D rack">
-      <canvas id="scene" tabindex="-1" aria-label="Interactive 3D rack. Drag to orbit, scroll to zoom, click to select a device."></canvas>
+      <canvas id="scene" tabindex="-1" aria-label="Interactive 3D rack. Drag to orbit, scroll to zoom, click a device or cable."></canvas>
       <div class="toolbar">
         <div class="modes">
           <button data-view="iso" aria-pressed="true">3D</button>
@@ -123,59 +123,65 @@
       <p id="notice" role="status"></p>
     </section>
     <aside class="right">
-      <section>
-        <div class="heading"><h2>Rack contents</h2><span id="usage"></span></div>
+      <details name="rack-tools">
+        <summary>Rack contents<small id="usage"></small></summary>
         <div id="bar"></div>
         <div id="contents"></div>
-      </section>
-      <section class="connections">
-        <div class="heading"><h2>Connections</h2><button class="link" id="rack-connect">+ Fibre</button></div>
+      </details>
+      <details name="rack-tools" class="connections">
+        <summary>Connections<small id="rack-link-count"></small></summary>
+        <button class="link" id="rack-connect">+ Add fibre</button>
         <div id="rack-connections"></div>
-      </section>
+      </details>
       <section id="inspection" hidden>
         <h2>Selected device</h2>
         <h3 id="model"></h3>
-        <label class="device-label" id="variant-field" hidden><span id="variant-name"></span><select id="variant"></select></label>
-        <label class="device-label">Device label<input id="device-label" maxlength="40" placeholder="Optional"></label>
-        <div class="heading"><button class="link" id="face">View front</button><button class="link" id="inspect">View rear</button></div>
-        <label id="status-field" class="device-label" hidden>Status LED<select id="status-led"></select></label>
-        <div id="cassette-editor" hidden>
-          <div class="heading"><h3>Cassettes</h3><span id="cassette-total"></span></div>
-          <div id="cassette-slots" aria-label="Cassette positions"></div>
-          <small>Slot 1 is at the bottom. Click to cycle through white, green and empty.</small>
-        </div>
-        <div id="module-editor" hidden>
-          <div class="heading"><h3 id="module-title"></h3><span id="module-total"></span></div>
-          <a id="module-spec" target="_blank" rel="noopener"></a>
-          <div id="bays"></div>
-        </div>
-        <div class="dimensions"><span>Chassis depth</span><strong id="depth"></strong></div>
-        <div class="dimensions"><span id="clearance-label">Rear clearance</span><strong id="clearance"></strong></div>
-        <p id="mount-warning" hidden></p>
-        <label class="rail-field" hidden>Mounting rails<select id="move-side" form="move"></select></label>
-        <form id="move">
-          <label id="move-label" for="destination">Position</label>
-          <div class="stepper">U<input id="destination" type="number" min="1" required></div>
-          <button>Move</button>
-        </form>
-        <h3 id="power-title">Rear power</h3>
-        <div id="optional-power" hidden>
-          <label><input type="checkbox" id="second-psu"> Second AC power supply</label>
-          <p id="psu-count"></p>
-          <button class="link" id="fit-all-psus"></button>
-        </div>
-        <div id="battery-accessory" hidden>
-          <label><input id="battery-lead" type="checkbox"> Connect battery lead</label>
-          <button class="link" id="inspect-lead">View battery lead</button>
-        </div>
-        <div id="power"></div>
+        <details name="device-tools"><summary>Device settings</summary>
+          <label class="device-label" id="variant-field" hidden><span id="variant-name"></span><select id="variant"></select></label>
+          <label class="device-label">Device label<input id="device-label" maxlength="40" placeholder="Optional"></label>
+          <div class="heading"><button class="link" id="face">View front</button><button class="link" id="inspect">View rear</button></div>
+          <label id="status-field" class="device-label" hidden>Status LED<select id="status-led"></select></label>
+          <div id="cassette-editor" hidden>
+            <div class="heading"><h3>Cassettes</h3><span id="cassette-total"></span></div>
+            <div id="cassette-slots" aria-label="Cassette positions"></div>
+            <small>Slot 1 is at the bottom. Click to cycle through white, green and empty.</small>
+          </div>
+          <div id="module-editor" hidden>
+            <div class="heading"><h3 id="module-title"></h3><span id="module-total"></span></div>
+            <a id="module-spec" target="_blank" rel="noopener"></a>
+            <div id="bays"></div>
+          </div>
+        </details>
+        <details name="device-tools"><summary>Position and clearance</summary>
+          <div class="dimensions"><span>Chassis depth</span><strong id="depth"></strong></div>
+          <div class="dimensions"><span id="clearance-label">Rear clearance</span><strong id="clearance"></strong></div>
+          <p id="mount-warning" hidden></p>
+          <label class="rail-field" hidden>Mounting rails<select id="move-side" form="move"></select></label>
+          <form id="move">
+            <label id="move-label" for="destination">Position</label>
+            <div class="stepper">U<input id="destination" type="number" min="1" required></div>
+            <button>Move</button>
+          </form>
+        </details>
+        <details name="device-tools" id="power-panel"><summary id="power-title">Rear power</summary>
+          <div id="optional-power" hidden>
+            <label><input type="checkbox" id="second-psu"> Second AC power supply</label>
+            <p id="psu-count"></p>
+            <button class="link" id="fit-all-psus"></button>
+          </div>
+          <div id="battery-accessory" hidden>
+            <label><input id="battery-lead" type="checkbox"> Connect battery lead</label>
+            <button class="link" id="inspect-lead">View battery lead</button>
+          </div>
+          <div id="power"></div>
+        </details>
         <div class="heading"><a target="_blank" rel="noopener" id="spec">Specifications ↗</a><button class="link danger" id="remove" title="Remove selected device (Backspace or Delete)" aria-keyshortcuts="Backspace Delete">Remove</button></div>
       </section>
     </aside>
   </main>
   <section id="room-editor" hidden aria-label="Data room designer">
     <div class="workspace" id="room-stage">
-      <canvas id="room-scene" aria-label="3D room. Orbit, zoom or select a rack."></canvas>
+      <canvas id="room-scene" aria-label="3D room. Orbit, zoom or select a rack or cable."></canvas>
       <div id="floor" hidden><div id="plan"></div></div>
       <div class="toolbar">
         <div class="modes">
@@ -189,33 +195,38 @@
         <button id="room-fit">Fit view</button>
         <button id="room-fullscreen" aria-pressed="false">Full screen</button>
       </div>
+      <button id="door-action" hidden></button>
       <p id="room-hint"></p>
     </div>
     <aside class="right">
-      <section>
-        <div class="heading"><h2 id="room-name"></h2><button class="link" id="edit-room">Edit</button></div>
+      <details name="room-tools">
+        <summary><span id="room-name"></span><small>Room size and fibre runway</small></summary>
+        <button class="link" id="edit-room">Edit room</button>
         <p id="room-size"></p>
         <p id="room-count"></p>
         <div class="heading" id="runway-tools">
           <button class="link" id="edit-runway">+ Fibre runway</button>
           <label hidden><input type="checkbox" id="show-runway" checked> Show</label>
         </div>
-      </section>
-      <section class="connections">
-        <div class="heading"><h2>Connections</h2><button class="link" id="room-connect">+ Fibre</button></div>
+      </details>
+      <details name="room-tools" class="connections">
+        <summary>Connections<small id="room-link-count"></small></summary>
+        <button class="link" id="room-connect">+ Add fibre</button>
         <div id="room-connections"></div>
-      </section>
-      <section>
-        <h2>Add to room</h2>
+      </details>
+      <details name="room-tools">
+        <summary>Add to room<small>Place a rack, an ODF or reserve space</small></summary>
         <div class="actions"><select id="available" aria-label="Available racks"></select><button id="add-rack">Add rack</button></div>
         <button id="add-odf" class="link"></button><br>
         <button id="reserve" class="link">+ Reserve floor space</button>
-      </section>
-      <section>
-        <h2>Placements</h2>
+      </details>
+      <details name="room-tools" id="placement-tools">
+        <summary>Placements<small>Move racks and open doors</small></summary>
         <select id="placements" aria-label="Placements"></select>
         <form id="placement" hidden>
           <p id="place-info"></p>
+          <button type="button" id="manager-door" hidden></button>
+          <button id="open-linked" type="button">Open rack</button>
           <div id="odf-inspector" hidden>
             <div id="odf-totals"></div>
             <div class="fields" id="bay-buttons">
@@ -225,23 +236,26 @@
             <div class="heading"><h3>Fitted doors</h3><a id="odf-spec" target="_blank" rel="noopener">Specifications ↗</a></div>
             <div id="odf-doors"></div>
           </div>
-          <label>Display name<input id="alias" maxlength="80"></label>
-          <div class="fields" id="reserved-size">
-            <label>Width (mm)<input id="space-width" type="number" min="1"></label>
-            <label>Depth (mm)<input id="space-depth" type="number" min="1"></label>
-          </div>
-          <div class="fields">
-            <label>From left (mm)<input id="pos-x" type="number" min="0" required></label>
-            <label>From far wall (mm)<input id="pos-z" type="number" min="0" required></label>
-          </div>
-          <label>Front faces<select id="facing"></select></label>
-          <div class="actions"><button type="button" id="unplace" class="danger">Remove</button><button class="primary">Apply</button></div>
+          <details><summary>Position and name</summary>
+            <label>Display name<input id="alias" maxlength="80"></label>
+            <div class="fields" id="reserved-size">
+              <label>Width (mm)<input id="space-width" type="number" min="1"></label>
+              <label>Depth (mm)<input id="space-depth" type="number" min="1"></label>
+            </div>
+            <div class="fields">
+              <label>From left (mm)<input id="pos-x" type="number" min="0" required></label>
+              <label>From far wall (mm)<input id="pos-z" type="number" min="0" required></label>
+            </div>
+            <label>Front faces<select id="facing"></select></label>
+            <div class="actions"><button type="button" id="unplace" class="danger">Remove</button><button class="primary">Apply</button></div>
+          </details>
           <button id="managers" type="button">Cable managers for this row</button>
-          <button id="open-linked" type="button">Open rack</button>
         </form>
+      </details>
+      <div class="room-feedback">
         <p id="room-status" role="status"></p>
         <p id="projection"></p>
-      </section>
+      </div>
     </aside>
   </section>
   <dialog id="connection-dialog">

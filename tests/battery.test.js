@@ -53,3 +53,13 @@ test('the fitted cable ends at the two battery sockets and is also visible in a 
   assert.ok(roomEquipment(connected).getObjectByName(lead.name));
   assert.equal(equipment('battery').getObjectByName(lead.name),undefined);
 });
+
+test('installed battery cable names both devices without modifying the shared model',()=>{
+  const contents=roomEquipment(connected);
+  const wire=contents.getObjectByName(lead.name);
+  assert.equal(wire.userData.link.battery,lead);
+  const titles=wire.userData.link.ports.map(port=>port.title);
+  assert.match(titles[0],/U1 · Battery port/);
+  assert.match(titles[1],/U3 · Battery port/);
+  assert.equal(equipment('battery',battery).getObjectByName(lead.name).userData.link,undefined);
+});

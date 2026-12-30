@@ -190,8 +190,8 @@ const panels=new Map();
 const sideFastener=cylinder.clone().rotateY(Math.PI/2);
 
 // Build a covered or perforated channel and add fixings at adjoining rails.
-export function cableManager({width,depth,height:h},mounts=[]) {
-  const {add,box,disk,finish}=builder();
+export function cableManager({width,depth,height:h,doorOpen=false},mounts=[]) {
+  const {add,box,disk,finish,group}=builder();
   const steel=0x242933, edge=0x343a44, front=depth/2, back=-front;
   // A folded side strip meets each adjacent post. Screw heads face into
   // the channel and stay within the manager's floor footprint.
@@ -208,12 +208,20 @@ export function cableManager({width,depth,height:h},mounts=[]) {
   const {covered}=managerFor(width);
   if (covered) {
     box(0,h/2,back+2,width-4,h,4,steel);
-    box(0,h/2,front-10,width-10,h-32,9,black);
-    box(0,h/2,front-5,width-14,h-40,6,edge);
-    const handle=28-width/2;
-    box(handle,h/2,front-1.6,23,68,1,0x636873);
-    box(handle,h/2,front-1,20,65,1,black);
-    box(handle-5,h/2,front-0.5,4,57,1,0x49515b);
+    // Match the full channel depth of the open manager. Rotate the leaf
+    // around its left edge in local coordinates, before rotating the row.
+    const leaf=builder(), span=width-10,handle=span-21;
+    leaf.box(span/2,h/2,-9,span,h-32,9,black);
+    leaf.box(span/2,h/2,-4.5,span-4,h-40,6,edge);
+    leaf.box(handle,h/2,-1.5,23,68,1,0x636873);
+    leaf.box(handle,h/2,-1,20,65,1,black);
+    leaf.box(handle+5,h/2,-.5,4,57,1,0x49515b);
+    for (const mesh of [...leaf.finish().children]) {
+      mesh.name='Manager door';
+      mesh.position.set(-span/2,0,front);
+      mesh.rotation.y=doorOpen?-Math.PI/2:0;
+      group.add(mesh);
+    }
   } else {
     if (!panels.has(width)) panels.set(width,managerPanel(width));
     const perforated=panels.get(width);

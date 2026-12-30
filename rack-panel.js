@@ -115,7 +115,7 @@ export function showDevice(r,item,device) {
 
 // Keep optional accessories separate from the physical inlet selector.
 export function showPower(r,item,device,socket,inspect) {
-  $('power-title').hidden = $('power').hidden = !device.sockets.length;
+  $('power-panel').hidden = $('power').hidden = !device.sockets.length;
   const pair=batteryPair(r,item);
   $('battery-accessory').hidden=!pair;
   if (pair) {
