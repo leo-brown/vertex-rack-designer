@@ -15,7 +15,7 @@ export function cassettePair({hand,patchEdge},pair) {
 
 // Bank names disambiguate ports numbered from one on the same device.
 export const copperBanks=['MGMT','RJ45','LAN','front','rear'];
-export const opticalBanks=['QSFP28','QSFP+','SFP28','SFP+','PON','panel'];
+export const opticalBanks=['QSFP28','QSFP+','SFP28','SFP+','SFP','PON','panel'];
 
 // Expand the same rows and numbering conventions used on the faceplate.
 function networkPorts(g,add) {

@@ -18,6 +18,7 @@
     "router": "mikrotik/ccr2216-1g-12xs-2xq.json",
     "ccr2004": "mikrotik/ccr2004-16g-2s-plus.json",
     "ccr2004Fibre": "mikrotik/ccr2004-1g-12s-plus-2xs.json",
+    "rb3011": "mikrotik/rb3011uias-rm.json",
     "switch": "mikrotik/crs326-24s-plus-2q-plus-rm.json",
     "crs518": "mikrotik/crs518-16xs-2xq-rm.json",
     "copperSwitch": "mikrotik/crs326-24g-2s-plus-rm.json",

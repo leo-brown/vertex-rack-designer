@@ -18,7 +18,7 @@ const rackWith=(...items)=>({...newRack('Lab'),items});
 test('all optical and data banks have unique addresses and console sockets stay excluded',()=>{
   for (const [type,optical,copper] of [
     ['router',14,1],['ccr2004',2,16],['ccr2004Fibre',14,1],['switch',26,1],
-    ['crs518',18,1],['copperSwitch',2,24],['olt',10,1],['rs822rp',0,4],
+    ['rb3011',1,10],['crs518',18,1],['copperSwitch',2,24],['olt',10,1],['rs822rp',0,4],
     ['coupler',0,48],['fibre',144,0],['fibreApc',144,0]
   ]) {
     const ports=connectionPorts(rackWith(item(type)));
@@ -27,6 +27,19 @@ test('all optical and data banks have unique addresses and console sockets stay 
     assert.equal(new Set(ports.map(p=>portKey(p.end))).size,ports.length);
     assert.ok(ports.every(p=>p.point.every(Number.isFinite)));
   }
+});
+
+test('standard SFP and ETH10 on the RB3011 both route and survive export',()=>{
+  const rack=rackWith(item('rb3011'),item('switch',3));
+  rack.cables=[
+    fibre([{device:'rb3011',bank:'SFP',port:1,termination:'LC/UPC'},
+      {device:'switch',bank:'SFP+',port:2,termination:'LC/UPC'}],'duplex'),
+    ethernet([{device:'rb3011',bank:'RJ45',port:10},{device:'switch',bank:'MGMT',port:1}])
+  ];
+  assert.deepEqual(readLayout({version:1,rack}),rack);
+  const links=rackRoutes('a',new Map([['a',rack]]),[]);
+  assert.deepEqual(links.map(link=>link.ports[0].point[0]),[-190,-10]);
+  assert.ok(links.every(link=>link.points.length>1));
 });
 
 test('active modules, empty bays and duplex occupancy agree across room and rack',()=>{

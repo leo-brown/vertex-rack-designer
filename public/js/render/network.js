@@ -36,7 +36,7 @@ function portBank({box,disk},bank,markings) {
       for (const side of [-1,1]) box(x+side*(width/2-0.6),y,3.7,0.55,6,0.8,metal);
       box(x,y+3.1,3.4,width-3,0.8,0.4,0x4e5358);
     }
-    if (number) markings.push([number,x,y>0 ? labelY : -labelY,3.4]);
+    if (number) markings.push([number,x,y>0 ? labelY : -labelY,bank.font??3.4]);
   }
   for (const [i,x] of bank.x.entries()) {
     const n=i*2+1;
@@ -118,6 +118,26 @@ function vents(box,pattern) {
   }
 }
 
+// Illustrate a traffic screen on the faceplate texture. The graph is static.
+function trafficScreen(ctx,text,{x,y,width,height,title}) {
+  const left=x-width/2,top=-y-height/2,bottom=top+height;
+  ctx.fillStyle='#101419';
+  ctx.fillRect(left,top,width,height);
+  ctx.fillStyle='#434952';
+  for (let i=1;i<5;i++) ctx.fillRect(left,top+height*i/5,width,.3);
+  ctx.fillRect(x,top,.3,height);
+  const samples=[1,1,3,2,1,1,2,1,2,1,3,2,1,2,1,1,19,14,11,13,12,9,13,12,10,12,9,11,14,12,13,21];
+  samples.forEach((value,i)=>{
+    const h=value*height/32,w=width/samples.length;
+    ctx.fillStyle='#7a3036';
+    ctx.fillRect(left+i*w,bottom-h,w+.1,h);
+    ctx.fillStyle='#de6061';
+    ctx.fillRect(left+i*w,bottom-h,w+.1,.55);
+  });
+  text(title,x,-top-2.4,3,false,'#fafafa');
+  for (let i=1;i<=4;i++) text((5-i)*20+'Mbps',left+5,-top-height*i/5-1.5,2,false,'#c8cdd6');
+}
+
 // Assemble the port banks, indicators and printed faceplate.
 function front(b,device) {
   const {box,disk,group}=b;
@@ -125,6 +145,19 @@ function front(b,device) {
   const markings=[];
   for (const bank of ports) portBank(b,bank,markings);
   vents(box,device.geometry.vents);
+  const {ventBands,display,lights}=device.geometry;
+  for (const {x,y,count,pitch} of ventBands??[]) {
+    for (let i=0;i<count;i++) b.add(ventHole,black,x+i*pitch,y,.25,4.1,4.1,.5);
+  }
+  if (display) {
+    const {x,y,width,height}=display;
+    // Raise the bezel around the recessed screen.
+    for (const sign of [-1,1]) {
+      box(x+sign*(width/2+2),y,.6,4,height+4,1.2,black);
+      box(x,y+sign*(height/2+1),.6,width,2,1.2,black);
+    }
+  }
+  for (const [x,y] of lights??[]) disk(x,y,.55,1.4,1,metal);
   if (usb) {
     const {x,y,width,offset,z=1,depth=0.6,color=0xd8d9de}=usb;
     box(x,y,z,width,15,2,metal);
@@ -149,8 +182,8 @@ function front(b,device) {
   for (const bank of indicators ?? []) {
     for (let i=0;i<bank.count;i++) {
       const x=bank.x+i*bank.spacing;
-      disk(x,0,0.55,1.25,0.9,0xe8edef);
-      markings.push([String(i+1),x,4.5,3.1,true]);
+      disk(x,bank.y??0,0.55,1.25,0.9,0xe8edef);
+      markings.push([String(i+(bank.first??1)),x,bank.labelY??4.5,bank.font??3.1,true]);
     }
   }
   if (ledColumn) {
@@ -166,7 +199,8 @@ function front(b,device) {
       const value=label==='$model'?device.model:label==='$brand'?device.brand:label;
       text(value,...args);
     }
-    ctx.fillStyle='#bcc2ca';
+    if (display) trafficScreen(ctx,text,display);
+    ctx.fillStyle=device.geometry.ruleColor??'#bcc2ca';
     for (const rule of rules ?? []) ctx.fillRect(...rule);
   });
 }
@@ -195,6 +229,43 @@ function diagonalSupply({box,disk,add,group},x,z,index) {
   box(x-20,-6,z-8,3,11,2,0x83888d);
 }
 
+// A serial console uses an RJ45 shell but is never an Ethernet endpoint.
+function dcPanel({box,disk,group},device,z) {
+  const {vents,slotBanks,console:serial,reset,strainRelief,ink='#232b36'}=device.geometry.rear;
+  const [x]=device.sockets,y=device.socketY??0;
+  box(x,y,z-1,14,14,2,0x262d36);
+  disk(x,y,z-2.2,5.2,1,metal);
+  disk(x,y,z-3,4.2,1,black);
+  disk(x,y,z-4,1.1,2,metal);
+  for (const start of vents??[]) for (let i=0;i<18;i++)
+    box(start+i*3.6,0,z-0.25,1.5,19,0.5,dark);
+  for (const start of slotBanks??[]) for (let i=0;i<4;i++) {
+    for (const h of [-9,6]) box(start+i*8.4,h,z-.25,4,11,.5,black);
+  }
+  if (serial) {
+    const [cx,cy]=serial;
+    box(cx,cy,z-1,15,13,2,metal);
+    box(cx,cy,z-2,12,9,1,black);
+    box(cx,cy-4,z-2,5,4,1,black);
+    for (let i=0;i<8;i++) box(cx+i-3.5,cy+3,z-2.6,.5,2.7,.4,0xc6a157);
+  }
+  if (reset) disk(...reset,z-.5,1.6,1,black);
+  if (strainRelief) {
+    const [cx,cy]=strainRelief;
+    box(cx,cy,z-.5,22,13,1,black);
+    for (const sign of [-1,1]) {
+      disk(cx+sign*11,cy,z-.5,6.5,1,black);
+      box(cx+sign*8,cy-3,z-1.3,3.5,8,1.5,dark);
+    }
+    box(cx,cy+3,z-1.3,3.5,8,1.5,dark);
+  }
+  labels(group,z-.6,true,ink,text=>{
+    text('DC IN',-x,y+13,3.8,true);
+    if (serial) text('CONSOLE',-serial[0],serial[1]+13,2.6,true);
+    if (reset) text('RESET',-reset[0],reset[1]-5,2.5);
+  });
+}
+
 // Position the power and cooling hardware relative to the back of the case.
 function rear(b,device) {
   const {box,disk,group} = b;
@@ -202,18 +273,7 @@ function rear(b,device) {
   const {fans,centres,heatsink,screws,grille,supply,coverX,labelY,bail,vents}=device.geometry.rear;
   const tray=fans==='hex-tray';
   const diagonal=supply==='diagonal-handle';
-  if (supply==='barrel') {
-    const [x] = device.sockets;
-    box(x,0,z-1,14,14,2,0x262d36);
-    disk(x,0,z-2.2,5.2,1,metal);
-    disk(x,0,z-3,4.2,1,black);
-    disk(x,0,z-4,1.1,2,metal);
-    for (const start of vents) for (let i=0;i<18;i++) {
-      box(start+i*3.6,0,z-0.25,1.5,19,0.5,dark);
-    }
-    labels(group,z-0.5,true,'#232b36',text=>text('DC IN',-x,13,3.8,true));
-    return;
-  }
+  if (supply==='barrel') return dcPanel(b,device,z);
   if (heatsink) {
     box(-62,0,z-1.5,160,39,3,0x858d96);
     for (let i=0;i<23;i++) box(-141+i*7.15,0,z-11,1.8,39,22,metal);
@@ -310,7 +370,7 @@ export function network(b,device) {
       for (const z of [-40,-105,-170]) b.box(side*95,22.2,z,190,0.6,12,color);
     } else if (cover==='fasteners') {
       for(const z of [-9,-79,-199]) b.box(side*222,15,z,0.6,3,3,0x7e858e);
-    } else for (let i=0;i<24;i++) b.box(side*185,device.height/2+0.1,-28-i*4,22,0.3,1.9,dark);
+    } else if (cover!=='plain') for (let i=0;i<24;i++) b.box(side*185,device.height/2+0.1,-28-i*4,22,0.3,1.9,dark);
   }
   ears(b,device.height,face,device.units);
   front(b,device);

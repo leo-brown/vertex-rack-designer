@@ -137,6 +137,20 @@ test('CCR2004 has two independent rear inlets and two banks of eight copper port
   } finally {delete globalThis.document;}
 });
 
+test('RB3011 has a shallow 1U case, a rear DC jack and ten labelled Ethernet ports',()=>{
+  const marks=[];
+  const ctx={scale(){},translate(){},fillRect(){},fillText(text){marks.push(text);}};
+  globalThis.document={createElement:()=>({getContext:()=>ctx})};
+  try {
+    const model=equipment('rb3011'),device=deviceFor({type:'rb3011'});
+    assert.deepEqual([device.units,device.width,device.depth,device.height],[1,443,92,44]);
+    model.updateMatrixWorld(true);
+    assert.ok(Math.abs(hit(model,device.sockets[0],device.socketY,-1)+97)<0.001);
+    for (let i=1;i<=10;i++) assert.ok(marks.includes('ETH'+i));
+    for (const mark of ['SFP','USB','CONSOLE','DC IN']) assert.ok(marks.includes(mark));
+  } finally {delete globalThis.document;}
+});
+
 test('CRS518 has 16 SFP28 and two QSFP28 cages and a pair of indexed AC inlets',()=>{
   globalThis.document={createElement:()=>({getContext:()=>({scale(){},translate(){},fillText(){}})})};
   try {
