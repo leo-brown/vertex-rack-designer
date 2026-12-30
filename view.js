@@ -42,7 +42,11 @@ function paintPreview(card,entry) {
   const camera=new THREE.OrthographicCamera(-300,300,126,-126,1,3000);
   if (!rack) {
     camera.position.set(470,340,1500);
-    camera.lookAt(0,0,-devices[entry].depth/2);
+    const device=devices[entry];
+    const scale=Math.max(1,(device.height+device.depth*.25+18)/252);
+    camera.zoom=1/scale;
+    camera.updateProjectionMatrix();
+    camera.lookAt(0,0,-device.depth/2);
     scene.add(equipment(entry));
     renderer.render(scene,camera);
     ctx.drawImage(renderer.domElement,0,0);
@@ -193,7 +197,7 @@ export function createView(canvas, select) {
       const model = deviceFor(item);
       orbit.target.set(0,centreY(item),mountingPlane(rack)-(mode==='face'?0:model.depth));
       width = 540;
-      height = 130;
+      height = Math.max(130,model.height+30);
       if (socket != null) {
         orbit.target.x = model.sockets[socket];
         orbit.target.y += model.socketY ?? 0;
@@ -281,7 +285,7 @@ export function createView(canvas, select) {
     marker.visible = !!item && socket != null;
     if (item) {
       const device = deviceFor(item);
-      active.scale.set(485,pitch*span(item.type),device.depth+8);
+      active.scale.set(Math.max(485,device.width+4),pitch*span(item.type),device.depth+8);
       active.position.set(0,centreY(item),front-device.depth/2);
       if (marker.visible) marker.position.set(device.sockets[socket],centreY(item)+(device.socketY ?? 0),front-device.depth-13);
     }

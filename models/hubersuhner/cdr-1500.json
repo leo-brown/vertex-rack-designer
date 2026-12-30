@@ -1,0 +1,30 @@
+{
+  "id": "cdr1500",
+  "brand": "HUBER+SUHNER",
+  "name": "CDR 1500",
+  "part": "85109330",
+  "model": "CDR15-47U-PFLR-STA-BK",
+  "source": "https://www.hubersuhner.com/en/shop/product/fiber-cable-management/optical-distribution-frames/racks/85109330/cdr-1500-47u-perf-flat-side-doors-l-rmiddle-door-solid",
+  "width": 1500,
+  "depth": 328,
+  "height": 2236,
+  "bay": {"units": 47, "width": 600, "depth": 300, "inset": 18},
+  "baseHeight": 74,
+  "finish": "#24262b",
+  "rail": "#bfc7cf",
+  "spools": {
+    "radius": 28,
+    "length": 232,
+    "flange": "#495585",
+    "columns": [
+      {"x": -100, "first": 170, "count": 10, "pitch": 200},
+      {"x": 0, "first": 270, "count": 10, "pitch": 200},
+      {"x": 100, "first": 170, "count": 10, "pitch": 200}
+    ]
+  },
+  "doors": [
+    {"name": "Left", "width": 600, "perforated": true, "hinge": "left"},
+    {"name": "Centre", "width": 300, "perforated": false, "hinge": "right"},
+    {"name": "Right", "width": 600, "perforated": true, "hinge": "right"}
+  ]
+}

@@ -2,7 +2,8 @@ import {scheduleRender} from './graphics.js';
 import {cameraMemory} from './navigation.js';
 import * as T from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
-import {footprint,managerMounts} from './room.js';
+import {distributionFrame} from './render/fibre.js';
+import {footprint,managerMounts,odf} from './room.js';
 import {devices} from './catalog.js';
 import {baseHeight,centreY,mountingPlane} from './rack.js';
 import {cableManager,frame,equipment,disposeFrame,setStatusLight,moduleLabels} from './models.js';
@@ -164,12 +165,11 @@ export function roomView(canvas,onSelect) {
         cleanup.push(()=>channel.children.forEach(mesh=>mesh.dispose()));
         return; // Keep the adjacent rack badges readable.
       }
-      if (r) {
+      function mount(parent,r,dx,dy) {
         const g=new T.Group(),f=frame(r);
         g.add(f);
-        g.position.set(x,baseHeight(r),z);
-        g.rotation.y=p.turn*Math.PI/2;
-        root.add(g);
+        g.position.set(dx,baseHeight(r),dy);
+        parent.add(g);
         cleanup.push(()=>disposeFrame(f));
         const contents=roomEquipment(r);
         g.add(contents);
@@ -179,12 +179,24 @@ export function roomView(canvas,onSelect) {
             mesh.material.map.dispose();mesh.material.dispose();mesh.geometry.dispose();
           }
         }));
+      }
+      if (r || p.odf) {
+        const placement=p.odf ? distributionFrame(odf,p.doors) : new T.Group();
+        placement.position.set(x,0,z);
+        placement.rotation.y=p.turn*Math.PI/2;
+        root.add(placement);
+        if (r) mount(placement,r,0,0);
+        else {
+          cleanup.push(()=>placement.children.forEach(mesh=>{ if (mesh.isInstancedMesh) mesh.dispose(); }));
+          p.bays.forEach((id,index)=>mount(placement,racks.get(id),
+            (index-.5)*(odf.width-odf.bay.width),(odf.bay.depth-odf.depth)/2));
+        }
       } else {
         block(x,8,z,b.width,12,b.depth,0xe2a138);
         block(x,15,z,Math.max(1,b.width-32),4,Math.max(1,b.depth-32),0xffe3a6);
       }
-      const title=r?b.name:b.name+' · '+p.width+' mm';
-      const label=badge(title,x,b.height+120,z,!r);
+      const title=r || p.odf?b.name:b.name+' · '+p.width+' mm';
+      const label=badge(title,x,b.height+120,z,!r && !p.odf);
       label.userData.index=i;
       label.visible=showLabels;
     });

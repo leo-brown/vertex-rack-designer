@@ -1,6 +1,7 @@
 import {fragment} from './navigation.js';
 import {graphics} from './graphics.js';
-import {rackRow,fitManagers,managerSize,checkRoom,newRoom,footprint,readRoom,roomFile,firstFree,projectionWarnings,faces} from './room.js';
+import {newBay,isBay} from './rack.js';
+import {odf,linkedIds,rackRow,fitManagers,managerSize,checkRoom,newRoom,footprint,readRoom,roomFile,firstFree,projectionWarnings,faces} from './room.js';
 
 const $=id=>document.getElementById(id);
 const number=n=>n.toLocaleString('en-GB');
@@ -8,7 +9,12 @@ const mm=n=>number(n)+' mm';
 const count=room=>room.places.filter(p=>p.id).length;
 const quantity=(n,noun)=>n+' '+noun+(n===1?'':'s');
 
-export function setupRooms({rooms,rackMap,save,openRack,changed}) {
+function summary(r) {
+  const frames=r.places.filter(p=>p.odf).length;
+  return [quantity(count(r),'rack'),frames && quantity(frames,'ODF')].filter(Boolean).join(' · ');
+}
+
+export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
   const plan=$('plan'), canvas=$('room-scene');
   const grid=$('room-grid'), labels=$('room-labels');
   const status=message=>$('room-status').textContent=message;
@@ -38,11 +44,11 @@ export function setupRooms({rooms,rackMap,save,openRack,changed}) {
       rect({...r,x:0,z:0},'white');
       for(const p of r.places) {
         const b=footprint(p,racks);
-        rect({...b,width:b.width*.97,depth:b.depth*.97},p.id?'#21486d':p.manager?'#526487':'#ffbd58');
+        rect({...b,width:b.width*.97,depth:b.depth*.97},p.id || p.odf?'#21486d':p.manager?'#526487':'#ffbd58');
       }
       const info=document.createElement('span'), title=document.createElement('strong');
       title.textContent=r.name;
-      info.append(title,'Data room · '+quantity(count(r),'rack'),document.createElement('br'),number(r.width)+' × '+mm(r.depth));
+      info.append(title,'Data room · '+summary(r),document.createElement('br'),number(r.width)+' × '+mm(r.depth));
       card.append(svg,info);
       card.onclick=()=>open(i);
       return card;
@@ -120,9 +126,10 @@ export function setupRooms({rooms,rackMap,save,openRack,changed}) {
     $('room-name').textContent=r.name;
     $('room-size').textContent=[r.width,r.depth,r.height].map(number).join(' × ')+' mm';
     const managers=r.places.filter(p=>p.manager).length;
-    $('room-count').textContent=[quantity(count(r),'rack'),managers && quantity(managers,'cable manager'),
-      quantity(r.places.length-count(r)-managers,'reserved space')].filter(Boolean).join(' · ');
-    const choices=[...racks].filter(([id])=>!r.places.some(p=>p.id===id));
+    const reserved=r.places.filter(p=>p.space).length;
+    $('room-count').textContent=[summary(r),managers && quantity(managers,'cable manager'),
+      reserved && quantity(reserved,'reserved space')].filter(Boolean).join(' · ');
+    const choices=[...racks].filter(([id,rack])=>!isBay(rack) && !r.places.some(p=>linkedIds(p).includes(id)));
     $('available').replaceChildren(...choices.map(([id,r])=>new Option(r.name+' · '+r.units+'U',id)));
     $('add-rack').disabled=$('available').disabled=!choices.length;
     if (!choices.length) $('available').add(new Option('All racks placed'));
@@ -137,13 +144,31 @@ export function setupRooms({rooms,rackMap,save,openRack,changed}) {
     $('placement').hidden=!p;
     if (!p) return;
     const b=footprint(p,racks);
-    $('place-info').textContent=(b.rack?b.rack.name+' · '+b.rack.units+'U · '+(b.rack.style==='two-post'?'2-post':'4-post'):p.manager?managerSize(p.width)+' cable manager · '+mm(p.height)+' tall':'Reserved')+
+    $('odf-inspector').hidden=!p.odf;
+    if (p.odf) {
+      const totals=p.bays.map(id=>racks.get(id).items.reduce((n,item)=>n+(item.cassettes?.filter(Boolean).length ?? 0),0));
+      $('odf-totals').textContent='Cassettes · '+totals[0]+' left · '+totals[1]+' right';
+      $('odf-doors').replaceChildren(...odf.doors.map((door,i)=>{
+        const label=document.createElement('label');
+        const input=document.createElement('input');
+        input.type='checkbox';
+        input.checked=p.doors[i];
+        input.onchange=()=>{
+          const doors=p.doors.slice();
+          doors[i]=input.checked;
+          commit(replace({...p,doors}),selected);
+        };
+        label.append(input,door.name);
+        return label;
+      }));
+    }
+    $('place-info').textContent=(p.odf?odf.brand+' '+odf.name+' · 2 × '+odf.bay.units+'U':b.rack?b.rack.name+' · '+b.rack.units+'U · '+(b.rack.style==='two-post'?'2-post':'4-post'):p.manager?managerSize(p.width)+' cable manager · '+mm(p.height)+' tall':'Reserved')+
       ' · '+b.width+' × '+mm(b.depth);
     $('alias').value=p.label || p.space || '';
-    $('alias').placeholder=b.rack?.name || '';
+    $('alias').placeholder=p.odf?odf.name:b.rack?.name || '';
     $('alias').required=!!p.space;
     $('open-linked').hidden=$('managers').hidden=!p.id;
-    $('reserved-size').hidden=!!p.id;
+    $('reserved-size').hidden=!!(p.id || p.odf);
     $('space-width').value=p.width??'';
     $('space-depth').value=p.depth??'';
     $('pos-x').value=p.x;
@@ -186,9 +211,52 @@ export function setupRooms({rooms,rackMap,save,openRack,changed}) {
     try { commit(replace(p),selected); } catch(e) {status(e.message);}
   };
   $('unplace').onclick=()=>commit({...room(),places:room().places.filter((_,i)=>i!==selected)},-1);
-  $('open-linked').onclick=()=>{
-    const id=currentPlace().id;
+  function openProject(id) {
     openRack([...racks.keys()].indexOf(id),{room:current+1,from:mode,roomGrid:grid.checked,roomLabels:labels.checked});
+  }
+  $('open-linked').onclick=()=>openProject(currentPlace().id);
+  $('bay-left').onclick=()=>openProject(currentPlace().bays[0]);
+  $('bay-right').onclick=()=>openProject(currentPlace().bays[1]);
+  $('odf-spec').href=odf.source;
+  $('add-odf').textContent='+ Add '+odf.name+' ODF';
+  $('odf-cancel').onclick=()=>$('odf-dialog').close();
+  $('add-odf').onclick=()=>{
+    const f=$('odf-settings').elements;
+    $('odf-heading').textContent=odf.brand+' '+odf.name;
+    $('odf-size').textContent='2 × '+odf.bay.units+'U · '+[odf.width,odf.depth,odf.height].map(number).join(' × ')+' mm';
+    $('odf-error').textContent='';
+    f.name.value=odf.name;
+    const used=new Set(room().places.flatMap(linkedIds));
+    const available=[...racks].filter(([id,r])=>isBay(r) && !used.has(id));
+    for (const select of [f.left,f.right]) {
+      select.replaceChildren(new Option('Create new bay',''),...available.map(([id,r])=>new Option(r.name,id)));
+    }
+    $('odf-dialog').showModal();
+  };
+  $('odf-settings').onsubmit=e=>{
+    e.preventDefault();
+    const f=e.target.elements, label=f.name.value.trim();
+    try {
+      if (!label) throw Error('Enter a frame name.');
+      const created=new Map();
+      const bays=[f.left,f.right].map((field,i)=>{
+        if (field.value) return field.value;
+        const name=label+(i?' right':' left');
+        if ([...racks.values()].some(r=>r.name===name)) throw Error('Select the existing bay or choose another frame name.');
+        const id=crypto.randomUUID();
+        created.set(id,newBay(name));
+        return id;
+      });
+      const candidate=new Map([...racks,...created]);
+      const p=firstFree(room(),candidate,{odf:odf.id,bays,label,turn:0,doors:odf.doors.map(()=>false)});
+      const next={...room(),places:[...room().places,p]};
+      checkRoom(next,candidate);
+      addBays(created);
+      racks=rackMap();
+      commit(next,next.places.length-1);
+      $('odf-dialog').close();
+      if (!isPlan()) changeView('plan');
+    } catch (error) { $('odf-error').textContent=error.message; }
   };
 
   const form=$('manager-settings'), dialog=$('manager-dialog');
@@ -311,6 +379,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed}) {
       el.setAttribute('aria-label',b.name);
       el.dataset.turn=p.turn;
       if (p.space) el.className='space';
+      if (p.odf) el.className='odf';
       el.style.width=b.width/r.width*100+'%';
       el.style.height=b.depth/r.depth*100+'%';
       locate(el,p);
@@ -356,7 +425,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed}) {
     checkRack(id,next) {
       const updated=rackMap();
       updated.set(id,next);
-      for (const r of rooms) if (r.places.some(p=>p.id===id)) {
+      for (const r of rooms) if (r.places.some(p=>linkedIds(p).includes(id))) {
         try { checkRoom(r,updated); }
         catch(err) { throw Error(r.name+' · '+err.message); }
       }

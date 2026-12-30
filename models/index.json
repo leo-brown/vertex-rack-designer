@@ -1,5 +1,6 @@
 {
   "frame": {
+    "odf": "hubersuhner/cdr-1500.json",
     "filler": "blank",
     "pitch": 44.45,
     "fixingX": 232.55,
@@ -21,6 +22,9 @@
     "battery": "salicru/twin-rt3-ebm.json",
     "coupler": "generic/copper-coupler.json",
     "ianos": "hubersuhner/ianos-standard-1u.json",
+    "lisaRight": "hubersuhner/lisa-right-6u.json",
+    "lisaRight7": "hubersuhner/lisa-right-7u.json",
+    "lisaLeft": "hubersuhner/lisa-left-6u.json",
     "fibre": "generic/fibre-lc.json",
     "fibreApc": "generic/fibre-lc-apc.json",
     "brush": "generic/brush.json",

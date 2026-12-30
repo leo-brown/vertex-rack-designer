@@ -1,17 +1,20 @@
-import {devices} from './catalog.js';
-import {frameHeight,footMargin,isComms,commsWidth,mountingPlane} from './rack.js';
+import {devices,frameSpec} from './catalog.js';
+import {isBay,frameHeight,footMargin,isComms,commsWidth,mountingPlane} from './rack.js';
 
 export const faces = ['Towards entrance','Right','Towards far wall','Left'];
 export const newRoom = name=>({name,width:5000,depth:4000,height:2700,places:[]});
 
+export const linkedIds=p=>p.odf ? p.bays : p.id ? [p.id] : [];
+export const odf=frameSpec.odf;
+
 export function footprint(p,racks) {
   const r = racks.get(p.id);
-  const {width,depth} = r || p;
+  const {width,depth} = p.odf ? odf : r || p;
   const across = p.turn%2===1;
   return {
     x:p.x,z:p.z,width:across?depth:width,depth:across?width:depth,
-    height:r ? frameHeight(r) : p.height ?? 0,
-    name:p.label || r?.name || (p.manager ? managerSize(p.width)+' cable manager' : p.space), rack:r
+    height:p.odf ? odf.height : r ? frameHeight(r) : p.height ?? 0,
+    name:p.label || (p.odf && odf.name) || r?.name || (p.manager ? managerSize(p.width)+' cable manager' : p.space), rack:r
   };
 }
 
@@ -30,12 +33,23 @@ export function checkRoom(room,racks) {
   for (const p of room.places) {
     if (!p || !Number.isInteger(p.x) || !Number.isInteger(p.z) || !valid(p.turn,0,3) ||
         (p.label!==undefined && !named(p.label))) throw Error('Invalid position, orientation or label.');
-    if (p.manager!==undefined) {
+    if (p.odf!==undefined) {
+      if (p.odf!==odf.id || p.id!==undefined || p.manager!==undefined || p.space!==undefined ||
+          !Array.isArray(p.bays) || p.bays.length!==2 || !Array.isArray(p.doors) ||
+          p.doors.length!==odf.doors.length || p.doors.some(value=>typeof value!=='boolean'))
+        throw Error('Invalid distribution frame.');
+      for (const id of p.bays) {
+        if (!racks.has(id) || !isBay(racks.get(id))) throw Error('Select a matching project for each ODF bay.');
+        if (ids.has(id)) throw Error('Each bay can only be placed once in a room.');
+        ids.add(id);
+      }
+    } else if (p.manager!==undefined) {
       if (p.manager!==true || p.id!==undefined || p.space!==undefined || ![120,200].includes(p.width) ||
           !valid(p.height,100,20000) || !valid(p.depth,60,1500))
         throw Error('Use a 120 or 200 mm cable manager, 60–1500 mm deep and at least 100 mm high.');
     } else if (p.id!==undefined) {
       if (!racks.has(p.id)) throw Error('A rack is missing from Projects.');
+      if (isBay(racks.get(p.id))) throw Error('Add this bay as part of a distribution frame.');
       if (ids.has(p.id)) throw Error('Each rack can only be placed once in a room.');
       ids.add(p.id);
     } else if (!named(p.space) || !valid(p.width,1,100000) || !valid(p.depth,1,100000)) {
@@ -84,21 +98,31 @@ export function firstFree(room,racks,place) {
 }
 
 export function roomFile(room,racks) {
-  const places=room.places.map(({id,...p})=>id ? {...p,rack:racks.get(id).name} : p);
+  const places=room.places.map(({id,...p})=>{
+    if (p.odf) return {...p,bays:p.bays.map(bay=>racks.get(bay).name)};
+    return id ? {...p,rack:racks.get(id).name} : p;
+  });
   return {version:1,room:{...room,places}};
 }
 
 export function readRoom(data,racks,stored=false) {
   if (data?.version!==1 || !Array.isArray(data.room?.places)) throw Error('Invalid room file.');
   const {name,width,depth,height}=data.room;
+  function byName(name) {
+    const choices=[...racks].filter(([,r])=>r.name===name);
+    if (choices.length!==1) throw Error('Expected one project named “'+name+'”. Check the rack names.');
+    return choices[0][0];
+  }
   const places=data.room.places.map(p=>{
     const place={x:p.x,z:p.z,turn:p.turn??0};
     if (p.label!==undefined) place.label=p.label;
-    if (stored && p.id!==undefined) place.id=p.id;
+    if (p.odf!==undefined) {
+      if (!Array.isArray(p.bays) || !Array.isArray(p.doors) || p.id!==undefined || p.manager!==undefined || p.space!==undefined)
+        throw Error('Invalid distribution frame.');
+      Object.assign(place,{odf:p.odf,bays:stored?[...p.bays]:p.bays.map(byName),doors:[...p.doors]});
+    } else if (stored && p.id!==undefined) place.id=p.id;
     else if (p.rack!==undefined) {
-      const choices=[...racks].filter(([,r])=>r.name===p.rack);
-      if (choices.length!==1) throw Error('Expected one project named “'+p.rack+'”. Check the rack names.');
-      place.id=choices[0][0];
+      place.id=byName(p.rack);
     } else if (p.manager===true) {
       Object.assign(place,{manager:true,width:p.width,depth:p.depth,height:p.height});
     } else Object.assign(place,{space:p.space,width:p.width,depth:p.depth});

@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three.module.js';
-import {pitch,position,mountingPlane,isComms,commsWidth,postDepth} from '../rack.js';
+import {isBay,pitch,position,mountingPlane,isComms,commsWidth,postDepth} from '../rack.js';
 import {frameSpec} from '../catalog.js';
 import {builder,material,cylinder,drilledPlate,black} from './parts.js';
 
@@ -53,6 +53,23 @@ export function frame(rack) {
   const numbers = railNumbers(units);
   const strip = new THREE.PlaneGeometry(11,h);
   const comms = isComms(rack);
+  const odf=isBay(rack)?frameSpec.odf:null;
+  if (odf) {
+    // Back-mounted channels leave the front clear for the cassette guides.
+    const y=odf.height/2-odf.baseHeight;
+    box(0,y,4-depth/2,width-2,odf.height,8,odf.finish);
+    for (const side of [-1,1]) {
+      box(side*(width/2-5),y,0,10,odf.height,depth,odf.finish);
+      box(side*246,y,16-depth/2,12,odf.height,14,odf.rail);
+      for (const offset of [-1,1]) {
+        const edge=y+offset*(odf.height/2-17);
+        box(side*(width/2-23),edge,0,36,34,depth,odf.rail);
+        box(0,edge,side*(depth/2-12),width-8,34,24,odf.finish);
+      }
+      for (let i=1;i<=5;i++) box(side*(width/2-8),i*odf.height/6-odf.baseHeight,0,9,29,depth-36,odf.rail);
+    }
+    box(0,14-odf.baseHeight,0,width-4,28,depth-4,odf.finish);
+  }
   const steel = comms ? 0x242b35 : 0x333e4b;
   if (comms) {
     const {earProjection,earThickness,footThickness}=frameSpec.twoPost;
@@ -70,6 +87,17 @@ export function frame(rack) {
   }
   for (const side of [-1,1]) {
     const x = side*(width/2-12);
+    if (odf) {
+      const z=-mountingPlane(rack);
+      const labels=new THREE.Mesh(strip,numbers);
+      labels.position.set(side*246,h/2,z+2);
+      group.add(labels);
+      for (let u=1;u<=units;u++) {
+        add(railFace,odf.rail,side*237.5,position(u),z-2,1,1,1,side<0?Math.PI:0);
+        box(side*246,u*pitch,z+1,9,1,1,black);
+      }
+      continue;
+    }
     // Each comms upright is a single channel with a flange on either face.
     if (comms) box(side*(commsWidth/2-2),h/2,0,4,h,postDepth-8,steel);
     for (const end of [-1,1]) {

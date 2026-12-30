@@ -128,6 +128,11 @@
         <label class="device-label">Device label<input id="device-label" maxlength="40" placeholder="Optional"></label>
         <div class="heading"><button class="link" id="face">View front</button><button class="link" id="inspect">View rear</button></div>
         <label id="status-field" class="device-label" hidden>Status LED<select id="status-led"></select></label>
+        <div id="cassette-editor" hidden>
+          <div class="heading"><h3>Cassettes</h3><span id="cassette-total"></span></div>
+          <div id="cassette-slots" aria-label="Cassette positions"></div>
+          <small>Slot 1 is at the bottom. Click to cycle through white, green and empty.</small>
+        </div>
         <div id="module-editor" hidden>
           <div class="heading"><h3 id="module-title"></h3><span id="module-total"></span></div>
           <a id="module-spec" target="_blank" rel="noopener"></a>
@@ -178,6 +183,7 @@
       <section>
         <h2>Add to room</h2>
         <div class="actions"><select id="available" aria-label="Available racks"></select><button id="add-rack">Add rack</button></div>
+        <button id="add-odf" class="link"></button><br>
         <button id="reserve" class="link">+ Reserve floor space</button>
       </section>
       <section>
@@ -185,6 +191,15 @@
         <select id="placements" aria-label="Placements"></select>
         <form id="placement" hidden>
           <p id="place-info"></p>
+          <div id="odf-inspector" hidden>
+            <div id="odf-totals"></div>
+            <div class="fields" id="bay-buttons">
+              <button type="button" id="bay-left">Open left bay</button>
+              <button type="button" id="bay-right">Open right bay</button>
+            </div>
+            <div class="heading"><h3>Fitted doors</h3><a id="odf-spec" target="_blank" rel="noopener">Specifications ↗</a></div>
+            <div id="odf-doors"></div>
+          </div>
           <label>Display name<input id="alias" maxlength="80"></label>
           <div class="fields" id="reserved-size">
             <label>Width (mm)<input id="space-width" type="number" min="1"></label>
@@ -204,6 +219,17 @@
       </section>
     </aside>
   </section>
+  <dialog id="odf-dialog">
+    <form id="odf-settings">
+      <h2 id="odf-heading"></h2>
+      <p id="odf-size"></p>
+      <label>Frame name<input name="name" required maxlength="64"></label>
+      <label>Left bay<select name="left"></select></label>
+      <label>Right bay<select name="right"></select></label>
+      <p id="odf-error" role="alert"></p>
+      <div class="actions"><button type="button" id="odf-cancel">Cancel</button><button class="primary">Add frame</button></div>
+    </form>
+  </dialog>
   <dialog id="layout-dialog">
     <form id="paste-form">
       <h2>Import layout</h2>

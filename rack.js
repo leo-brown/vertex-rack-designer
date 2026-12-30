@@ -18,11 +18,13 @@ export function newRack(name = 'Rack 1') {
   return {name,...frameSpec.defaults,items:[]};
 }
 
+export const isBay = rack => rack.style==='odf';
+export const newBay = name => ({name,style:'odf',...frameSpec.odf.bay,items:[]});
 export const isComms = rack => rack.style === 'two-post';
 // The mounting origin is the lower edge of usable U1.
 export const fixedPlates = r => isComms(r) || !!r.endPlates;
-export const baseHeight = rack => fixedPlates(rack) ? 2*pitch : 36;
-export const frameHeight = rack => baseHeight(rack)+rack.units*pitch+(fixedPlates(rack) ? pitch : 24);
+export const baseHeight = rack => isBay(rack) ? frameSpec.odf.baseHeight : fixedPlates(rack) ? 2*pitch : 36;
+export const frameHeight = rack => isBay(rack) ? frameSpec.odf.height : baseHeight(rack)+rack.units*pitch+(fixedPlates(rack) ? pitch : 24);
 
 export function growRack(rack,units,at,fill) {
   if (!Number.isInteger(at) || at<1 || at>rack.units+1 || !Number.isInteger(units) || units<=rack.units || units>limits.units[1])
@@ -61,7 +63,9 @@ export function validate(rack) {
       !Array.isArray(rack.items)) throw Error('Invalid rack layout.');
   if (rack.endPlates!==undefined && typeof rack.endPlates!=='boolean') throw Error('Invalid frame plates.');
   if (rack.openRear!==undefined && typeof rack.openRear!=='boolean') throw Error('Invalid rear opening.');
-  if (rack.style !== 'four-post' && !isComms(rack)) throw Error('Unknown rack style.');
+  if (isBay(rack) && (rack.endPlates || rack.openRear || Object.entries(frameSpec.odf.bay).some(([k,v])=>rack[k]!==v)))
+    throw Error('The distribution frame has fixed bay dimensions.');
+  if (rack.style !== 'four-post' && !isComms(rack) && !isBay(rack)) throw Error('Unknown rack style.');
   for (const [key,[min,max]] of Object.entries(limits)) {
     if (!Number.isInteger(rack[key]) || rack[key] < min || rack[key] > max)
       throw Error(`${key} must be between ${min} and ${max}.`);
@@ -79,6 +83,9 @@ export function validate(rack) {
         item.modules.length!==device.module.bays.length || item.modules.some(label=>label!==null &&
         (typeof label!=='string' || label.length>device.module.labelLimit))))
       throw Error('Invalid module configuration.');
+    if (item.cassettes!==undefined && (device.geometry.kind!=='cassette' || !Array.isArray(item.cassettes) ||
+        item.cassettes.length!==device.geometry.levels || item.cassettes.some(value=>value!==null && (typeof value!=='string' || !Object.hasOwn(device.geometry.labels,value)))))
+      throw Error('Invalid cassette positions.');
     if (item.label !== undefined && (typeof item.label !== 'string' || item.label.length > 40))
       throw Error('Device labels can contain up to 40 characters.');
     const size = span(item.type);
@@ -105,6 +112,7 @@ export function freeUnit(rack,size=1) {
 
 export function insert(rack, type, u) {
   const item = devices[type]?.module ? {type,u,modules:fullChassis(devices[type])} : {type,u};
+  if (devices[type]?.geometry.kind==='cassette') item.cassettes=Array(devices[type].geometry.levels).fill(null);
   return validate({...rack, items: [...rack.items,item]});
 }
 
@@ -117,9 +125,10 @@ export function readLayout(data) {
   // Layouts saved before the style selector always used four posts.
   const rack = validate({style:'four-post', ...data.rack});
   const {name, style, units, width, depth, inset, items} = rack;
-  return {name, style, units, width, depth, inset,...(rack.endPlates ? {endPlates:true} : {}),...(rack.openRear ? {openRear:true} : {}),items:items.map(({type,u,label,modules,secondPsu,statusLed})=>{
+  return {name, style, units, width, depth, inset,...(rack.endPlates ? {endPlates:true} : {}),...(rack.openRear ? {openRear:true} : {}),items:items.map(({type,u,label,modules,secondPsu,statusLed,cassettes})=>{
     const item = {type,u};
     if (label) item.label = label;
+    if (cassettes) item.cassettes=[...cassettes];
     if (secondPsu) item.secondPsu = true;
     if (statusLed) item.statusLed = statusLed;
     if (devices[type].module) item.modules = modules ? [...modules] : fullChassis(devices[type]);

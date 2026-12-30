@@ -32,6 +32,11 @@ export function checkDevice(id,device) {
       if (!bank.kind || !Array.isArray(bank.x) || !bank.x.every(Number.isFinite) ||
           !Number.isFinite(bank.y) || !Number.isFinite(bank.width) || bank.width<=0) invalid('port bank');
   }
+  if (device.geometry.kind==='cassette') {
+    const {levels,guideLevels,hand,labels}=device.geometry;
+    if (!Number.isInteger(levels) || levels<1 || !Number.isInteger(guideLevels) || guideLevels<2 ||
+        !['left','right'].includes(hand) || !labels || !Object.keys(labels).length) invalid('cassette layout');
+  }
   if (device.status && !Object.hasOwn(device.status.modes,device.status.default)) invalid('status');
   const m=device.module;
   if ((device.geometry.kind==='modular')!==!!m) invalid('module');
@@ -40,14 +45,23 @@ export function checkDevice(id,device) {
   return device;
 }
 
+function definition(source) {
+  if (typeof source!=='string') return source;
+  if (!/^[a-z0-9-]+\/[a-z0-9-]+\.json$/.test(source)) throw Error('Invalid model path');
+  return read(source);
+}
+
 async function load() {
   const {frame,devices}=await read('index.json');
-  const entries=await Promise.all(Object.entries(devices).map(async ([id,source])=>{
-    if (typeof source==='string' && !/^[a-z0-9-]+\/[a-z0-9-]+\.json$/.test(source))
-      throw Error('Invalid model path for '+id);
-    const device=typeof source==='string' ? await read(source) : source;
-    return [id,checkDevice(id,device)];
-  }));
+  const [odf,entries]=await Promise.all([
+    definition(frame.odf),
+    Promise.all(Object.entries(devices).map(async ([id,source])=>[id,checkDevice(id,await definition(source))]))
+  ]);
+  if (odf.width<=2*odf.bay.width || odf.depth<odf.bay.depth ||
+      odf.height<odf.baseHeight+odf.bay.units*frame.pitch ||
+      odf.doors.reduce((sum,door)=>sum+door.width,0)!==odf.width)
+    throw Error('Invalid distribution frame dimensions');
+  frame.odf=odf;
   if (!entries.length) throw Error('Empty equipment catalogue');
   const catalogue=Object.fromEntries(entries);
   if (!Object.hasOwn(catalogue,frame.filler) || catalogue[frame.filler].units!==1)

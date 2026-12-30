@@ -1,8 +1,9 @@
 import {fragment,navigation,initialPage} from './navigation.js';
+import {linkedIds,odf} from './room.js';
 import {setupRooms} from './room-editor.js';
 import {openWorkspace} from './workspace.js';
 import {devices,deviceFor,defaultDevice,variantsFor} from './catalog.js';
-import {growRack, setSecondPsu, newRack, span, usedUnits, unitRange, limits, clearance, isComms, commsWidth, postDepth, footMargin, setModule, validate, freeUnit, insert, move, readLayout} from './rack.js';
+import {isBay,growRack, setSecondPsu, newRack, span, usedUnits, unitRange, limits, clearance, isComms, commsWidth, postDepth, footMargin, setModule, validate, freeUnit, insert, move, readLayout} from './rack.js';
 import {graphics} from './graphics.js';
 
 const $ = id => document.getElementById(id);
@@ -15,7 +16,7 @@ if (storage) start(storage);
 
 function start(storage) {
 const mm = n => n.toLocaleString('en-GB') + ' mm';
-const styleName = rack => isComms(rack) ? '2-post comms' : '4-post standard';
+const styleName = rack => isBay(rack) ? odf.name+' bay' : isComms(rack) ? '2-post comms' : '4-post standard';
 let racks = [newRack()], index = 0, selected = null, socket = null, type = defaultDevice;
 let creating = false, view, loadingView, stopCards, pendingMode='iso';
 let rackIds=[], rooms=[], designer, returnRoom;
@@ -81,7 +82,7 @@ function fit() {
   let message = '';
   try {
     if (freeUnit(rack(),span(type))===null)
-      throw Error(span(type)===1 ? 'This rack is full.' : 'No adjacent pair of free units.');
+      throw Error(span(type)===1 ? 'This rack is full.' : 'No contiguous '+span(type)+'U available.');
     insert(rack(),type,u);
   } catch (error) {
     message = error.message;
@@ -173,6 +174,25 @@ function render() {
     if (device.status) {
       $('status-led').replaceChildren(...Object.entries(device.status.modes).map(([value,label])=>new Option(label,value)));
       $('status-led').value=item.statusLed ?? device.status.default;
+    }
+    const cassette=device.geometry.kind==='cassette';
+    $('cassette-editor').hidden=!cassette;
+    if (cassette) {
+      const slots=item.cassettes ?? Array(device.geometry.levels).fill(null);
+      const states=[null,...Object.keys(device.geometry.labels)];
+      $('cassette-total').textContent=slots.filter(Boolean).length+' / '+slots.length;
+      $('cassette-slots').replaceChildren(...slots.map((fitted,i)=>{
+        const el=button(String(i+1),()=>{
+          const cassettes=slots.slice();
+          cassettes[i]=states[(states.indexOf(fitted)+1)%states.length];
+          apply({...r,items:r.items.map(part=>part===item?{...item,cassettes}:part)},item.u);
+        });
+        el.title='Cassette '+(i+1)+' · '+(fitted || 'empty');
+        el.setAttribute('aria-label',el.title);
+        el.setAttribute('aria-pressed',!!fitted);
+        if (fitted) el.style.backgroundColor=device.geometry.labels[fitted];
+        return el;
+      }));
     }
     $('module-editor').hidden = !item.modules;
     if (item.modules) {
@@ -297,7 +317,7 @@ function openRack(i,options={}) {
   stopCards?.();
   designer.close();
   const room=rooms[options.room-1];
-  const place=room?.places.findIndex(p=>p.id===rackIds[i]);
+  const place=room?.places.findIndex(p=>linkedIds(p).includes(rackIds[i]));
   returnRoom=place>=0?{id:options.room,place,mode:options.from,grid:options.roomGrid,labels:options.roomLabels}:null;
   $('back-room').hidden=!returnRoom;
   $('new-room').hidden=true;
@@ -389,17 +409,24 @@ function configure(isNew) {
   inputs.units.oninput=()=>{
     $('grow').hidden = creating || inputs.units.valueAsNumber<=values.units;
   };
+  const fixed=isBay(values);
+  $('configure').querySelector('.styles').hidden=fixed;
+  for (const field of Object.keys(limits)) inputs[field].readOnly=fixed;
   inputs.rackStyle.value = values.style;
   inputs.endPlates.checked = !!values.endPlates;
   inputs.openRear.checked = !!values.openRear;
   showStyle();
+  if (fixed) {
+    $('plates-field').hidden=$('open-field').hidden=true;
+    $('style-hint').textContent=odf.name+' bay dimensions are fixed by the distribution frame.';
+  }
   $('dialog').showModal();
 }
 
 $('configure').onsubmit = event => {
   event.preventDefault();
   const form = event.target.elements;
-  const next = {...(creating ? newRack() : rack()),name:form.name.value.trim(),style:form.rackStyle.value};
+  const next = {...(creating ? newRack() : rack()),name:form.name.value.trim(),style:!creating && isBay(rack())?'odf':form.rackStyle.value};
   if (!isComms(next) && form.endPlates.checked) next.endPlates=true;
   else delete next.endPlates;
   if (!isComms(next) && form.openRear.checked) next.openRear = true;
@@ -589,6 +616,13 @@ const roomFull=setupFullscreen($('room-stage'),$('room-fullscreen'));
 
 if (storage.workspace) ({racks,rackIds,rooms}=storage.workspace);
 document.body.classList.remove('loading');
-designer=setupRooms({rooms,rackMap,save,openRack,changed:pages.changed});
+designer=setupRooms({rooms,rackMap,save,openRack,changed:pages.changed,
+  addBays(entries) {
+    for (const [id,bay] of entries) {
+      rackIds.push(id);
+      racks.push(bay);
+    }
+  }
+});
 pages.restore();
 }

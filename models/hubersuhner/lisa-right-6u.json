@@ -1,0 +1,22 @@
+{
+  "brand": "HUBER+SUHNER",
+  "model": "LISA-FIBER-CHASSIS-R-6U-BK",
+  "part": "85109657",
+  "name": "LISA 6U Right",
+  "type": "Fibre cassette chassis",
+  "source": "https://www.hubersuhner.com/en/shop/product/fiber-cable-management/chassis/85109657/lisa-chassis-right-6u",
+  "units": 6,
+  "width": 501,
+  "depth": 264,
+  "height": 266,
+  "sockets": [],
+  "geometry": {
+    "kind": "cassette",
+    "hand": "right",
+    "levels": 12,
+    "guideLevels": 24,
+    "finish": "#292b30",
+    "labels": {"white": "#eff1f0", "green": "#a1d6a6"},
+    "clip": "#34428b"
+  }
+}

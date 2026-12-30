@@ -1,0 +1,22 @@
+{
+  "brand": "HUBER+SUHNER",
+  "model": "LISA-FIBER-CHASSIS-R-HD-7U-GY",
+  "part": "85109666",
+  "name": "LISA 7U Right",
+  "type": "Fibre cassette chassis",
+  "source": "https://www.hubersuhner.com/en/shop/product/fiber-cable-management/chassis/85109666/lisa-chassis-right-7u",
+  "units": 7,
+  "width": 501,
+  "depth": 264,
+  "height": 310,
+  "sockets": [],
+  "geometry": {
+    "kind": "cassette",
+    "hand": "right",
+    "levels": 15,
+    "guideLevels": 30,
+    "finish": "#9fa3a6",
+    "labels": {"white": "#eff1f0", "green": "#a1d6a6"},
+    "clip": "#34428b"
+  }
+}

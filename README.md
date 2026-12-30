@@ -49,6 +49,14 @@ Choose **New room** in Projects and enter the floor dimensions and ceiling heigh
 - Overlapping footprints, out-of-bounds placements and frames taller than the ceiling are rejected. Rear chassis projections produce warnings. These checks exclude service clearance, connectors and cable bends.
 - Export the room and each linked rack separately for backup. A room file references racks by project name. When restoring individual files to an empty workspace, import the racks first, making sure each referenced name occurs exactly once, then import the room.
 
+### Optical distribution frames
+
+In **Add to room**, select **Add CDR 1500 ODF**. Create two new 47U bays or link two existing bay projects. The [HUBER+SUHNER CDR 1500](https://www.hubersuhner.com/en/shop/product/fiber-cable-management/optical-distribution-frames/racks/85109330/cdr-1500-47u-perf-flat-side-doors-l-rmiddle-door-solid) occupies one 1,500 × 328 mm footprint and stands 2,236 mm tall. The 300 mm body includes a central spool column. The floor plan reserves the full closed depth even when all three doors are removed. Each door can be refitted independently from **Placements**. Spool dimensions, mounting details and door hardware are approximate.
+
+Choose **Open left bay** or **Open right bay** to edit the equipment with the usual rack tools. The frame fixes each bay's dimensions. Removing the frame from a room keeps both bay projects. Export both bays along with the room to transfer a complete installation.
+
+The LISA library includes black 6U [left](https://www.hubersuhner.com/en/shop/product/fiber-cable-management/chassis/85109654/lisa-chassis-left-6u) and [right](https://www.hubersuhner.com/en/shop/product/fiber-cable-management/chassis/85109657/lisa-chassis-right-6u) chassis with 12 cassette positions and a grey [7U right chassis](https://www.hubersuhner.com/en/shop/product/fiber-cable-management/chassis/85109666/lisa-chassis-right-7u) with 15. Select a chassis and click a numbered slot to cycle through a white label, a green label and an empty position. Slot 1 is at the bottom. The labels indicate appearance only.
+
 ## Maintaining the equipment library
 
 Each device has a JSON file under [models/](models/). The [index](models/index.json) maps saved device IDs to those files in library order and defines the shared rack dimensions. Keep those IDs stable when moving files or correcting model names. Rack layouts store an ID and instance options such as a label or fitted modules. Keep site names, actual installations and layout backups outside the public library.
