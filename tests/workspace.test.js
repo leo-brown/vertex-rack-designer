@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {saveQueue,validateWorkspace,identifyWorkspace} from '../workspace.js';
-import {newRack} from '../rack.js';
-import {newRoom} from '../room.js';
+import {saveQueue,validateWorkspace,identifyWorkspace} from '../public/js/workspace.js';
+import {newRack} from '../public/js/core/rack.js';
+import {newRoom} from '../public/js/core/room.js';
 
 const initial={racks:[newRack('Edge')],rackIds:['a'],
   rooms:[{...newRoom('Hall'),places:[{id:'a',x:100,z:100,turn:0}]}]};

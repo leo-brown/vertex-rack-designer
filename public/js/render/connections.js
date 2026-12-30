@@ -1,7 +1,7 @@
-import * as T from '../vendor/three.module.js';
-import {batteryPair} from '../mounting.js';
-import {devices} from '../catalog.js';
-import {cableSpec,fibre} from '../cables.js';
+import * as T from '../../vendor/three.module.js';
+import {batteryPair} from '../core/mounting.js';
+import {devices} from '../core/catalog.js';
+import {cableSpec,fibre} from '../core/cables.js';
 
 // Model the installed termination along the actual face normal, including rear ports.
 function plug(group,port,spec) {

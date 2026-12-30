@@ -1,6 +1,6 @@
-import * as THREE from '../vendor/three.module.js';
-import {pitch} from '../rack.js';
-import {frameSpec} from '../catalog.js';
+import * as THREE from '../../vendor/three.module.js';
+import {pitch} from '../core/rack.js';
+import {frameSpec} from '../core/catalog.js';
 
 const cube = new THREE.BoxGeometry();
 // Orient the axis before instance scaling so depth never flattens the circular face.

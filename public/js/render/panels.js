@@ -1,5 +1,5 @@
-import {pairCentre} from '../ports.js';
-import * as THREE from '../vendor/three.module.js';
+import {pairCentre} from '../core/ports.js';
+import * as THREE from '../../vendor/three.module.js';
 import {black,dark,metal,ears,labels} from './parts.js';
 
 // Build the passive panel specified by the catalogue geometry.

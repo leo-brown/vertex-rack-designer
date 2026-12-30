@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Box3,Matrix4, Raycaster, Vector3} from '../vendor/three.module.js';
-import {cableManager, frame, equipment, disposeFrame, setStatusLight} from '../models.js';
-import {fitManagers,managerSize,newRoom} from '../room.js';
-import {deviceFor,frameSpec} from '../catalog.js';
-import {newRack,position,mountingPlane,pitch,frameHeight,baseHeight} from '../rack.js';
+import {Box3,Matrix4, Raycaster, Vector3} from '../public/vendor/three.module.js';
+import {cableManager, frame, equipment, disposeFrame, setStatusLight} from '../public/js/render/models.js';
+import {fitManagers,managerSize,newRoom} from '../public/js/core/room.js';
+import {deviceFor,frameSpec} from '../public/js/core/catalog.js';
+import {newRack,position,mountingPlane,pitch,frameHeight,baseHeight} from '../public/js/core/rack.js';
 
 // The rail number texture is incidental to the geometry being tested.
 function testFrame(rack) {

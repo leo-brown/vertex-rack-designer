@@ -2,18 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
-import {devices,checkDevice,frameSpec,variantsFor} from '../catalog.js';
-import {newRack,insert,readLayout,usedUnits} from '../rack.js';
-import {equipment} from '../models.js';
+import {devices,checkDevice,frameSpec,variantsFor} from '../public/js/core/catalog.js';
+import {newRack,insert,readLayout,usedUnits} from '../public/js/core/rack.js';
+import {equipment} from '../public/js/render/models.js';
 
 test('every catalogue entry has its own file and packs without changing IDs or order',async()=>{
   const root=new URL('../',import.meta.url);
-  const index=JSON.parse(await readFile(new URL('models/index.json',root)));
+  const index=JSON.parse(await readFile(new URL('public/models/index.json',root)));
   const files=Object.values(index.devices);
   assert.equal(new Set(files).size,files.length);
   for (const [id,path] of Object.entries(index.devices)) {
     assert.match(path,/^[a-z0-9-]+\/[a-z0-9-]+\.json$/);
-    assert.deepEqual(devices[id],JSON.parse(await readFile(new URL('models/'+path,root))));
+    assert.deepEqual(devices[id],JSON.parse(await readFile(new URL('public/models/'+path,root))));
   }
   const packed=JSON.parse(execFileSync(process.execPath,['scripts/pack-models.js'],{cwd:root}));
   assert.deepEqual(packed,{frame:frameSpec,devices});

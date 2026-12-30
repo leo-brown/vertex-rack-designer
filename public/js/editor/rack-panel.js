@@ -1,7 +1,7 @@
-import {$,button,mm,quantity} from './ui.js';
-import {devices,variantsFor} from './catalog.js';
-import {usedUnits,unitRange} from './rack.js';
-import {batteryPair,span,railNames,railSides,sideOf,facing,deviceGap,footMargin,isComms,railDepth,installedDepth} from './mounting.js';
+import {$,button,mm,quantity} from '../ui.js';
+import {devices,variantsFor} from '../core/catalog.js';
+import {usedUnits,unitRange} from '../core/rack.js';
+import {batteryPair,span,railNames,railSides,sideOf,facing,deviceGap,footMargin,isComms,railDepth,installedDepth} from '../core/mounting.js';
 
 // Rebuild the available choices and keep the previous rail if possible.
 function railPicker(id,sides,value) {

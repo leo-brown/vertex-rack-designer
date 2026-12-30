@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {insert,newBay,readLayout} from '../rack.js';
-import {connectionPorts} from '../ports.js';
-import {fibre} from '../cables.js';
-import {updateLeads} from '../connection-table.js';
+import {insert,newBay,readLayout} from '../public/js/core/rack.js';
+import {connectionPorts} from '../public/js/core/ports.js';
+import {fibre} from '../public/js/core/cables.js';
+import {updateLeads} from '../public/js/editor/connection-table.js';
 
 test('a custom insert survives export without changing slot numbers or adaptor polish',()=>{
   const rack=insert(newBay('Bay'),'lisaRight7',1);
@@ -46,9 +46,9 @@ test('multi-row edits keep legacy links, original order and addresses intact',()
 });
 
 test('bare fibres feed the ODF from the side and fall back to the rear on unmanaged racks',async()=>{
-  const {roomRoutes}=await import('../routes.js');
-  const {newRoom,odf}=await import('../room.js');
-  const {newRack}=await import('../rack.js');
+  const {roomRoutes}=await import('../public/js/core/routes.js');
+  const {newRoom,odf}=await import('../public/js/core/room.js');
+  const {newRack}=await import('../public/js/core/rack.js');
   const bay=insert(newBay('Bay'),'lisaRight7',1);
   bay.items[0].deviceId='chassis';
   bay.items[0].cassettes[0]='green';

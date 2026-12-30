@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newRack,frameHeight,baseHeight,pitch,validate,growRack,readLayout} from '../rack.js';
-import {managerMounts,rackRow,fitManagers,newRoom,footprint,checkRoom,firstFree,projectionWarnings,roomFile,readRoom} from '../room.js';
+import {newRack,frameHeight,baseHeight,pitch,validate,growRack,readLayout} from '../public/js/core/rack.js';
+import {managerMounts,rackRow,fitManagers,newRoom,footprint,checkRoom,firstFree,projectionWarnings,roomFile,readRoom} from '../public/js/core/room.js';
 
 const racks=new Map([['a',newRack('First')],['b',{...newRack('Second'),style:'two-post'}]]);
 const first={id:'a',turn:1,x:0,z:0};

@@ -1,13 +1,13 @@
-import {callouts,labelAnchors} from './render/callouts.js';
-import {cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './render/connections.js';
+import {callouts,labelAnchors} from './callouts.js';
+import {cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
 import {scheduleRender} from './graphics.js';
-import {cameraMemory} from './navigation.js';
-import * as THREE from './vendor/three.module.js';
-import {OrbitControls} from './vendor/OrbitControls.js';
+import {cameraMemory} from '../navigation.js';
+import * as THREE from '../../vendor/three.module.js';
+import {OrbitControls} from '../../vendor/OrbitControls.js';
 import {frame, equipment, disposeFrame, trayLabels,moduleLabels, setStatusLight} from './models.js';
-import {devices,deviceFor} from './catalog.js';
-import {frameHeight, baseHeight, pitch, centreY, span} from './rack.js';
-import {postOffset,batteryPair,placeModel,projections,sameMount,sideOf,facing,mountZ} from './mounting.js';
+import {devices,deviceFor} from '../core/catalog.js';
+import {frameHeight, baseHeight, pitch, centreY, span} from '../core/rack.js';
+import {postOffset,batteryPair,placeModel,projections,sameMount,sideOf,facing,mountZ} from '../core/mounting.js';
 
 // Include front and rear projections when centring the camera.
 function bounds(rack) {

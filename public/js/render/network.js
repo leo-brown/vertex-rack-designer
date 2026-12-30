@@ -1,4 +1,4 @@
-import * as THREE from '../vendor/three.module.js';
+import * as THREE from '../../vendor/three.module.js';
 import {black,metal,dark,material,cylinder,ventHole,ears,labels,powerInlet} from './parts.js';
 
 const handle = new THREE.CylinderGeometry(1.65,1.65,Math.hypot(18,28),20);

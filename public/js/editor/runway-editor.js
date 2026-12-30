@@ -1,5 +1,5 @@
-import {$,svg} from './ui.js';
-import {newRunway,profile,radius,straights} from './runway.js';
+import {$,svg} from '../ui.js';
+import {newRunway,profile,radius,straights} from '../core/runway.js';
 
 const fields=['left','right','back','end','base','width','centre'];
 const lists=['crossDrops','sideDrops'];

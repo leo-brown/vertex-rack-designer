@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fragment,parsePage,cameraMemory} from '../navigation.js';
-import {EventDispatcher,Vector3} from '../vendor/three.module.js';
+import {fragment,parsePage,cameraMemory} from '../public/js/navigation.js';
+import {EventDispatcher,Vector3} from '../public/vendor/three.module.js';
 
 test('room and rack fragments preserve pane, selection, display settings and return path',()=>{
   const room=fragment('room',2,'plan',{place:3,grid:0,labels:0,full:1});

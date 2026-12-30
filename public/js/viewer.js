@@ -1,10 +1,10 @@
 import {$,setupFullscreen} from './ui.js';
-import {graphics} from './graphics.js';
+import {graphics} from './render/graphics.js';
 import {validateWorkspace} from './workspace.js';
-import {rackRoutes,roomRoutes} from './routes.js';
-import {displayName,unitRange} from './rack.js';
-import {devices} from './catalog.js';
-import {cableInspector} from './connection-editor.js';
+import {rackRoutes,roomRoutes} from './core/routes.js';
+import {displayName,unitRange} from './core/rack.js';
+import {devices} from './core/catalog.js';
+import {cableInspector} from './editor/connection-editor.js';
 import {floorPlan} from './floor-plan.js';
 
 // A link is the only credential here. Never use editor cookies, pairing,

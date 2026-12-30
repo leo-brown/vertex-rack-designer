@@ -1,16 +1,16 @@
-import {rackRoutes} from './routes.js';
-import {showConnections,preference,cableInspector} from './connection-editor.js';
+import {rackRoutes} from './core/routes.js';
+import {showConnections,preference,cableInspector} from './editor/connection-editor.js';
 import {$,button,download,mm,quantity,setupFullscreen} from './ui.js';
-import {rackHistory,rackShortcut} from './edit-history.js';
+import {rackHistory,rackShortcut} from './editor/edit-history.js';
 import {fragment,navigation,initialPage} from './navigation.js';
-import {linkedIds,odf} from './room.js';
-import {setupRooms} from './room-editor.js';
+import {linkedIds,odf} from './core/room.js';
+import {setupRooms} from './editor/room-editor.js';
 import {openWorkspace} from './workspace.js';
-import {devices,deviceFor,defaultDevice,variantsFor} from './catalog.js';
-import {displayName,removeDevice,setBatteryLead,growRack,setSecondPsu,newRack,limits,setModule,validate,insert,move,readLayout} from './rack.js';
-import {batteryPair,address,itemAt,sideOf,facing,span,clearance,isComms,isBay,commsWidth,postDepth,freeUnit,innerOffset} from './mounting.js';
-import {showContents,showCassettes,showDevice,showPower} from './rack-panel.js';
-import {graphics} from './graphics.js';
+import {devices,deviceFor,defaultDevice,variantsFor} from './core/catalog.js';
+import {displayName,removeDevice,setBatteryLead,growRack,setSecondPsu,newRack,limits,setModule,validate,insert,move,readLayout} from './core/rack.js';
+import {batteryPair,address,itemAt,sideOf,facing,span,clearance,isComms,isBay,commsWidth,postDepth,freeUnit,innerOffset} from './core/mounting.js';
+import {showContents,showCassettes,showDevice,showPower} from './editor/rack-panel.js';
+import {graphics} from './render/graphics.js';
 
 // Start the private fetch in parallel with the requested 3D modules.
 if (new URLSearchParams(location.search).has('view')) {
@@ -717,7 +717,7 @@ function start(storage,initial) {
     $('share').onclick=async()=>{
       const room=designer.active();
       const project=room?designer.currentRoom():rack();
-      const {shareDialog}=await import('./sharing.js');
+      const {shareDialog}=await import('./editor/sharing.js');
       shareDialog(project,room,storage.share);
     };
   }

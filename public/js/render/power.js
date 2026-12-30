@@ -1,5 +1,5 @@
-import * as T from '../vendor/three.module.js';
-import {devices,frameSpec} from '../catalog.js';
+import * as T from '../../vendor/three.module.js';
+import {devices,frameSpec} from '../core/catalog.js';
 import {black,metal,ears,labels} from './parts.js';
 
 // Build the matching UPS or battery enclosure and its external connections.

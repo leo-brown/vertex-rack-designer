@@ -4,8 +4,8 @@ let shared;
 // Load only the requested view on top of the shared graphics modules.
 export async function graphics(kind) {
   shared??=Promise.all([
-    import('./vendor/three.core.js'),import('./vendor/three.module.js'),
-    import('./vendor/OrbitControls.js'),import('./models.js')
+    import('../../vendor/three.core.js'),import('../../vendor/three.module.js'),
+    import('../../vendor/OrbitControls.js'),import('./models.js')
   ]);
   const view=kind==='room'?import('./room-view.js'):import('./view.js');
   const [,module]=await Promise.all([shared,view]);

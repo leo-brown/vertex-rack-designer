@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Matrix4} from '../vendor/three.module.js';
-import {newRack,mountingPlane,centreY} from '../rack.js';
-import {equipment} from '../models.js';
-import {roomEquipment,bindRoomPicking} from '../room-view.js';
-import {scheduleRender} from '../graphics.js';
+import {Matrix4} from '../public/vendor/three.module.js';
+import {newRack,mountingPlane,centreY} from '../public/js/core/rack.js';
+import {equipment} from '../public/js/render/models.js';
+import {roomEquipment,bindRoomPicking} from '../public/js/render/room-view.js';
+import {scheduleRender} from '../public/js/render/graphics.js';
 
 test('multiple changes draw the latest state once per animation frame',t=>{
   const frames=[],seen=[];

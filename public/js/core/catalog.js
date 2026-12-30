@@ -1,7 +1,7 @@
 // Source checkouts load individual files. A deployment can inline them into
 // the same index so opening a rack needs just one catalogue request.
 async function read(path) {
-  const url=new URL('./models/'+path,import.meta.url);
+  const url=new URL('../../models/'+path,import.meta.url);
   if (url.protocol==='file:') {
     const {readFile}=await import('node:fs/promises');
     return JSON.parse(await readFile(url,'utf8'));

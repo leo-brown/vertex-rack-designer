@@ -1,15 +1,15 @@
-import {deviceFor,fullChassis} from './catalog.js';
-import {builder} from './render/parts.js';
-import {cassette} from './render/fibre.js';
-import {network} from './render/network.js';
-import {panel,modular} from './render/panels.js';
-import {powerUnit,batteryCable} from './render/power.js';
-import {storage} from './render/storage.js';
+import {deviceFor,fullChassis} from '../core/catalog.js';
+import {builder} from './parts.js';
+import {cassette} from './fibre.js';
+import {network} from './network.js';
+import {panel,modular} from './panels.js';
+import {powerUnit,batteryCable} from './power.js';
+import {storage} from './storage.js';
 
-export {frame,disposeFrame,cableManager} from './render/frames.js';
-export {setStatusLight} from './render/network.js';
-export {trayLabels} from './render/fibre.js';
-export {moduleLabels} from './render/panels.js';
+export {frame,disposeFrame,cableManager} from './frames.js';
+export {setStatusLight} from './network.js';
+export {trayLabels} from './fibre.js';
+export {moduleLabels} from './panels.js';
 
 const renderers=new Map(Object.entries({
   network,storage,cassette,power:powerUnit,modular,

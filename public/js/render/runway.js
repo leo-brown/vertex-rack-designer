@@ -1,6 +1,6 @@
-import * as T from '../vendor/three.module.js';
+import * as T from '../../vendor/three.module.js';
 import {builder} from './parts.js';
-import {profile as spec,straights,radius,outletRadius,supportPositions} from '../runway.js';
+import {profile as spec,straights,radius,outletRadius,supportPositions} from '../core/runway.js';
 
 const {wall,height,channel,lip,joint,bracket,steel}=spec;
 const steps=20;

@@ -7,6 +7,6 @@
 .DS_Store
 .env*
 node_modules/
-!models/index.json
-!models/*/*.json
+!public/models/index.json
+!public/models/*/*.json
 dist/

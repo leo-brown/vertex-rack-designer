@@ -1,5 +1,5 @@
-import {$,button,svg} from './ui.js';
-import {cableSpec} from './cables.js';
+import {$,button,svg} from '../ui.js';
+import {cableSpec} from '../core/cables.js';
 import {bindTable} from './connection-table.js';
 import {editCable} from './cable-form.js';
 

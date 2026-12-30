@@ -1,9 +1,9 @@
-import {$} from './ui.js';
-import {connectionPorts,forMode} from './ports.js';
-import {cableSpec,defaults,terminations,portKey,socketKeys,readCables} from './cables.js';
-import {roomRoutes,rackRoutes} from './routes.js';
-import {linkedIds} from './room.js';
-import {displayName} from './rack.js';
+import {$} from '../ui.js';
+import {connectionPorts,forMode} from '../core/ports.js';
+import {cableSpec,defaults,terminations,portKey,socketKeys,readCables} from '../core/cables.js';
+import {roomRoutes,rackRoutes} from '../core/routes.js';
+import {linkedIds} from '../core/room.js';
+import {displayName} from '../core/rack.js';
 
 // Collect sockets across the two scopes without assigning IDs to saved items.
 // A rack may occur in several room designs which share its local patch cords.

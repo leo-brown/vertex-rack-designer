@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newRack,newBay,readLayout} from '../rack.js';
-import {newRoom,odf,readRoom,roomFile,checkRoom} from '../room.js';
-import {connectionPorts,forMode} from '../ports.js';
-import {cableSpec,readCables,portKey} from '../cables.js';
-import {rackRoutes,roomRoutes} from '../routes.js';
-import {cableMeshes,highlightCable,disposeCables} from '../render/connections.js';
+import {newRack,newBay,readLayout} from '../public/js/core/rack.js';
+import {newRoom,odf,readRoom,roomFile,checkRoom} from '../public/js/core/room.js';
+import {connectionPorts,forMode} from '../public/js/core/ports.js';
+import {cableSpec,readCables,portKey} from '../public/js/core/cables.js';
+import {rackRoutes,roomRoutes} from '../public/js/core/routes.js';
+import {cableMeshes,highlightCable,disposeCables} from '../public/js/render/connections.js';
 
 const fibre=(ends,mode='simplex')=>({type:'fibre',length:3000,diameter:2.1,jacket:'#de2380',mode,ends});
 const ethernet=ends=>({type:'ethernet',length:2000,diameter:5.7,jacket:'#5345ff',ends});

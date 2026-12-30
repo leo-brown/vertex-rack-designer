@@ -1,6 +1,6 @@
 <?php
 if (PHP_SAPI !== 'cli') exit;
-require __DIR__.'/../workspace.php';
+require __DIR__.'/../public/workspace.php';
 
 $db = new PDO('sqlite::memory:');
 $db->exec('CREATE TABLE revisions (revision INTEGER PRIMARY KEY, document TEXT NOT NULL)');

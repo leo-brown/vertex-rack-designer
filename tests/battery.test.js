@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newRack,insert,growRack,move,readLayout,setBatteryLead,removeDevice} from '../rack.js';
-import {batteryPair,installedDepth,projections} from '../mounting.js';
-import {equipment} from '../models.js';
-import {devices,frameSpec} from '../catalog.js';
-import {roomEquipment} from '../room-view.js';
-import {newRoom,projectionWarnings} from '../room.js';
+import {newRack,insert,growRack,move,readLayout,setBatteryLead,removeDevice} from '../public/js/core/rack.js';
+import {batteryPair,installedDepth,projections} from '../public/js/core/mounting.js';
+import {equipment} from '../public/js/render/models.js';
+import {devices,frameSpec} from '../public/js/core/catalog.js';
+import {roomEquipment} from '../public/js/render/room-view.js';
+import {newRoom,projectionWarnings} from '../public/js/core/room.js';
 
 const pair=insert(insert(newRack(),'ups',3),'battery',1);
 const connected=setBatteryLead(pair,3,true);

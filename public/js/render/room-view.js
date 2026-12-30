@@ -1,15 +1,15 @@
-import {callouts,labelAnchors} from './render/callouts.js';
-import {cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './render/connections.js';
-import {fibreRunway,disposeRunway} from './render/runway.js';
+import {callouts,labelAnchors} from './callouts.js';
+import {cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
+import {fibreRunway,disposeRunway} from './runway.js';
 import {scheduleRender} from './graphics.js';
-import {cameraMemory} from './navigation.js';
-import * as T from './vendor/three.module.js';
-import {OrbitControls} from './vendor/OrbitControls.js';
-import {distributionFrame} from './render/fibre.js';
-import {footprint,managerMounts,odf} from './room.js';
-import {devices} from './catalog.js';
-import {baseHeight} from './rack.js';
-import {placeModel,postOffset} from './mounting.js';
+import {cameraMemory} from '../navigation.js';
+import * as T from '../../vendor/three.module.js';
+import {OrbitControls} from '../../vendor/OrbitControls.js';
+import {distributionFrame} from './fibre.js';
+import {footprint,managerMounts,odf} from '../core/room.js';
+import {devices} from '../core/catalog.js';
+import {baseHeight} from '../core/rack.js';
+import {placeModel,postOffset} from '../core/mounting.js';
 import {cableManager,frame,equipment,disposeFrame,setStatusLight,trayLabels,moduleLabels} from './models.js';
 
 // Room selection uses rack footprints. Merge fixed parts per rack instead of

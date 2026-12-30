@@ -1,6 +1,6 @@
 import {$,download} from './ui.js';
-import {newRack,readLayout} from './rack.js';
-import {readRoom} from './room.js';
+import {newRack,readLayout} from './core/rack.js';
+import {readRoom} from './core/room.js';
 
 const legacyKey='vertex-rack-designer-v1';
 // Group the browser approval code into readable blocks.

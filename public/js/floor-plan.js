@@ -1,7 +1,7 @@
 import {$,mm,svg} from './ui.js';
-import {footprint,managerSize} from './room.js';
-import {cablePlan} from './connection-editor.js';
-import {runwayPlan} from './runway-editor.js';
+import {footprint,managerSize} from './core/room.js';
+import {cablePlan} from './editor/connection-editor.js';
+import {runwayPlan} from './editor/runway-editor.js';
 
 // Both views draw the same floor. Only the editor supplies drag handlers.
 export function floorPlan({room,active,map,selection,links,runway,select,openProject,startDrag,trace}) {

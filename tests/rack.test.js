@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {devices,deviceFor} from '../catalog.js';
-import {setSecondPsu, newRack, insert, move, validate, readLayout, freeUnit, position, clearance, mountingPlane, footMargin, setModule, usedUnits, centreY, unitRange} from '../rack.js';
+import {devices,deviceFor} from '../public/js/core/catalog.js';
+import {setSecondPsu, newRack, insert, move, validate, readLayout, freeUnit, position, clearance, mountingPlane, footMargin, setModule, usedUnits, centreY, unitRange} from '../public/js/core/rack.js';
 
 test('U1 is at the bottom and a full rack has no vacant position',()=>{
   const rack = insert(newRack(),'olt',42);

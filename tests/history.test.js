@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {rackHistory,rackShortcut} from '../edit-history.js';
-import {newRack,insert,validate} from '../rack.js';
+import {rackHistory,rackShortcut} from '../public/js/editor/edit-history.js';
+import {newRack,insert,validate} from '../public/js/core/rack.js';
 
 test('undo and redo restore a whole multi-U device with selection and slot metadata',()=>{
   const edits=rackHistory();

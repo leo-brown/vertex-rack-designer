@@ -1,6 +1,6 @@
-import {$,button,quantity} from './ui.js';
-import {cableSpec,readCables} from './cables.js';
-import {displayName} from './rack.js';
+import {$,button,quantity} from '../ui.js';
+import {cableSpec,readCables} from '../core/cables.js';
+import {displayName} from '../core/rack.js';
 
 // Change only the physical lead properties. Preserve untouched legacy records,
 // endpoint identities and row order during a multi-row save.

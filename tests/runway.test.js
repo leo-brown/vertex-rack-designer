@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Box3} from '../vendor/three.module.js';
-import {newRack,frameHeight} from '../rack.js';
-import {newRoom,readRoom,roomFile,checkRoom} from '../room.js';
-import {newRunway,straights,profile,supportPositions} from '../runway.js';
-import {fibreRunway,disposeRunway} from '../render/runway.js';
+import {Box3} from '../public/vendor/three.module.js';
+import {newRack,frameHeight} from '../public/js/core/rack.js';
+import {newRoom,readRoom,roomFile,checkRoom} from '../public/js/core/room.js';
+import {newRunway,straights,profile,supportPositions} from '../public/js/core/runway.js';
+import {fibreRunway,disposeRunway} from '../public/js/render/runway.js';
 
 const racks=new Map([['demo',newRack()]]);
 const room={...newRoom('Example'),places:[{id:'demo',x:300,z:1400,turn:1}]};

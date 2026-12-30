@@ -1,4 +1,4 @@
-import {$} from './ui.js';
+import {$} from '../ui.js';
 
 // A project is private until an editor explicitly creates its link.
 // Keep the capability in the fragment, away from access logs and referrers.

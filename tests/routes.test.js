@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {connectionPorts} from '../ports.js';
-import {fibre,readCables} from '../cables.js';
-import {rackRoutes,roomRoutes,pathLength} from '../routes.js';
-import {newRack,readLayout,move,frameHeight,baseHeight,removeDevice} from '../rack.js';
-import {newRoom,roomFile,readRoom,checkRoom} from '../room.js';
-import {PerspectiveCamera,Raycaster,Vector3} from '../vendor/three.module.js';
-import {cableMeshes,disposeCables,pickCable} from '../render/connections.js';
-import {labelAnchors} from '../render/callouts.js';
+import {connectionPorts} from '../public/js/core/ports.js';
+import {fibre,readCables} from '../public/js/core/cables.js';
+import {rackRoutes,roomRoutes,pathLength} from '../public/js/core/routes.js';
+import {newRack,readLayout,move,frameHeight,baseHeight,removeDevice} from '../public/js/core/rack.js';
+import {newRoom,roomFile,readRoom,checkRoom} from '../public/js/core/room.js';
+import {PerspectiveCamera,Raycaster,Vector3} from '../public/vendor/three.module.js';
+import {cableMeshes,disposeCables,pickCable} from '../public/js/render/connections.js';
+import {labelAnchors} from '../public/js/render/callouts.js';
 
 // Two independently named projects with a fibre crossbar and both side arms.
 function sample() {

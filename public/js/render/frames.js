@@ -1,7 +1,7 @@
-import {innerOffset,postOffset} from '../mounting.js';
-import * as THREE from '../vendor/three.module.js';
-import {isBay,pitch,position,mountingPlane,isComms,commsWidth,postDepth} from '../rack.js';
-import {frameSpec,managerFor} from '../catalog.js';
+import {innerOffset,postOffset} from '../core/mounting.js';
+import * as THREE from '../../vendor/three.module.js';
+import {isBay,pitch,position,mountingPlane,isComms,commsWidth,postDepth} from '../core/rack.js';
+import {frameSpec,managerFor} from '../core/catalog.js';
 import {builder,material,cylinder,drilledPlate,black} from './parts.js';
 
 const {fixingX,fixingY,fourPost:{stripThickness}}=frameSpec;

@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Group,Vector3} from '../vendor/three.module.js';
-import {devices} from '../catalog.js';
-import {newRack,newBay,insert,move,growRack,validate,readLayout,setModule,setSecondPsu,usedUnits} from '../rack.js';
-import {railSides,freeUnit,itemAt,deviceGap,placeModel,projections} from '../mounting.js';
-import {newRoom,projectionWarnings} from '../room.js';
-import {parsePage,fragment} from '../navigation.js';
-import {validateWorkspace} from '../workspace.js';
+import {Group,Vector3} from '../public/vendor/three.module.js';
+import {devices} from '../public/js/core/catalog.js';
+import {newRack,newBay,insert,move,growRack,validate,readLayout,setModule,setSecondPsu,usedUnits} from '../public/js/core/rack.js';
+import {railSides,freeUnit,itemAt,deviceGap,placeModel,projections} from '../public/js/core/mounting.js';
+import {newRoom,projectionWarnings} from '../public/js/core/room.js';
+import {parsePage,fragment} from '../public/js/navigation.js';
+import {validateWorkspace} from '../public/js/workspace.js';
 
 const rack={...newRack(),depth:350,inset:0};
 const sides=['front','front-inner','rear-inner','rear'];

@@ -1,6 +1,6 @@
-import {pairCentre} from '../ports.js';
-import * as T from '../vendor/three.module.js';
-import {frameSpec} from '../catalog.js';
+import {pairCentre} from '../core/ports.js';
+import * as T from '../../vendor/three.module.js';
+import {frameSpec} from '../core/catalog.js';
 import {builder,black,metal} from './parts.js';
 
 const drum=new T.CylinderGeometry(1,1,1,32).rotateX(Math.PI/2);

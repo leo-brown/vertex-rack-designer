@@ -1,13 +1,13 @@
-import {roomRoutes} from './routes.js';
+import {roomRoutes} from '../core/routes.js';
 import {showConnections,preference,cableInspector} from './connection-editor.js';
-import {frameSpec,managerFor} from './catalog.js';
-import {$,mm,number,quantity,svg} from './ui.js';
-import {floorPlan} from './floor-plan.js';
+import {frameSpec,managerFor} from '../core/catalog.js';
+import {$,mm,number,quantity,svg} from '../ui.js';
+import {floorPlan} from '../floor-plan.js';
 import {setupRunway} from './runway-editor.js';
-import {fragment} from './navigation.js';
-import {graphics} from './graphics.js';
-import {newBay,isBay,displayName} from './rack.js';
-import {odf,linkedIds,rackRow,fitManagers,managerSize,checkRoom,newRoom,footprint,readRoom,roomFile,firstFree,projectionWarnings,faces} from './room.js';
+import {fragment} from '../navigation.js';
+import {graphics} from '../render/graphics.js';
+import {newBay,isBay,displayName} from '../core/rack.js';
+import {odf,linkedIds,rackRow,fitManagers,managerSize,checkRoom,newRoom,footprint,readRoom,roomFile,firstFree,projectionWarnings,faces} from '../core/room.js';
 
 // Count standalone racks separately from distribution frames.
 const count=room=>room.places.filter(p=>p.id).length;

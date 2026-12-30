@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Box3,Raycaster,Vector3} from '../vendor/three.module.js';
-import {newBay,newRack,validate,insert,readLayout,frameHeight,clearance} from '../rack.js';
-import {odf,newRoom,footprint,checkRoom,roomFile,readRoom,linkedIds} from '../room.js';
-import {equipment,frame,disposeFrame} from '../models.js';
-import {distributionFrame} from '../render/fibre.js';
+import {Box3,Raycaster,Vector3} from '../public/vendor/three.module.js';
+import {newBay,newRack,validate,insert,readLayout,frameHeight,clearance} from '../public/js/core/rack.js';
+import {odf,newRoom,footprint,checkRoom,roomFile,readRoom,linkedIds} from '../public/js/core/room.js';
+import {equipment,frame,disposeFrame} from '../public/js/render/models.js';
+import {distributionFrame} from '../public/js/render/fibre.js';
 
 // Create a two-bay frame with independent rack IDs and a removable centre door.
 function sample() {

@@ -1,5 +1,5 @@
-import {Vector3} from '../vendor/three.module.js';
-import {centreY,mountZ,facing} from '../mounting.js';
+import {Vector3} from '../../vendor/three.module.js';
+import {centreY,mountZ,facing} from '../core/mounting.js';
 
 // Store anchors in the same rack-local space as the equipment meshes.
 export function labelAnchors(rack,parent,index) {
