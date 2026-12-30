@@ -1,6 +1,6 @@
 import {$,button,svg} from './ui.js';
-import {fibre,fibrePorts,portKey,readCables} from './cables.js';
-import {roomRoutes,rackRoutes} from './routes.js';
+import {cableSpec} from './cables.js';
+import {editCable} from './cable-form.js';
 
 // Remember display choices in this browser without changing a shared layout.
 export function preference(id,refresh,mirrorId) {
@@ -32,6 +32,25 @@ const metres=n=>Number((n/1000).toFixed(2))+' m';
 // Report slack even when the physical cable is shorter than the calculated run.
 const estimate=link=>link.error || (metres(link.used)+' route · '+metres(Math.abs(link.spare))+(link.spare<0?' short':' spare'));
 
+// Share the same description between connection cards and the 3D inspector.
+function description(cable) {
+  const spec=cableSpec(cable);
+  if (spec.type==='ethernet') return 'Ethernet · RJ45';
+  if (spec.type==='bundle') return '24F bundle · bare splices';
+  return (spec.mode==='simplex'?'Simplex':'Duplex')+' · '+spec.ends.map(e=>e.termination).join(' ↔ ');
+}
+
+// Include text for readers who cannot distinguish the jacket colours.
+function jacketInfo(cable) {
+  const {jacket,diameter}=cableSpec(cable);
+  const line=document.createElement('span'),chip=document.createElement('span');
+  line.className='cable-info';
+  chip.className='jacket';
+  chip.style.backgroundColor=jacket;
+  line.append(chip,jacket.toUpperCase()+' · Ø '+diameter+' mm');
+  return line;
+}
+
 // Keep the selection inside the viewport, including full screen and mobile.
 // All labels originate in project data, so insert them as text only.
 export function cableInspector(workspace,highlight) {
@@ -61,7 +80,7 @@ export function cableInspector(workspace,highlight) {
   function show(link) {
     panel.replaceChildren();
     const heading=document.createElement('strong');
-    heading.textContent=link.battery?.name || fibre.name;
+    heading.textContent=link.battery?.name || description(link.cable);
     const dismiss=button('×',close);
     dismiss.setAttribute('aria-label','Close cable details');
     panel.append(dismiss,heading);
@@ -75,11 +94,17 @@ export function cableInspector(workspace,highlight) {
     meta.textContent=link.battery?'Rear power · '+link.battery.projection+' mm projection':
       metres(link.cable.length)+' lead · '+estimate(link);
     if (link.error || link.spare<0) meta.className='short';
+    if (!link.battery) panel.append(jacketInfo(link.cable));
     panel.append(meta);
     if (link.room && !link.error) {
       const via=document.createElement('small');
-      via.textContent=link.room.name+' · via overhead runway';
+      via.textContent=link.room.name+' · '+link.via;
       panel.append(via);
+    }
+    for (const splice of link.splices??[]) {
+      const next=document.createElement('small');
+      next.textContent='Spliced through to '+splice.title;
+      panel.append(next);
     }
     panel.hidden=false;
     highlight(link);
@@ -99,17 +124,21 @@ export function cablePlan(room,links,select) {
     const route=svg('g',{class:'cable-route','data-index':index});
     route.onclick=()=>select(link);
     layer.append(route);
-    for (const [stroke,width] of [['transparent',7],['#705010',5],[fibre.jacket,3]])
+    const spec=cableSpec(link.cable);
+    const widthPx=Math.max(2,Math.min(8,1.5+spec.diameter*.5));
+    for (const [stroke,width] of [['transparent',Math.max(7,widthPx+2)],['#233650',widthPx+1.5],[spec.jacket,widthPx]])
       route.append(svg('polyline',{points:path,fill:'none',stroke,'stroke-width':width,'vector-effect':'non-scaling-stroke'}));
     for (const [x,,z] of [points[0],points.at(-1)])
-      route.append(svg('circle',{cx:x,cy:z,r:32,fill:fibre.connector,stroke:'white','stroke-width':8}));
+      route.append(svg('circle',{cx:x,cy:z,r:32,fill:spec.jacket,stroke:'white','stroke-width':8}));
   }
   return layer;
 }
 
 // Build an editor for either local patch cords or links between placed racks.
-export function showConnections({room,id,racks,rooms,links,commit,inspect}) {
-  const scope=room?'room':'rack',owner=room||racks.get(id);
+export function showConnections(context) {
+  const {room,links,inspect}=context;
+  const scope=room?'room':'rack';
+  const edit=original=>editCable(context,original,estimate);
   const list=$(scope+'-connections');
   list.replaceChildren();
   $(scope+'-link-count').textContent=links.length
@@ -123,10 +152,10 @@ export function showConnections({room,id,racks,rooms,links,commit,inspect}) {
     card.className='connection';
     const name=document.createElement('strong'),detail=document.createElement('span'),length=document.createElement('small');
     name.textContent=link.ports.map(p=>p?.title??'Disconnected').join(' ↔ ');
-    detail.textContent=metres(link.cable.length)+' · Duplex LC/UPC';
+    detail.textContent=metres(link.cable.length)+' · '+description(link.cable);
     length.textContent=estimate(link);
     if (link.error || link.spare<0) length.className='short';
-    card.append(name,detail,length);
+    card.append(name,detail,jacketInfo(link.cable),length);
     if (!editable) card.append(link.room?'Edit in '+link.room.name:'Edit in rack '+link.localName);
     list.append(card);
     if (editable) {
@@ -134,87 +163,5 @@ export function showConnections({room,id,racks,rooms,links,commit,inspect}) {
       change.className='link';
       list.append(change);
     }
-  }
-
-  // Assign IDs only to the selected devices and only after a successful save.
-  function edit(original) {
-    const dialog=$('connection-dialog'),form=$('connection-form');
-    const selects=[$('cable-a'),$('cable-b')],length=$('cable-length'),info=$('cable-estimate');
-    const occupied=new Set(),ids=new Map(),options=[];
-    const projects=room?room.places.map(p=>p.id).filter(Boolean):[id];
-    for (const rackId of projects) {
-      const rack=racks.get(rackId);
-      for (const c of rack.cables??[]) if (c!==original)
-        for (const end of c.ends) occupied.add(portKey({...end,rack:rackId}));
-      for (const r of room?[room]:rooms) for (const c of r.cables??[]) if (c!==original)
-        for (const end of c.ends) occupied.add(portKey(end));
-      for (const port of fibrePorts(rack,room?rackId:undefined)) {
-        if (!port.end.device) {
-          if (!ids.has(port.item)) ids.set(port.item,crypto.randomUUID());
-          port.end.device=ids.get(port.item);
-        }
-        if (!occupied.has(portKey({...port.end,rack:rackId}))) options.push(port);
-      }
-    }
-    $('cable-heading').textContent=original?'Edit fibre':'Connect fibre';
-    $('cable-type').textContent=fibre.name+(room?' · Via runway':' · Within rack');
-    $('cable-remove').hidden=!original;
-    // Remove just this cord without deleting its devices or the physical runway.
-    $('cable-remove').onclick=()=>{
-      commit({...owner,cables:owner.cables.filter(c=>c!==original)},new Map());
-      dialog.close();
-    };
-    for (const [i,field] of selects.entries()) {
-      field.replaceChildren(new Option('Choose a free 100G port…',''),...options.map(p=>new Option(p.title,portKey(p.end))));
-      field.value=original?portKey(original.ends[i]):'';
-    }
-    length.value=(original?.length??(room?7000:1000))/1000;
-    // Preview against temporary rack copies so cancelling leaves device identities untouched.
-    function candidate() {
-      const chosen=selects.map(field=>options.find(p=>portKey(p.end)===field.value));
-      if (chosen.some(p=>!p)) throw Error(options.length<2?'Two free 100G ports are required.':'Choose both endpoints.');
-      const pending=new Map(chosen.filter(p=>ids.has(p.item)).map(p=>[p.item,p.end.device]));
-      const cable={type:fibre.id,length:Math.round(length.valueAsNumber*1000),ends:chosen.map(p=>p.end)};
-      const cables=[...(owner.cables??[]).filter(c=>c!==original),cable];
-      readCables(cables,room?key=>key:undefined);
-      const preview=new Map(racks);
-      for (const key of projects) {
-        const rack=racks.get(key);
-        const items=rack.items.map(item=>pending.has(item)?{...item,deviceId:pending.get(item)}:item);
-        preview.set(key,{...rack,items});
-      }
-      const next={...(room||preview.get(id)),cables};
-      if (!room) preview.set(id,next);
-      const routes=room?roomRoutes(next,preview):rackRoutes(id,preview,[]);
-      const route=routes.find(r=>r.cable===cable);
-      if (route.error) throw Error(route.error);
-      return {next,pending,route};
-    }
-    // Recalculate the path while choosing ports and before committing.
-    function preview() {
-      try {
-        const result=candidate();
-        info.textContent=estimate(result.route);
-        info.className=result.route.spare<0?'short':'';
-        $('cable-save').disabled=false;
-        return result;
-      } catch (e) {
-        info.textContent=e.message;
-        info.className='short';
-        $('cable-save').disabled=true;
-      }
-    }
-    form.oninput=preview;
-    // Validate the latest selections before applying both ends together.
-    form.onsubmit=e=>{
-      e.preventDefault();
-      const result=preview();
-      if (!result) return;
-      try { commit(result.next,result.pending);dialog.close(); }
-      catch (error) { info.textContent=error.message; }
-    };
-    $('cable-cancel').onclick=()=>dialog.close();
-    preview();
-    dialog.showModal();
   }
 }

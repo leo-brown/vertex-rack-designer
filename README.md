@@ -57,13 +57,17 @@ Choose **New room** in Projects and enter the floor dimensions and ceiling heigh
 - Overlapping footprints, out-of-bounds placements and frames taller than the ceiling are rejected. Chassis projections at either end produce warnings. These checks include the fitted battery lead and exclude other cable bends, connectors and service clearance.
 - Export the room and each linked rack separately for backup. A room file references racks by project name. When restoring individual files to an empty workspace, import the racks first, making sure each referenced name occurs exactly once, then import the room.
 
-### Fibre connections and device labels
+### Cable connections and device labels
 
-Choose **Connections → + Add fibre** in the rack for a short patch between two devices on the same face. Use the room's **+ Add fibre** for a link between racks. Select the two free 100G ports and enter the length in metres. This first cable model uses duplex LC/UPC optics on the CCR2216 and CRS518. The editor flags short cables and reports the estimated spare length. Use **Edit cable** in the view where it was created to edit or remove it.
+Choose **Connections → + Add cable** in a rack to patch locally, or in the room to link different racks or ODF bays. Select the cable type, then each device and free port. Set the length in metres, jacket colour and outside diameter in millimetres. **Edit cable** changes or removes a link in the view where it was created.
 
-Select a fibre in 3D, in the plan or under **Connections** to highlight it and see both rack names, devices, U positions, ports, lead length and estimated spare or shortfall. The battery lead in 3D also identifies its two devices. Press Escape or close the card to dismiss it.
+- **Fibre** lists optical cages and fitted panels. Select simplex or duplex and choose LC or SC with UPC or APC independently at each end. Fixed panel adaptors set their own connector and polish. One transceiver takes one lead. A duplex panel patch reserves both sockets of the numbered pair. The planner checks physical port types only. Check the actual transceiver, speed, wavelength and polarity separately.
+- **Ethernet** offers RJ45 data and management ports, rear LAN jacks and both faces of feed-through panels. Serial console sockets are excluded. Opposite-facing jacks in a rack route around the nearer side.
+- **24F bundle** connects a fitted Outgoing LISA tray to a fitted IANOS module in a different rack. Both ends are bare splices. The bundle occupies the rear of each cassette, leaving the front free. The model assumes straight-through numbering from 1 to 24.
 
-Room routes follow the channel between existing exits. The planner chooses the shortest run between nearby outlets, allowing curved approaches at the connectors, drops and elbows. The path passes over the central distribution opening. The estimate excludes storage loops and routing obstacles outside the runway. Moving equipment or changing the runway recalculates the path. Missing devices stay disconnected until you repair or remove the link.
+Select a cable in 3D, the plan or **Connections** to see its endpoints, length, route and spare or shortfall. A front patch on a spliced cassette also shows the corresponding remote fibres. Press Escape or close the card to dismiss it.
+
+Incoming-to-Outgoing patches bend around a central ODF spool. Inter-rack fibre follows the shortest route between nearby runway exits. Ethernet and new links without a runway use an estimated direct overhead span. Estimates exclude storage loops and routing obstacles outside the runway. Moving equipment or changing the runway recalculates the path. Missing devices stay disconnected until you repair or remove the link.
 
 **Routes** hides the cables independently of the runway. **Labels** controls floating device names and room badges. The browser remembers this setting across racks and rooms. Select a rack or zoom in to see names that would overlap in a wider view. The rack editor shows only the local part of a room link and names the other end in the sidebar.
 
@@ -73,9 +77,9 @@ Rack exports include local cords and device IDs. Export the room as well as its 
 
 In **Add to room**, select **Add CDR 1500 ODF**. Create two new 47U bays or link two existing bay projects. The [HUBER+SUHNER CDR 1500](https://www.hubersuhner.com/en/shop/product/fiber-cable-management/optical-distribution-frames/racks/85109330/cdr-1500-47u-perf-flat-side-doors-l-rmiddle-door-solid) occupies one 1,500 × 328 mm footprint and stands 2,236 mm tall. The 300 mm body includes a central spool column. The floor plan reserves the full closed depth even when all three doors are removed. Each door can be refitted independently from **Placements**. Spool dimensions, mounting details and door hardware are approximate.
 
-Choose **Open left bay** or **Open right bay** to edit the equipment with the usual rack tools. The frame fixes each bay's dimensions. Removing the frame from a room keeps both bay projects. Export both bays along with the room to transfer a complete installation.
+Choose **Open Incoming** (left) or **Open Outgoing** (right) to edit the equipment with the usual rack tools. The frame fixes each bay's dimensions. Removing the frame from a room keeps both bay projects. Export both bays along with the room to transfer a complete installation.
 
-The LISA library includes black 6U [left](https://www.hubersuhner.com/en/shop/product/fiber-cable-management/chassis/85109654/lisa-chassis-left-6u) and [right](https://www.hubersuhner.com/en/shop/product/fiber-cable-management/chassis/85109657/lisa-chassis-right-6u) chassis with 12 cassette positions and a grey [7U right chassis](https://www.hubersuhner.com/en/shop/product/fiber-cable-management/chassis/85109666/lisa-chassis-right-7u) with 15. Select a chassis and click a numbered slot to cycle through a white label, a green label and an empty position. Slot 1 is at the bottom. The labels indicate appearance only.
+The LISA library includes black 6U [left](https://www.hubersuhner.com/en/shop/product/fiber-cable-management/chassis/85109654/lisa-chassis-left-6u) and [right](https://www.hubersuhner.com/en/shop/product/fiber-cable-management/chassis/85109657/lisa-chassis-right-6u) chassis with 12 cassette positions and a grey [7U right chassis](https://www.hubersuhner.com/en/shop/product/fiber-cable-management/chassis/85109666/lisa-chassis-right-7u) with 15. Select a chassis and click a numbered slot to cycle through a white label, a green label and an empty position. Slot 1 is at the bottom. Each fitted cassette offers 24 fibre positions or 12 duplex pairs. White and green labels suggest UPC and APC respectively. You can change the end when patching.
 
 ## Maintaining the equipment library
 
@@ -131,6 +135,6 @@ The [IANOS Standard 1U chassis](https://www.hubersuhner.com/en/shop/product/fibe
 
 The other passive 1U models are illustrative. Assumed depths are 35 mm for the 24-port RJ45 feed-through panel, 300 mm for the 144-fibre panels (72 LC or LC/APC duplex adapters), 15 mm for the brush passthrough, and 2 mm for the blanking plate.
 
-Active equipment models use product dimensions and reference photos. Fine details and connector positions are approximate. The fit check covers the chassis only. Allow additional space for handles, connectors and cable bends. Cable routing and electrical simulation are future work.
+Active equipment models use product dimensions and reference photos. Fine details and connector positions are approximate. The fit check covers the chassis only. Allow additional space for handles, connectors and cable bends. Cable lengths are estimates. The planner does not simulate electrical loads.
 
 Run `node --test tests/*.test.js` to check placement and layout validation. See [LICENSE](LICENSE) and [Three.js licensing](vendor/LICENSE).

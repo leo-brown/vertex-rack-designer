@@ -1,3 +1,4 @@
+import {pairCentre} from '../ports.js';
 import * as THREE from '../vendor/three.module.js';
 import {black,dark,metal,ears,labels} from './parts.js';
 
@@ -43,7 +44,7 @@ export function panel(b,device) {
     box(x,y,1,106,13,2,0x141a23);
     box(x,y-5.8,5,106,1,10,0x495260);
     for (let pair=0;pair<pairs;pair++) {
-      const centre = x+(pair-(pairs-1)/2)*16;
+      const centre = pairCentre(device.geometry,x,pair);
       box(centre,y,5,14,10,8,adapter);
       for (const side of [-1,1]) {
         const port = centre+side*3.4;
@@ -78,7 +79,7 @@ const duplex = duplexHousing();
 // Leave vacant bays open and add fittings only for installed modules.
 export function modular(b,device,modules) {
   const {bays,tagDepth}=device.module;
-  const {pairs,spacing,latch:blue,adapter}=device.geometry;
+  const {pairs,latch:blue,adapter}=device.geometry;
   const {add,box} = b;
   const shell = 0xbfc1c4;
   ears(b,device.height,shell);
@@ -101,7 +102,7 @@ export function modular(b,device,modules) {
     box(latch,y,40,5,10,3.4,blue);
     for (let j=0;j<6;j++) box(latch,y-5.3,21+j*3,4,1,1.4,0x123975);
     for (let pair=0;pair<pairs;pair++) {
-      const centre = x+(pair-(pairs-1)/2)*spacing+(pair<pairs/2?-9:9);
+      const centre = pairCentre(device.geometry,x,pair);
       add(duplex,adapter,centre,y,6,1,1,1);
       for (const offset of [-3.2,3.2]) {
         box(centre+offset,y-1.8,13,4.7,3.4,6,0xbfc5bd);

@@ -21,6 +21,9 @@ export function newRack(name = 'Rack 1') {
   return {name,...frameSpec.defaults,items:[]};
 }
 
+// Keep older layout names intact for portable room references.
+export const displayName=rack=>isBay(rack)?rack.name.replace(/ left$/i,' Incoming').replace(/ right$/i,' Outgoing'):rack.name;
+
 // Create a separately editable rack for one fixed distribution bay.
 export const newBay = name => ({name,style:'odf',...frameSpec.odf.bay,items:[]});
 // The mounting origin is the lower edge of usable U1.

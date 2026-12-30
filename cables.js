@@ -1,49 +1,85 @@
-import {devices,frameSpec} from './catalog.js';
-import {centreY,mountZ,facing} from './mounting.js';
+import {frameSpec} from './catalog.js';
+import {copperBanks,opticalBanks} from './ports.js';
 
 export const fibre=frameSpec.fibre;
+export const terminations=['LC/UPC','LC/APC','SC/UPC','SC/APC'];
+export const defaults={
+  fibre:{mode:'duplex',diameter:3.2,jacket:fibre.jacket},
+  ethernet:{diameter:6,jacket:'#3275cd'},
+  bundle:{diameter:6,jacket:'#ffd324'}
+};
 
-// A port stays attached to a physical device when the rack is resized or relabelled.
-export const portKey=end=>JSON.stringify([end.rack,end.device,end.port]);
+// The first release wrote only the type, length and two QSFP28 port numbers.
+export function cableSpec(cable) {
+  const legacy=cable.type===fibre.id;
+  const type=legacy?'fibre':cable.type;
+  return {...defaults[type],...cable,type,ends:legacy?
+    cable.ends.map(end=>({...end,termination:'LC/UPC'})):cable.ends};
+}
 
-// Rack links use local device IDs. Room links also carry a project reference at each end.
+// Cosmetic and connector changes must never change socket identity.
+export const portKey=end=>JSON.stringify([end.rack,end.device,end.bank,end.port]);
+
+// One optical transceiver takes one lead. Panel duplexes use two adjacent fibres.
+export function socketKeys(end,mode) {
+  const keys=[portKey(end)];
+  if (mode==='duplex' && end.bank==='panel') keys.push(portKey({...end,port:end.port+1}));
+  return keys;
+}
+
+// Use a common rack-qualified address when checking rack and room links together.
+export function reserve(occupied,cable,rack) {
+  const {mode,ends}=cableSpec(cable);
+  for (const end of ends) for (const key of socketKeys({...end,rack:rack??end.rack},mode)) {
+    if (occupied.has(key)) throw Error('A port can only carry one cable.');
+    occupied.add(key);
+  }
+}
+
+// Validate imported and edited links with the same rules. Preserve the exact
+// old shape until an existing lead is edited, including in portable backups.
 export function readCables(input,resolve) {
   if (!Array.isArray(input)) throw Error('Invalid cable list.');
   const occupied=new Set();
   return input.map(c=>{
-    if (c?.type!==fibre.id || !Number.isInteger(c.length) || c.length<=0 ||
-        !Array.isArray(c.ends) || c.ends.length!==2) throw Error('Invalid duplex fibre.');
-    const ends=c.ends.map(e=>{
-      if (typeof e?.device!=='string' || !/^[\w-]{1,100}$/.test(e.device) ||
-          !Number.isSafeInteger(e.port) || e.port<1 || (resolve?typeof e.rack!=='string':e.rack!==undefined))
-        throw Error('Invalid fibre endpoint.');
-      const end={device:e.device,port:e.port};
-      if (resolve) end.rack=resolve(e.rack);
-      const key=portKey(end);
-      if (occupied.has(key)) throw Error('A port can only carry one cable.');
-      occupied.add(key);
-      return end;
-    });
-    if (resolve && ends[0].rack===ends[1].rack) throw Error('Connect devices in the same rack from rack view.');
-    return {type:c.type,length:c.length,ends};
-  });
-}
-
-// Read the same connector coordinates used to draw each faceplate.
-export function fibrePorts(rack,id) {
-  const ports=[];
-  for (const item of rack.items) {
-    const model=devices[item.type], sign=facing(item);
-    for (const bank of model.geometry.ports??[]) {
-      if (bank.interface!==fibre.interface) continue;
-      for (const [i,x] of bank.x.entries()) {
-        const port=i+1;
-        const end={device:item.deviceId,port};
-        if (id!==undefined) end.rack=id;
-        ports.push({end,item,sign,point:[sign*x,centreY(item)+bank.y,mountZ(rack,item)],
-          title:(id===undefined?'':rack.name+' · ')+(item.label||model.name)+' · U'+item.u+' · '+bank.speed+' '+port});
+    const legacy=c?.type===fibre.id;
+    if ((!legacy && !Object.hasOwn(defaults,c?.type)) ||
+        !Number.isSafeInteger(c.length) || c.length<=0 || !Array.isArray(c.ends) || c.ends.length!==2)
+      throw Error(legacy?'Invalid duplex fibre.':'Invalid cable.');
+    const optical=legacy || c.type==='fibre';
+    const result={type:c.type,length:c.length};
+    if (!legacy) {
+      if (!Number.isFinite(c.diameter) || c.diameter<0.1 || c.diameter>30 ||
+          typeof c.jacket!=='string' || !/^#[0-9a-f]{6}$/i.test(c.jacket))
+        throw Error('Choose a jacket colour and a diameter of 0.1–30 mm.');
+      Object.assign(result,{diameter:c.diameter,jacket:c.jacket});
+      if (optical) {
+        if (!['simplex','duplex'].includes(c.mode)) throw Error('Choose simplex or duplex.');
+        result.mode=c.mode;
       }
     }
-  }
-  return ports;
+    result.ends=c.ends.map(e=>{
+      if (typeof e?.device!=='string' || !/^[\w-]{1,100}$/.test(e.device) ||
+          !Number.isSafeInteger(e.port) || e.port<1 || (resolve?typeof e.rack!=='string':e.rack!==undefined))
+        throw Error('Invalid cable endpoint.');
+      const end={device:e.device,port:e.port};
+      const bank=e.bank===undefined?'QSFP28':e.bank;
+      const banks=c.type==='bundle'?['trunk']:optical?opticalBanks:copperBanks;
+      if (!banks.includes(bank) || (legacy && e.bank!==undefined))
+        throw Error('Choose two ports of the same cable type.');
+      if (bank!=='QSFP28') end.bank=bank;
+      if (optical && !legacy) {
+        if (!terminations.includes(e.termination)) throw Error('Choose both fibre ends.');
+        if (bank==='panel' && c.mode==='duplex' && !(end.port%2))
+          throw Error('Choose the first fibre of a duplex pair.');
+        end.termination=e.termination;
+      }
+      if (resolve) end.rack=resolve(e.rack);
+      return end;
+    });
+    if (resolve && result.ends[0].rack===result.ends[1].rack)
+      throw Error('Connect devices in the same rack from rack view.');
+    reserve(occupied,result);
+    return result;
+  });
 }

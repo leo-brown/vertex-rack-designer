@@ -18,8 +18,8 @@
     "ink": "#202936",
     "cover": "ribs",
     "ports": [
-      {"kind": "optic", "x": [-201], "y": -7, "width": 14},
-      {"kind": "optic", "x": [-201], "y": 7, "width": 14},
+      {"kind": "optic", "interface": "SFP28", "x": [-201], "y": -7, "width": 14},
+      {"kind": "optic", "interface": "SFP28", "x": [-201], "y": 7, "width": 14},
       {
         "kind": "SFP+",
         "x": [-181, -161.2, -141.4, -121.6, -101.8, -82, -62.2, -42.4, -22.6, -2.8, 17, 36.8],
@@ -29,8 +29,8 @@
         "font": 2.6,
         "indicatorFont": 2.2
       },
-      {"kind": "RJ45", "x": [62], "y": 8, "width": 15},
-      {"kind": "RJ45", "x": [62], "y": -8, "width": 15}
+      {"kind": "RJ45", "interface": "console", "x": [62], "y": 8, "width": 15},
+      {"kind": "RJ45", "interface": "MGMT", "x": [62], "y": -8, "width": 15}
     ],
     "reset": [75, -10, 1.8, 0.5],
     "vents": "diagonal",

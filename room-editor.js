@@ -5,7 +5,7 @@ import {$,mm,number,quantity,svg} from './ui.js';
 import {setupRunway,runwayPlan} from './runway-editor.js';
 import {fragment} from './navigation.js';
 import {graphics} from './graphics.js';
-import {newBay,isBay} from './rack.js';
+import {newBay,isBay,displayName} from './rack.js';
 import {odf,linkedIds,rackRow,fitManagers,managerSize,checkRoom,newRoom,footprint,readRoom,roomFile,firstFree,projectionWarnings,faces} from './room.js';
 
 // Count standalone racks separately from distribution frames.
@@ -26,7 +26,8 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
   const trace=cableInspector($('room-stage'),link=>{
     if (!isPlan()) view?.highlight(link);
     plan.querySelectorAll('.cable-route').forEach(route=>{
-      route.classList.toggle('traced',!!link && route.dataset.index===String(links.indexOf(link)));
+      const drawn=links[Number(route.dataset.index)];
+      route.classList.toggle('traced',!!link && (link===drawn || !!link.splices?.some(s=>s.cable===drawn?.cable)));
     });
   });
   // Show room feedback without replacing the current selection.
@@ -199,7 +200,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     $('odf-inspector').hidden=!p.odf;
     if (p.odf) {
       const totals=p.bays.map(id=>racks.get(id).items.reduce((n,item)=>n+(item.cassettes?.filter(Boolean).length ?? 0),0));
-      $('odf-totals').textContent='Cassettes · '+totals[0]+' left · '+totals[1]+' right';
+      $('odf-totals').textContent='Cassettes · '+totals[0]+' Incoming · '+totals[1]+' Outgoing';
       $('odf-doors').replaceChildren(...odf.doors.map((door,i)=>{
         const label=document.createElement('label');
         const input=document.createElement('input');
@@ -303,7 +304,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     const used=new Set(room().places.flatMap(linkedIds));
     const available=[...racks].filter(([id,r])=>isBay(r) && !used.has(id));
     for (const select of [f.left,f.right]) {
-      select.replaceChildren(new Option('Create new bay',''),...available.map(([id,r])=>new Option(r.name,id)));
+      select.replaceChildren(new Option('Create new bay',''),...available.map(([id,r])=>new Option(displayName(r),id)));
     }
     $('odf-dialog').showModal();
   };
@@ -316,7 +317,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
       const created=new Map();
       const bays=[f.left,f.right].map((field,i)=>{
         if (field.value) return field.value;
-        const name=label+(i?' right':' left');
+        const name=label+(i?' Outgoing':' Incoming');
         if ([...racks.values()].some(r=>r.name===name)) throw Error('Select the existing bay or choose another frame name.');
         const id=crypto.randomUUID();
         created.set(id,newBay(name));

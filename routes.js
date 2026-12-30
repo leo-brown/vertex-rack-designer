@@ -1,5 +1,7 @@
-import {fibre,fibrePorts,portKey} from './cables.js';
-import {baseHeight,frameHeight} from './rack.js';
+import {fibre,cableSpec,portKey} from './cables.js';
+import {connectionPorts,forMode} from './ports.js';
+import {frameSpec} from './catalog.js';
+import {baseHeight,frameHeight,displayName} from './rack.js';
 import {profile,radius} from './runway.js';
 
 // Keep all path calculations in millimetres, independent of the display renderer.
@@ -19,27 +21,32 @@ function curve(a,b,c,d,steps=20) {
 const offset=([x,y,z],[dx,dz],n,h=0)=>[x+n*dx,y+h,z+n*dz];
 
 // Convert the rack's mounting origin to room coordinates, including quarter turns.
-function transform(rack,place) {
+function transform(rack,place,index) {
   const turn=place?.turn??0;
   const [s,c]=[[0,1],[1,0],[0,-1],[-1,0]][turn];
-  const x=place?place.x+(s?rack.depth:rack.width)/2:0;
-  const z=place?place.z+(s?rack.width:rack.depth)/2:0;
+  // Match the bay offsets inside a rotated optical distribution frame.
+  const frame=place?.odf?frameSpec.odf:rack;
+  const dx=place?.odf?(index-.5)*(frame.width-rack.width):0;
+  const dz=place?.odf?(rack.depth-frame.depth)/2:0;
+  const x=place?place.x+(s?frame.depth:frame.width)/2+c*dx+s*dz:0;
+  const z=place?place.z+(s?frame.width:frame.depth)/2-s*dx+c*dz:0;
   const y=place?baseHeight(rack):0;
   return {
     // Transform a local point and preserve its height relative to U1.
     world:([a,b,d])=>[x+c*a+s*d,y+b,z-s*a+c*d],
     // Undo the room rotation for a cable cropped to a single rack.
     local:([a,b,d])=>[c*(a-x)-s*(d-z),b-y,s*(a-x)+c*(d-z)],
+    odf:place?.odf?place:null,index,dx,dz,
     width:rack.width,normal:[s,c],top:y+frameHeight(rack)-baseHeight(rack)
   };
 }
 
 // Resolve each end afresh on every layout change. Never retarget a replacement at the same U.
-function endpoint(port,frame) {
+function endpoint(port,frame,termination) {
   if (!port) return null;
   const normal=frame.normal.map(v=>v*port.sign);
   const point=frame.world(port.point);
-  return {...port,frame,point,normal,boot:offset(point,normal,fibre.bootLength)};
+  return {...port,termination,frame,point,normal,boot:offset(point,normal,fibre.bootLength)};
 }
 
 // Unroll the U from the left arm through two quarter circles to the right arm.
@@ -124,48 +131,148 @@ export function shortestRunway(runway,a,b) {
   return points.concat(last.reverse());
 }
 
+// Route opposite-facing ports around the nearer side of the rack.
+function aroundSide(a,b) {
+  const {frame}=a;
+  const x=frame.local(a.boot)[0]+frame.local(b.boot)[0];
+  const side=(x<0?-1:1)*(frame.width/2+45);
+  function tail(p) {
+    const [,y,z]=frame.local(p.boot);
+    const edge=frame.world([side,y,z]);
+    return curve(p.boot,offset(p.boot,p.normal,105),offset(edge,p.normal,100),edge);
+  }
+  return tail(a).concat(tail(b).reverse());
+}
+
+// A direct overhead span is an estimate where no dedicated tray is modelled.
+function overhead(a,b,room) {
+  const y=Math.min(room.height-20,Math.max(a.frame.top,b.frame.top)+80);
+  function rise(p) {
+    const end=offset(p.boot,p.normal,80,y-p.boot[1]);
+    return curve(p.boot,offset(p.boot,p.normal,100),offset(end,p.normal,0,-60),end);
+  }
+  const start=rise(a),stop=rise(b);
+  const left=start.at(-1),right=stop.at(-1);
+  return start.concat(curve(left,offset(left,a.normal,0,25),offset(right,b.normal,0,25),right).slice(1,-1),stop.reverse());
+}
+
 // A local patch cord hangs in front of its equipment and never visits the ceiling.
 function patch(a,b) {
+  if (distance(a.normal,b.normal)>0) return aroundSide(a,b);
   const sag=Math.min(180,50+distance(a.boot,b.boot)*.18);
   return curve(a.boot,offset(a.boot,a.normal,120,-sag),offset(b.boot,b.normal,120,-sag),b.boot,40);
 }
 
+// Choose the closest central spool to the midpoint of the two trays.
+// Work in frame coordinates so a rotated ODF follows exactly the same path.
+function spoolPatch(a,b) {
+  if (a.frame.index===1) return spoolPatch(b,a).reverse();
+  const {spools,depth}=frameSpec.odf;
+  const column=spools.columns.find(c=>c.x===0);
+  const middle=(a.point[1]+b.point[1])/2;
+  const level=Math.max(0,Math.min(column.count-1,Math.round((middle-column.first)/column.pitch)));
+  const y=column.first+level*column.pitch;
+  const r=spools.radius+9,z=17-depth/2+spools.length*.8;
+  const {frame}=a;
+  const arc=Array.from({length:33},(_,i)=>{
+    const angle=Math.PI*i/32;
+    return frame.world([-r*Math.cos(angle)-frame.dx,y-frameSpec.odf.baseHeight+r*Math.sin(angle),z-frame.dz]);
+  });
+  // Approach the outside of the drum tangentially and turn back down.
+  function lead(p,end) {
+    return curve(p.boot,offset(p.boot,p.normal,100),offset(end,p.normal,0,-75),end);
+  }
+  return lead(a,arc[0]).concat(arc.slice(1,-1),lead(b,arc.at(-1)).reverse());
+}
+
 // Keep unavailable links editable after equipment or the runway has been removed.
-function route(cable,ports,room) {
+function route(cable,lookup,room,localName) {
+  const spec=cableSpec(cable);
+  const ports=spec.ends.map(end=>{
+    const found=lookup.get(portKey(end));
+    if (!found) return null;
+    const port=forMode(found.port,spec.mode);
+    return endpoint(port,found.frame,end.termination);
+  });
   const [a,b]=ports;
-  const result={cable,ports,room};
-  if (!a || !b) return {...result,error:'Device missing · reconnect or remove'};
-  if (!room && distance(a.normal,b.normal)>0) return {...result,error:'Choose ports on the same face'};
-  const points=room?(room.runway && shortestRunway(room.runway,a,b)):patch(a,b);
+  const result={cable,ports,room,localName};
+  if (!a || !b) return {...result,error:'Device or port missing · reconnect or remove'};
+  if (ports.some(p=>p.type!==spec.type || (p.fixed && p.fixed!==p.termination)))
+    return {...result,error:'Incompatible cable end · reconnect or remove'};
+  if (spec.type==='bundle') {
+    const tray=ports.find(p=>p.role==='cassette');
+    if (!room || tray?.frame.index!==1 || !ports.some(p=>p.role==='modular'))
+      return {...result,error:'Choose an Outgoing cassette and a rack module.'};
+  }
+  const internal=room && a.frame.odf && a.frame.odf===b.frame.odf && spec.type==='fibre';
+  const direct=room && (spec.type==='ethernet' || (!room.runway && cable.type!==fibre.id));
+  let points,via;
+  if (!room) points=patch(a,b);
+  else if (internal) { points=spoolPatch(a,b); via='ODF spools'; }
+  else if (direct) { points=overhead(a,b,room); via='direct overhead'; }
+  else { points=room.runway && shortestRunway(room.runway,a,b); via='overhead runway'; }
   if (!points) return {...result,error:'Fit a runway with at least two exits'};
   const used=Math.round(pathLength(points)+2*fibre.bootLength);
-  return {...result,points,used,spare:cable.length-used};
+  return {...result,via,points,used,spare:cable.length-used};
+}
+
+// Store each physical position once, then resolve only the linked endpoints.
+function indexPorts(lookup,rack,frame,id) {
+  for (const port of connectionPorts(rack,id)) if (port.end.device) {
+    if (id!==undefined) port.title=[displayName(rack),port.device,port.label].join(' · ');
+    lookup.set(portKey(port.end),{port,frame});
+  }
 }
 
 // Resolve local patch cords in either rack coordinates or a room placement.
-function localRoutes(rack,place) {
-  const frame=transform(rack,place);
-  const ports=fibrePorts(rack);
-  return (rack.cables??[]).map(cable=>({
-    ...route(cable,cable.ends.map(e=>endpoint(ports.find(p=>portKey(p.end)===portKey(e)),frame))),
-    localName:rack.name
-  }));
+function localRoutes(rack,frame=transform(rack)) {
+  if (!rack.cables?.length) return [];
+  const lookup=new Map();
+  indexPorts(lookup,rack,frame);
+  return rack.cables.map(cable=>route(cable,lookup,undefined,displayName(rack)));
 }
 
-// Derive inter-rack routes directly from the current placements and port geometry.
-export function roomRoutes(room,racks) {
-  const routes=[];
-  const ports=new Map();
-  for (const place of room.places) {
-    if (!place.id) continue;
-    const rack=racks.get(place.id);
-    if (rack.cables?.length) routes.push(...localRoutes(rack,place));
-    if (!room.cables?.length) continue;
-    const frame=transform(rack,place);
-    for (const p of fibrePorts(rack,place.id)) if (p.end.device)
-      ports.set(portKey(p.end),endpoint(p,frame));
+// Splices preserve fibre numbers across a bundle. Store only derived trace
+// information on routes, never additional edges in the saved layout.
+function traceSplices(routes) {
+  const splices=new Map();
+  for (const link of routes) {
+    if (link.error || link.cable.type!=='bundle') continue;
+    for (const [i,port] of link.ports.entries()) {
+      const other=link.ports[1-i];
+      for (let n=1;n<=24;n++) {
+        const key=portKey({...port.end,bank:'panel',port:(port.end.port-1)*24+n});
+        splices.set(key,{other,n,cable:link.cable});
+      }
+    }
   }
-  for (const cable of room.cables??[]) routes.push(route(cable,cable.ends.map(e=>ports.get(portKey(e))),room));
+  for (const link of routes) {
+    if (link.error || link.cable.type!=='fibre') continue;
+    for (const port of link.ports) {
+      const splice=splices.get(portKey({...port.end,rack:port.frame.rackId}));
+      if (!splice) continue;
+      const {n,other,cable}=splice;
+      const fibres=link.cable.mode==='duplex'?n+'–'+(n+1):String(n);
+      (link.splices??=[]).push({cable,title:other.title+' · '+fibres});
+    }
+  }
+}
+
+// Include both linked ODF bays using the same reference system as the editor.
+export function roomRoutes(room,racks) {
+  const routes=[],lookup=new Map();
+  const linked=new Set(room.cables?.flatMap(c=>c.ends.map(end=>end.rack)));
+  for (const place of room.places) {
+    const ids=place.bays??(place.id?[place.id]:[]);
+    ids.forEach((id,index)=>{
+      const rack=racks.get(id),frame=transform(rack,place,index);
+      frame.rackId=id;
+      routes.push(...localRoutes(rack,frame));
+      if (linked.has(id)) indexPorts(lookup,rack,frame,id);
+    });
+  }
+  for (const cable of room.cables??[]) routes.push(route(cable,lookup,room));
+  traceSplices(routes);
   return routes;
 }
 
@@ -175,7 +282,11 @@ export function rackRoutes(id,racks,rooms) {
   for (const room of rooms) {
     if (!room.cables?.some(c=>c.ends.some(e=>e.rack===id))) continue;
     for (const link of roomRoutes(room,racks)) {
-      if (!link.room) continue;
+      if (!link.room) {
+        const local=routes.find(r=>r.cable===link.cable);
+        if (local && link.splices) local.splices=link.splices;
+        continue;
+      }
       const index=link.cable.ends.findIndex(e=>e.rack===id);
       if (index<0) continue;
       const p=link.ports[index],partial={...link,points:null,remote:true};
@@ -195,7 +306,7 @@ export function rackRoutes(id,racks,rooms) {
           points.push(point);
         }
         partial.points=points;
-        partial.plugs=[endpoint({...p,point:p.frame.local(p.point)},transform(rack))];
+        partial.plugs=[endpoint({...p,point:p.frame.local(p.point)},transform(rack),p.termination)];
       }
       routes.push(partial);
     }

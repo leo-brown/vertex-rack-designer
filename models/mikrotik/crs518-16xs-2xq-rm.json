@@ -18,15 +18,15 @@
     "ports": [
       {"kind": "QSFP28", "interface": "QSFP28", "speed": "100G", "x": [-193, -167], "y": -9, "width": 19},
       {
-        "kind": "stack",
+        "kind": "stack", "interface": "SFP28",
         "x": [-138, -116.8, -95.6, -74.4, -53.2, -32, -10.8, 10.4],
         "y": 7,
         "width": 14,
         "numbering": "below",
         "topLabel": 1
       },
-      {"kind": "RJ45", "x": [38], "y": 7.6, "width": 15},
-      {"kind": "RJ45", "x": [38], "y": -7.6, "width": 15}
+      {"kind": "RJ45", "interface": "console", "x": [38], "y": 7.6, "width": 15},
+      {"kind": "RJ45", "interface": "MGMT", "x": [38], "y": -7.6, "width": 15}
     ],
     "usb": {"x": 60, "y": -6, "width": 8.4, "offset": 1},
     "vents": "chevrons",

@@ -1,10 +1,10 @@
 import * as T from '../vendor/three.module.js';
 import {batteryPair} from '../mounting.js';
 import {devices} from '../catalog.js';
-import {fibre} from '../cables.js';
+import {cableSpec,fibre} from '../cables.js';
 
-// Seat a QSFP optic and the paired blue LC boots along the outward port normal.
-function plug(group,port) {
+// Model the installed termination along the actual face normal, including rear ports.
+function plug(group,port,spec) {
   const body=new T.Group();
   body.position.fromArray(port.point);
   body.rotation.y=Math.atan2(...port.normal);
@@ -14,18 +14,47 @@ function plug(group,port) {
     mesh.position.set(x,y,z);
     body.add(mesh);
   }
-  block(0,0,9,17.8,8.4,12,0x98a9b8);
-  block(0,0,15,15,7,2,0x17263a);
-  for (const sign of [-1,1]) {
-    block(sign*3.2,0,22,5.8,6,14,fibre.connector);
-    block(sign*3.2,3.3,22,3,1,10,0x87beef);
-    block(sign*3.2,0,33,5,5,9,fibre.connector);
-    block(sign*2,0,43,3.8,4,12,0x254f9c);
+  if (spec.type==='ethernet') {
+    block(0,0,8,11.6,8,14,0xa7bcc7);
+    for (let i=0;i<8;i++) block(i-3.5,3.9,6,.55,.6,8,0xc7a250);
+    block(0,-4.6,13,4,1.5,16,0xc6d8df);
+    block(0,0,22,12,10,16,spec.jacket);
+    for (let i=0;i<5;i++) block(0,0,31+4*i,10-i*.7,9-i*.5,3.8,spec.jacket);
+  } else if (spec.type==='bundle') {
+    // Bare fibres enter a tray through a strain relief, without a patch plug.
+    block(0,0,5,12,11,10,0x343a46);
+    block(0,0,13,9,8,8,0x202730);
+  } else {
+    const sc=port.termination.startsWith('SC');
+    const colour=port.termination.endsWith('APC')?0x1aab62:fibre.connector;
+    const panel=port.end.bank==='panel';
+    const start=panel?0:15;
+    if (!panel) {
+      const w=port.width-1;
+      block(0,0,8,w,8.4,14,0x98a9b8);
+      block(0,0,15,w-1,7,2,0x17263a);
+    }
+    for (const side of spec.mode==='simplex'?[0]:[-1,1]) {
+      const x=side*(sc?6.2:3.2);
+      block(x,0,start+7,sc?11:5.8,sc?8:6,14,colour);
+      block(x,sc?4.3:3.3,start+7,sc?5:3,1,10,colour);
+      block(x,0,start+18,sc?8:5,5,9,colour);
+      block(x,0,start+26,sc?7:4,4,8,0x25374e);
+    }
+  }
+  // Continue the jacket through the tail of the boot.
+  const radius=spec.diameter/2;
+  const tail=spec.type==='bundle'?16:spec.type==='ethernet'?44:port.end.bank==='panel'?29:43;
+  for (const sign of spec.mode==='duplex'?[-1,1]:[0]) {
+    const x=sign*(port.termination?.startsWith('SC')?6.2:3.2);
+    const line=new T.LineCurve3(new T.Vector3(x,0,tail),new T.Vector3(sign*radius,0,fibre.bootLength+1));
+    const mesh=new T.Mesh(new T.TubeGeometry(line,2,radius,8,false),new T.MeshStandardMaterial({color:spec.jacket}));
+    body.add(mesh);
   }
   group.add(body);
 }
 
-// Sweep two jackets along the shared route and keep both connectors independently positioned.
+// Sweep one or two jackets along the shared route and keep both connectors independently positioned.
 export function cableMeshes(routes) {
   const group=new T.Group();
   group.userData.links=routes;
@@ -33,14 +62,16 @@ export function cableMeshes(routes) {
     const {points,ports,plugs=ports}=link;
     const start=group.children.length;
     if (!points || points.length<2) continue;
-    for (const p of plugs) plug(group,p);
+    const spec=cableSpec(link.cable);
+    for (const p of plugs) plug(group,p,spec);
     const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
     const segments=Math.max(32,Math.min(600,points.length*2));
     const {normals}=path.computeFrenetFrames(segments,false);
-    for (const sign of [-1,1]) {
-      const strand=new T.CatmullRomCurve3(normals.map((n,i)=>path.getPointAt(i/segments).addScaledVector(n,sign*1.65)));
-      const material=new T.MeshStandardMaterial({color:fibre.jacket,emissive:0x604000,roughness:.65});
-      group.add(new T.Mesh(new T.TubeGeometry(strand,segments,1.6,8,false),material));
+    const radius=spec.diameter/2;
+    for (const sign of spec.mode==='duplex'?[-1,1]:[0]) {
+      const strand=sign===0?path:new T.CatmullRomCurve3(normals.map((n,i)=>path.getPointAt(i/segments).addScaledVector(n,sign*radius)));
+      const material=new T.MeshStandardMaterial({color:spec.jacket,emissive:spec.jacket,emissiveIntensity:.2,roughness:.65});
+      group.add(new T.Mesh(new T.TubeGeometry(strand,segments,radius,8,false),material));
     }
     for (const part of group.children.slice(start))
       part.traverse(mesh=>{if (mesh.isMesh) mesh.userData.link=link;});
@@ -99,8 +130,11 @@ export function pickCable(ray,group,camera,height,pixels,limit=Infinity) {
 export function highlightCable(group,link) {
   group?.traverse(mesh=>{
     if (!mesh.isMesh || mesh.geometry.type!=='TubeGeometry') return;
-    const selected=!!link && mesh.userData.link===link;
-    mesh.material.color.set(selected?'#00e5ff':fibre.jacket);
-    mesh.material.emissive.set(selected?0x009bab:0x604000);
+    const selected=!!link && (mesh.userData.link===link ||
+      link.splices?.some(s=>s.cable===mesh.userData.link.cable));
+    const jacket=cableSpec(mesh.userData.link.cable).jacket;
+    mesh.material.color.set(selected?'#00e5ff':jacket);
+    mesh.material.emissive.set(selected?'#009bab':jacket);
+    mesh.material.emissiveIntensity=selected?1:.2;
   });
 }

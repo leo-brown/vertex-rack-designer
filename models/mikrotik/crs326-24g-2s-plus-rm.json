@@ -23,8 +23,8 @@
         "y": 7.6,
         "width": 15
       },
-      {"kind": "stack", "x": [32], "y": 7, "width": 14},
-      {"kind": "RJ45", "x": [72], "y": 0, "width": 15, "labels": ["Console"]}
+      {"kind": "stack", "interface": "SFP+", "x": [32], "y": 7, "width": 14},
+      {"kind": "RJ45", "interface": "console", "x": [72], "y": 0, "width": 15, "labels": ["Console"]}
     ],
     "reset": [108, 0, 1.8, 0.8],
     "powerLight": [98, 0],

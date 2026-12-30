@@ -1,3 +1,4 @@
+import {pairCentre} from '../ports.js';
 import * as T from '../vendor/three.module.js';
 import {frameSpec} from '../catalog.js';
 import {builder,black,metal} from './parts.js';
@@ -57,13 +58,18 @@ export function cassette({box,add,disk},device,cassettes=[]) {
     }
   }
   // Cassette occupancy is recorded bottom to top. The face represents
-  // an installed tray without assuming a particular connector population.
+  // an installed tray with pairs centred on the cassette label strip.
   cassettes.forEach((fitted,i)=>{
     if (!fitted) return;
     const y=5-h+(i+.5)*step;
     box(sign*2,y,-137,290,step-4,198,0x444c55);
     box(sign*4,y,-25,302,step-2,22,black);
     box(sign*36,y,-13,214,step-4,3,device.geometry.labels[fitted]);
+    for (let j=0;j<device.geometry.pairs;j++) {
+      const x=pairCentre(device.geometry,sign*36,j);
+      box(x,y,-8.5,13.2,8,6,fitted==='green'?0x227954:0x24559b);
+      for (const dx of [-3.2,3.2]) box(x+dx,y,-5,5.2,5,1,black);
+    }
     disk(sign*135,y,-11,3,1.5,0x5880a9);
     box(-sign*103,y,-13,48,step-8,3,0x35383a);
     for (const offset of [90,110]) box(-sign*offset,y,-11,10,step-11,3,black);

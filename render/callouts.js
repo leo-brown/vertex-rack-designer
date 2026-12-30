@@ -36,7 +36,7 @@ export function callouts(canvas,camera) {
     for (const tag of tags) {
       const p=tag.position.clone().project(camera);
       if (Math.abs(p.z)>1) continue;
-      boxes.push({left:w*(1+p.x)/2-18,cy:h*(1-p.y)/2,width:36});
+      boxes.push({left:w*(1+p.x)/2-43,cy:h*(1-p.y)/2,width:86});
     }
     for (const {item,parent,index,centre,edge} of anchors) {
       const p=centre.clone(),q=edge.clone();
@@ -75,8 +75,11 @@ export function callouts(canvas,camera) {
       ctx.moveTo(anchor,y);
       ctx.lineTo(end-sign*12,cy);
       ctx.lineTo(end,cy);
-      ctx.strokeStyle='#2a597e';
-      ctx.lineWidth=1.4;
+      ctx.strokeStyle='#fffffff0';
+      ctx.lineWidth=3;
+      ctx.stroke();
+      ctx.strokeStyle='#29425f';
+      ctx.lineWidth=1.2;
       ctx.stroke();
       ctx.beginPath();
       ctx.arc(anchor,y,3,0,Math.PI*2);
@@ -86,8 +89,9 @@ export function callouts(canvas,camera) {
     }
     for (const {left,cy,width,item} of placed) {
       ctx.beginPath();ctx.roundRect(left,cy-11,width,22,6);
-      ctx.fillStyle=item===selected?'#1c57ba':'#142f4df2';ctx.fill();
-      ctx.fillStyle='white';ctx.fillText(item.label,left+9,cy);
+      ctx.fillStyle=item===selected?'#d7ebff':'#fcfdff';ctx.fill();
+      ctx.strokeStyle=item===selected?'#1553a7':'#223950';ctx.lineWidth=1;ctx.stroke();
+      ctx.fillStyle='#102942';ctx.fillText(item.label,left+9,cy);
     }
   };
 }

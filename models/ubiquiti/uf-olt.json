@@ -25,10 +25,10 @@
     "ink": "#e2e5ed",
     "cover": "slotted",
     "ports": [
-      {"kind": "stack", "x": [24.6, 53.4, 81.9, 110.4], "y": 7, "width": 14, "lights": false},
-      {"kind": "stack", "x": [147], "y": 7, "width": 14, "lights": false},
-      {"kind": "RJ45", "x": [184], "y": 7, "width": 15, "labels": ["CONSOLE"], "labelY": 18},
-      {"kind": "RJ45", "x": [184], "y": -7, "width": 15, "labels": ["MGMT"], "labelY": 18}
+      {"kind": "stack", "interface": "PON", "x": [24.6, 53.4, 81.9, 110.4], "y": 7, "width": 14, "lights": false},
+      {"kind": "stack", "interface": "SFP+", "x": [147], "y": 7, "width": 14, "lights": false},
+      {"kind": "RJ45", "interface": "console", "x": [184], "y": 7, "width": 15, "labels": ["CONSOLE"], "labelY": 18},
+      {"kind": "RJ45", "interface": "MGMT", "x": [184], "y": -7, "width": 15, "labels": ["MGMT"], "labelY": 18}
     ],
     "indicators": [{"x": -133, "count": 8, "spacing": 7}, {"x": -63, "count": 2, "spacing": 7}],
     "rules": [[-133, 4.25, 19, 0.45], [-103, 4.25, 19, 0.45], [-133, 3, 0.45, 1.5], [-84.45, 3, 0.45, 1.5]],

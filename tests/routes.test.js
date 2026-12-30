@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {fibre,fibrePorts,readCables} from '../cables.js';
+import {connectionPorts} from '../ports.js';
+import {fibre,readCables} from '../cables.js';
 import {rackRoutes,roomRoutes,pathLength} from '../routes.js';
 import {newRack,readLayout,move,frameHeight,baseHeight,removeDevice} from '../rack.js';
 import {newRoom,roomFile,readRoom,checkRoom} from '../room.js';
@@ -82,7 +83,7 @@ test('local patching works without a runway and occupies its ports in room view'
   const rack=racks.get('alpha');
   const ends=['one','two'].map(device=>({device,port:1}));
   rack.cables=[{type:fibre.id,length:100,ends}];
-  assert.equal(fibrePorts(rack).length,4);
+  assert.equal(connectionPorts(rack).filter(p=>p.type==='fibre').length,32);
   const [patch]=rackRoutes('alpha',racks,[]);
   assert.ok(patch.spare<0);
   assert.deepEqual(readLayout({version:1,rack}),rack);

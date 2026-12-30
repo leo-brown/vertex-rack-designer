@@ -27,6 +27,7 @@
   },
   "geometry": {
     "kind": "modular",
+    "termination": "LC/APC",
     "pairs": 12,
     "spacing": 14.8,
     "latch": "#17448d",

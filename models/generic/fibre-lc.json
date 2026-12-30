@@ -10,6 +10,7 @@
   "units": 1,
   "geometry": {
     "kind": "patch",
+    "termination": "LC/UPC",
     "adapter": "#1754a9",
     "opening": "#092950",
     "rows": 3,

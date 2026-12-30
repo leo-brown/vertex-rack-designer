@@ -127,13 +127,16 @@ export function roomView(canvas,onSelect,onOpen,inspectCable) {
     const c=document.createElement('canvas');
     c.width=512; c.height=128;
     const ctx=c.getContext('2d');
-    ctx.font='bold 61px sans-serif';
-    const width=Math.min(506,ctx.measureText(text).width+86);
-    ctx.fillStyle=reserved?'#96600c':'#142d4b';
+    ctx.font='bold 68px sans-serif';
+    const width=Math.min(502,ctx.measureText(text).width+86);
+    ctx.fillStyle=reserved?'#fff3cf':'#fcfdff';
     ctx.beginPath();
     ctx.roundRect(256-width/2,7,width,114,26);
     ctx.fill();
-    ctx.fillStyle='#ffffff';
+    ctx.strokeStyle=reserved?'#785016':'#223950';
+    ctx.lineWidth=6;
+    ctx.stroke();
+    ctx.fillStyle='#102942';
     ctx.textAlign='center';
     ctx.textBaseline='middle';
     ctx.fillText(text,256,66,430);
@@ -151,7 +154,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable) {
 
   // Adjust the label scale for the current view.
   function scaleTags() {
-    const size=17/Math.max(300,canvas.clientHeight);
+    const size=22/Math.max(300,canvas.clientHeight);
     for (const tag of tags) tag.scale.set(size*4,size,1);
   }
 
@@ -265,10 +268,14 @@ export function roomView(canvas,onSelect,onOpen,inspectCable) {
         block(x,8,z,b.width,12,b.depth,0xe2a138);
         block(x,15,z,Math.max(1,b.width-32),4,Math.max(1,b.depth-32),0xffe3a6);
       }
-      const title=r || p.odf?b.name:b.name+' · '+p.width+' mm';
-      const label=badge(title,x,b.height+120,z,!r && !p.odf);
-      label.userData.index=i;
-      label.visible=showLabels;
+      // Keep the two bay names on the correct side after rotating the ODF.
+      const titles=p.odf?['Incoming','Outgoing']:[r?b.name:b.name+' · '+p.width+' mm'];
+      titles.forEach((title,j)=>{
+        const dx=p.odf?(j-.5)*(odf.width-odf.bay.width):0,angle=p.turn*Math.PI/2;
+        const label=badge(title,x+dx*Math.cos(angle),b.height+(p.odf?-40:120),z-dx*Math.sin(angle),!r && !p.odf);
+        label.userData.index=i;
+        label.visible=showLabels;
+      });
     });
     scaleTags();
     select(selected);

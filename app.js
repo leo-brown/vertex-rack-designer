@@ -7,7 +7,7 @@ import {linkedIds,odf} from './room.js';
 import {setupRooms} from './room-editor.js';
 import {openWorkspace} from './workspace.js';
 import {devices,deviceFor,defaultDevice,variantsFor} from './catalog.js';
-import {removeDevice,setBatteryLead,growRack,setSecondPsu,newRack,limits,setModule,validate,insert,move,readLayout} from './rack.js';
+import {displayName,removeDevice,setBatteryLead,growRack,setSecondPsu,newRack,limits,setModule,validate,insert,move,readLayout} from './rack.js';
 import {batteryPair,address,itemAt,sideOf,facing,span,clearance,isComms,isBay,commsWidth,postDepth,freeUnit,innerOffset} from './mounting.js';
 import {showContents,showCassettes,showDevice,showPower} from './rack-panel.js';
 import {graphics} from './graphics.js';
@@ -218,6 +218,7 @@ function start(storage) {
         racks[index]=next;
         save();
         moduleTotal();
+        refreshConnections();
         if (event?.target===text) view?.updateLabels(current());
         else view?.update(rack(),current(),socket);
       }
@@ -266,7 +267,7 @@ function start(storage) {
     historyButtons();
     const r = rack();
     const item = current();
-    $('rack-title').textContent = r.name;
+    $('rack-title').textContent = displayName(r);
     $('dimensions').textContent = `${r.units}U  ·  ${r.width} × ${r.depth} mm`;
     $('rack-style').textContent = styleName(r);
     $('spacing-label').textContent = isComms(r) ? 'Post depth' : 'Rail spacing';
@@ -317,7 +318,7 @@ function start(storage) {
       image.height=320;
       image.setAttribute('aria-hidden','true');
       const name = document.createElement('strong');
-      name.textContent = layout.name;
+      name.textContent = displayName(layout);
       const meta = document.createElement('span');
       meta.textContent = `${styleName(layout)} · ${layout.units}U · ${layout.width} × ${layout.depth} mm · ${quantity(layout.items.length,'device')}`;
       card.append(image,name,meta);

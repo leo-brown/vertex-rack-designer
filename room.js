@@ -1,4 +1,4 @@
-import {readCables} from './cables.js';
+import {readCables,reserve} from './cables.js';
 import {readRunway,checkRunway} from './runway.js';
 import {projections} from './mounting.js';
 import {frameSpec,managerFor} from './catalog.js';
@@ -76,10 +76,12 @@ export function checkRoom(room,racks) {
   }
   if (room.cables!==undefined) {
     const cables=readCables(room.cables,id=>id);
-    for (const {ends} of cables) for (const end of ends) {
-      if (!ids.has(end.rack)) throw Error('Remove or reconnect the fibre before removing its rack.');
-      if (racks.get(end.rack).cables?.some(c=>c.ends.some(e=>e.device===end.device && e.port===end.port)))
-        throw Error('The port already has a cable in its rack.');
+    const occupied=new Set();
+    for (const id of ids) for (const local of racks.get(id).cables??[]) reserve(occupied,local,id);
+    for (const cable of cables) {
+      if (cable.ends.some(end=>!ids.has(end.rack))) throw Error('Remove or reconnect the cable before removing its rack.');
+      try { reserve(occupied,cable); }
+      catch { throw Error('The port already has a cable in its rack.'); }
     }
   }
   checkRunway(room,boxes);

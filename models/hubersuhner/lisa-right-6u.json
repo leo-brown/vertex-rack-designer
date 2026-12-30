@@ -12,6 +12,7 @@
   "sockets": [],
   "geometry": {
     "kind": "cassette",
+    "pairs": 12,
     "hand": "right",
     "levels": 12,
     "guideLevels": 24,

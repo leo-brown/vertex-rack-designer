@@ -17,14 +17,14 @@
     "cover": "slotted",
     "ports": [
       {
-        "kind": "stack",
+        "kind": "stack", "interface": "SFP+",
         "x": [-198.6, -184.1, -169.6, -155.1, -135.6, -121.1, -106.6, -92.1, -72.6, -58.1, -43.6, -29.1],
         "y": 7,
         "width": 12.7
       },
-      {"kind": "stack", "x": [-4], "y": 7, "width": 19},
-      {"kind": "RJ45", "x": [21], "y": 7, "width": 15, "labels": ["Console"], "labelY": 16},
-      {"kind": "RJ45", "x": [21], "y": -7, "width": 15, "labels": ["Mgmt"], "labelY": 16}
+      {"kind": "stack", "interface": "QSFP+", "x": [-4], "y": 7, "width": 19},
+      {"kind": "RJ45", "interface": "console", "x": [21], "y": 7, "width": 15, "labels": ["Console"], "labelY": 16},
+      {"kind": "RJ45", "interface": "MGMT", "x": [21], "y": -7, "width": 15, "labels": ["Mgmt"], "labelY": 16}
     ],
     "usb": {"x": 43, "y": -5, "width": 9, "offset": 0},
     "reset": [48, -8],
