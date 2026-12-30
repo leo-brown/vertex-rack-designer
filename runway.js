@@ -12,7 +12,7 @@ export function newRunway(room,boxes) {
   const tallest=Math.max(0,...boxes.map(b=>b.height));
   return {
     left:margin,right:room.width-margin,back:margin,end:room.depth-margin,
-    width,base:Math.max(tallest+profile.bracketHeight,room.height-350),
+    width,base:Math.max(Math.ceil(tallest+profile.jointHeight),room.height-350),supports:false,
     centre:null,crossDrops:[],sideDrops:[]
   };
 }
@@ -20,8 +20,9 @@ export function newRunway(room,boxes) {
 export function readRunway(input) {
   if (!input || !Array.isArray(input.crossDrops) || !Array.isArray(input.sideDrops))
     throw Error('Invalid fibre runway.');
-  const {left,right,back,end,width,base,centre,crossDrops,sideDrops}=input;
-  return {left,right,back,end,width,base,centre,crossDrops:[...crossDrops],sideDrops:[...sideDrops]};
+  const {left,right,back,end,width,base,centre,crossDrops,sideDrops,supports=false}=input;
+  if (typeof supports!=='boolean') throw Error('Invalid runway support setting.');
+  return {left,right,back,end,width,base,centre,supports,crossDrops:[...crossDrops],sideDrops:[...sideDrops]};
 }
 
 // Straight runs stop at tangents. Leave room for the two downward bends
@@ -37,40 +38,62 @@ export function straights(r) {
   ];
 }
 
-export function checkRunway(room,boxes) {
-  if (room.runway===undefined) return;
-  const r=readRunway(room.runway);
-  const {left,right,back,end,width,base,centre,crossDrops,sideDrops}=r;
-  const {height,dropRise,dropWidth,bracketHeight,waterfall}=profile;
-  if (![left,right,back,end,width,base].every(Number.isInteger) || width<120 || width>600)
-    throw Error('Use whole millimetres and a channel width of 120–600 mm.');
-  if (left<width/2+40 || right>room.width-width/2-40 || back<width/2+40 || end>room.depth || back+width/2+profile.dropReach+dropRise>room.depth)
-    throw Error('Keep the runway and suspension brackets inside the room.');
-  if (base<=waterfall || base+height+dropRise+profile.wall>room.height)
-    throw Error('Leave room for the tray and curved exits below the ceiling.');
-  if (centre!==null && !Number.isInteger(centre)) throw Error('Enter a whole number for the paired drop.');
-  const runs=straights(r);
-  if (runs.some(s=>s.stop-s.start<150))
-    throw Error('Leave at least 150 mm of straight channel between bends.');
-  for (const [drops,cross] of [[crossDrops,true],[sideDrops,false]]) {
-    const allowed=runs.filter(s=>(s.x===null)===cross);
-    const margin=dropWidth/2+10;
-    if (drops.length>Math.max(room.width,room.depth)/dropWidth || drops.some(d=>!Number.isInteger(d) ||
-        !allowed.some(s=>d>=s.start+margin && d<=s.stop-margin)))
-      throw Error('Place each exit on straight channel, at least '+margin+' mm from bends and ends.');
-    const sorted=[...drops].sort((a,b)=>a-b);
-    if (sorted.some((v,i)=>i && v-sorted[i-1]<2*margin))
-      throw Error('Space exits at least '+(2*margin)+' mm apart.');
+// Shift hangers along a straight to avoid obstructing the curved exits.
+export function supportPositions({start,stop,drops}) {
+  const count=Math.max(1,Math.ceil((stop-start)/profile.supportPitch));
+  const positions=[];
+  for (let i=0;i<count;i++) {
+    const mid=start+(i+.5)*(stop-start)/count;
+    const position=[0,-1,1,-2,2].map(n=>mid+n*profile.supportStep).find(x=>
+      x>start+25 && x<stop-25 && drops.every(d=>Math.abs(x-d)>profile.dropWidth/2+24));
+    if (position!==undefined) positions.push(position);
   }
-  // Only the overhead corridor constrains rack height. Nothing is added
-  // to floor occupancy, so racks remain movable beneath the runway.
-  const half=width/2+40;
+  return positions;
+}
+
+// Leave enough straight channel to seat each exit without straddling a joint.
+function checkDrops(drops,runs) {
+  const margin=profile.dropWidth/2+10;
+  if (drops.some(d=>!Number.isInteger(d) || !runs.some(s=>d>=s.start+margin && d<=s.stop-margin)))
+    throw Error('Place each exit on straight channel, at least '+margin+' mm from bends and ends.');
+  const sorted=[...drops].sort((a,b)=>a-b);
+  if (sorted.some((v,i)=>i && v-sorted[i-1]<2*margin))
+    throw Error('Space exits at least '+(2*margin)+' mm apart.');
+}
+
+// Only the overhead corridor constrains rack height. Floor space remains
+// available beneath the channel, including when the struts are disabled.
+function checkClearance({left,right,back,end,base,centre},boxes,half,below) {
   for (const b of boxes) {
     const hits=(x,z,w,d)=>b.x<x+w && b.x+b.width>x && b.z<z+d && b.z+b.depth>z;
     const under=hits(left-half,back-half,right-left+2*half,2*half) ||
       [left,right].some(x=>hits(x-half,back,2*half,end-back));
     const inlet=centre!==null && hits(centre-outletRadius,back-half,2*outletRadius,2*half);
-    if (under && b.height>base-(inlet?waterfall:bracketHeight))
+    if (under && b.height>base-(inlet?profile.waterfall:below))
       throw Error('Raise the fibre runway to clear '+b.name+'.');
   }
+}
+
+// Validate the installed envelope independently of the Show checkbox.
+export function checkRunway(room,boxes) {
+  if (room.runway===undefined) return;
+  const r=readRunway(room.runway);
+  const {left,right,back,end,width,base,centre,crossDrops,sideDrops,supports}=r;
+  const half=width/2+(supports?profile.bracketOverhang:profile.jointOverhang);
+  const below=supports?profile.bracketHeight:profile.jointHeight;
+  if (![left,right,back,end,width,base].every(Number.isInteger) || width<120 || width>600)
+    throw Error('Use whole millimetres and a channel width of 120–600 mm.');
+  if (left<half || right>room.width-half || back<half || end>room.depth ||
+      (crossDrops.length && back+width/2+profile.dropReach+profile.dropRise>room.depth))
+    throw Error('Keep the runway and its fittings inside the room.');
+  const rise=(crossDrops.length || sideDrops.length) ? profile.dropRise+profile.wall : 1;
+  if (base<=(centre===null?below:profile.waterfall) || base+profile.height+rise>room.height)
+    throw Error('Leave room for the tray and curved exits below the ceiling.');
+  if (centre!==null && !Number.isInteger(centre)) throw Error('Enter a whole number for the paired drop.');
+  const runs=straights(r);
+  if (runs.some(s=>s.stop-s.start<150))
+    throw Error('Leave at least 150 mm of straight channel between bends.');
+  checkDrops(crossDrops,runs.filter(s=>s.x===null));
+  checkDrops(sideDrops,runs.filter(s=>s.z===null));
+  checkClearance(r,boxes,half,below);
 }

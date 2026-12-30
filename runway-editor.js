@@ -15,6 +15,7 @@ export function setupRunway(room,boxes,apply,refresh) {
   }
   $('edit-runway').onclick=()=>{
     const r=room().runway || newRunway(room(),boxes());
+    input('supports').checked=r.supports===true;
     for (const key of fields) input(key).value=r[key]??'';
     for (const key of lists) input(key).value=r[key].join(', ');
     $('runway-error').textContent='';
@@ -30,7 +31,7 @@ export function setupRunway(room,boxes,apply,refresh) {
   };
   form.onsubmit=e=>{
     e.preventDefault();
-    const runway={};
+    const runway={supports:input('supports').checked};
     for (const key of fields) runway[key]=input(key).value===''?null:input(key).valueAsNumber;
     for (const key of lists) {
       const values=input(key).value.trim();

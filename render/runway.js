@@ -1,6 +1,6 @@
 import * as T from '../vendor/three.module.js';
 import {builder} from './parts.js';
-import {profile as spec,straights,radius,outletRadius} from '../runway.js';
+import {profile as spec,straights,radius,outletRadius,supportPositions} from '../runway.js';
 
 const {wall,height,channel,lip,joint,bracket,steel}=spec;
 const steps=20;
@@ -45,6 +45,50 @@ function surfaces() {
   return {sweep,finish};
 }
 
+// Seat coupling bands and clips around the tray at each straight end.
+function couplings(part,start,stop,width) {
+  const half=width/2;
+  for (const v of [start,stop]) {
+    part(v,0,-spec.jointHeight/2,32,width+10,spec.jointHeight,joint);
+    for (const side of [-1,1]) {
+      part(v,side*(half+3),height/2,32,6,height,joint);
+      part(v,side*(half+8),height*.68,36,6,31,lip);
+      part(v,side*(half+spec.jointOverhang-2),height*.68,11,4,13,joint);
+    }
+  }
+}
+
+// All support hardware uses the local run axes, including the side arms.
+function suspend(part,run,width,rise) {
+  for (const v of supportPositions(run)) {
+    part(v,0,-19,36,width+2*spec.bracketOverhang,22,bracket);
+    for (const side of [-1,1]) {
+      const a=side*(width/2+spec.bracketOverhang-15);
+      part(v,a,(rise-12)/2,11,11,rise+12,bracket);
+      part(v,a,rise-4,42,30,8,bracket);
+      part(v,a,-5,23,24,12,steel);
+      part(v,a,1-spec.bracketHeight,18,18,2,steel);
+    }
+  }
+}
+
+// Sweep a hollow cowl over the rim at each side exit.
+function exits(skin,at,part,drops,half) {
+  for (const v of drops) {
+    const edge=spec.dropWidth/2,rad=spec.dropReach,high=spec.dropRise;
+    const mouth=quarter((sin,cos)=>(a,y)=>at(v+a,half+(rad+y)*sin,height+wall-rad+(rad+y)*cos));
+    mouth.unshift((a,y)=>at(v+a,half-55,height+wall+y));
+    skin.sweep(mouth,-edge,edge,0,wall,channel);
+    skin.sweep(mouth,-edge,edge,high-wall,high,lip);
+    for (const side of [-1,1]) {
+      const a=side*(edge-wall/2);
+      skin.sweep(mouth,a-wall/2,a+wall/2,wall,high-wall,channel);
+      part(v+side*(edge+4),half-12,height+8,9,34,25,joint);
+    }
+  }
+}
+
+// Build the permanent tray first. Optional fittings share its axes.
 export function fibreRunway(room) {
   const r=room.runway;
   const {left,right,back,base,centre,width}=r;
@@ -84,46 +128,9 @@ export function fibreRunway(room) {
     const part=(along,across,y,w,d,h,color)=>box(...at(along,across,y),cross?w:d,h,cross?d:w,color);
     tray([start,stop].map(v=>(a,y)=>at(v,a,y)));
     if (!cross) part(stop-wall/2,0,height/2,wall,width,height,channel);
-    for (const v of [start,stop]) {
-      // Snap-over coupling bands and moulded catches.
-      part(v,0,-5,32,width+10,10,joint);
-      for (const side of [-1,1]) {
-        part(v,side*(half+3),height/2,32,6,height,joint);
-        part(v,side*(half+8),height*.68,36,6,31,lip);
-        part(v,side*(half+12),height*.68,11,4,13,joint);
-      }
-    }
-
-    // Keep the ceiling rods out of the mouths of the drop fittings.
-    const count=Math.max(1,Math.ceil((stop-start)/spec.supportPitch));
-    for (let i=0;i<count;i++) {
-      const mid=start+(i+.5)*(stop-start)/count;
-      const v=[0,-100,100,-200,200].map(delta=>mid+delta).find(x=>
-        x>start+25 && x<stop-25 && drops.every(d=>Math.abs(x-d)>spec.dropWidth/2+24));
-      if (v===undefined) continue;
-      const rise=room.height-base;
-      part(v,0,-19,36,width+76,22,bracket);
-      for (const side of [-1,1]) {
-        const a=side*(half+23);
-        part(v,a,(rise-12)/2,11,11,rise+12,bracket);
-        part(v,a,rise-4,42,30,8,bracket);
-        part(v,a,-5,23,24,12,steel);
-        part(v,a,-31,18,18,2,steel);
-      }
-    }
-
-    for (const v of drops) {
-      const edge=spec.dropWidth/2,rad=spec.dropReach,high=spec.dropRise;
-      const mouth=quarter((sin,cos)=>(a,y)=>at(v+a,half+(rad+y)*sin,height+wall-rad+(rad+y)*cos));
-      mouth.unshift((a,y)=>at(v+a,half-55,height+wall+y));
-      skin.sweep(mouth,-edge,edge,0,wall,channel);
-      skin.sweep(mouth,-edge,edge,high-wall,high,lip);
-      for (const side of [-1,1]) {
-        const a=side*(edge-wall/2);
-        skin.sweep(mouth,a-wall/2,a+wall/2,wall,high-wall,channel);
-        part(v+side*(edge+4),half-12,height+8,9,34,25,joint);
-      }
-    }
+    couplings(part,start,stop,width);
+    if (r.supports) suspend(part,run,width,room.height-base);
+    exits(skin,at,part,drops,half);
   }
   const group=finish();
   skin.finish(group);

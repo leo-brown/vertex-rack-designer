@@ -128,8 +128,8 @@ body:has(#gallery:not([hidden])) { background:#f2f6fc; min-height:100dvh }
 dialog { border:none; padding:26px; border-radius:14px; width:min(410px,94vw); color:inherit; box-shadow:0 18px 75px #0d254737 }
 dialog::backdrop { background:#12274366 }
 dialog label { display:grid; gap:5px; margin-top:16px; font-size:13px }
-#plates-field,#open-field { display:flex; align-items:center; gap:6px; cursor:pointer }
-#open-field input { margin:0; accent-color:var(--blue) }
+#plates-field,#open-field,#struts-field { display:flex; align-items:center; gap:6px; cursor:pointer }
+#open-field input,#struts-field input { margin:0; accent-color:var(--blue) }
 .fields,.styles { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 14px }
 .styles { padding:0; margin:16px 0 0; border:0; font-size:13px }
 .styles legend { padding:0 }

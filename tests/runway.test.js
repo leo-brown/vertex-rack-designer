@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Box3} from '../vendor/three.module.js';
-import {newRack} from '../rack.js';
+import {newRack,frameHeight} from '../rack.js';
 import {newRoom,readRoom,roomFile,checkRoom} from '../room.js';
-import {newRunway,straights,profile} from '../runway.js';
+import {newRunway,straights,profile,supportPositions} from '../runway.js';
 import {fibreRunway,disposeRunway} from '../render/runway.js';
 
 const racks=new Map([['demo',newRack()]]);
@@ -12,7 +12,7 @@ const runway={...newRunway(room,[]),centre:2500,crossDrops:[1100,3200],sideDrops
 const layout={...room,runway};
 
 test('overhead routes stay separate from floor placement and survive both room formats',()=>{
-  for (const r of [room,layout]) {
+  for (const r of [room,layout,{...room,runway:{...runway,supports:true}}]) {
     assert.deepEqual(readRoom(roomFile(r,racks),racks),r);
     assert.deepEqual(readRoom({version:1,room:r},racks,true),r);
   }
@@ -29,12 +29,36 @@ test('runway rejects wall, rack, ceiling and drop conflicts',()=>{
   checkRoom({...layout,places:[{...room.places[0],x:2100}],runway:{...runway,base:1700}},racks);
 });
 
+test('support struts are opt-in for new and existing rooms',()=>{
+  assert.equal(runway.supports,false);
+  const legacy={...runway};
+  delete legacy.supports;
+  const restored=readRoom({version:1,room:{...room,runway:legacy}},racks,true);
+  assert.equal(restored.runway.supports,false);
+  assert.throws(()=>checkRoom({...layout,runway:{...runway,supports:'false'}},racks),/support/);
+  for (const run of straights(runway)) {
+    const positions=supportPositions(run);
+    assert.ok(positions.length);
+    for (const d of run.drops) assert.ok(positions.every(p=>Math.abs(d-p)>profile.dropWidth/2));
+  }
+});
+
+test('disabled brackets release vertical and side clearance but retain joint clearance',()=>{
+  const base=Math.ceil(frameHeight(racks.get('demo')))+profile.jointHeight;
+  const low={...runway,base,left:runway.width/2+profile.jointOverhang};
+  const places=[{...room.places[0],x:0}];
+  checkRoom({...room,places,runway:low},racks);
+  assert.throws(()=>checkRoom({...room,places,runway:{...low,supports:true}},racks),/inside/);
+  assert.throws(()=>checkRoom({...room,places,runway:{...low,left:300,supports:true}},racks),/clear/);
+  assert.throws(()=>checkRoom({...room,places,runway:{...low,base:base-1}},racks),/clear/);
+});
+
 test('channel and outlet geometry stays below the ceiling and above hardware',()=>{
-  for (const centre of [null,2500]) {
-    const model=fibreRunway({...layout,runway:{...runway,centre}});
+  for (const supports of [false,true]) for (const centre of [null,2500]) {
+    const model=fibreRunway({...layout,runway:{...runway,centre,supports}});
     const bounds=new Box3().setFromObject(model);
-    assert.equal(bounds.max.y,room.height);
-    assert.equal(bounds.min.y,runway.base-(centre?profile.waterfall:profile.bracketHeight));
+    assert.equal(bounds.max.y,supports?room.height:runway.base+profile.height+profile.wall+profile.dropRise);
+    assert.equal(bounds.min.y,runway.base-(centre?profile.waterfall:supports?profile.bracketHeight:profile.jointHeight));
     assert.ok(bounds.min.x>=0 && bounds.max.x<=room.width && bounds.min.z>=0 && bounds.max.z<=room.depth);
     for (const mesh of model.children) assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite));
     disposeRunway(model);
