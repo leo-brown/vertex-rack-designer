@@ -1,0 +1,9 @@
+{
+  "id": "duplex-lc-upc",
+  "name": "Duplex fibre · LC/UPC ↔ LC/UPC",
+  "interface": "QSFP28",
+  "jacket": "#ffd324",
+  "connector": "#1974d4",
+  "bootLength": 49,
+  "bend": 60
+}

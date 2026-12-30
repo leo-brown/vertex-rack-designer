@@ -1,3 +1,4 @@
+import {readCables} from './cables.js';
 import {readRunway,checkRunway} from './runway.js';
 import {projections} from './mounting.js';
 import {frameSpec,managerFor} from './catalog.js';
@@ -72,6 +73,14 @@ export function checkRoom(room,racks) {
     if (other) throw Error(a.name+' overlaps '+other.name+'.');
     boxes.push(a);
   }
+  if (room.cables!==undefined) {
+    const cables=readCables(room.cables,id=>id);
+    for (const {ends} of cables) for (const end of ends) {
+      if (!ids.has(end.rack)) throw Error('Remove or reconnect the fibre before removing its rack.');
+      if (racks.get(end.rack).cables?.some(c=>c.ends.some(e=>e.device===end.device && e.port===end.port)))
+        throw Error('The port already has a cable in its rack.');
+    }
+  }
   checkRunway(room,boxes);
   return room;
 }
@@ -116,7 +125,9 @@ export function roomFile(room,racks) {
     if (p.odf) return {...p,bays:p.bays.map(bay=>racks.get(bay).name)};
     return id ? {...p,rack:racks.get(id).name} : p;
   });
-  return {version:1,room:{...room,places}};
+  const output={...room,places};
+  if (room.cables) output.cables=readCables(room.cables,id=>racks.get(id).name);
+  return {version:1,room:output};
 }
 
 // Resolve imported references and validate the reconstructed layout.
@@ -145,6 +156,7 @@ export function readRoom(data,racks,stored=false) {
     return place;
   });
   const room={name,width,depth,height,places};
+  if (data.room.cables!==undefined) room.cables=readCables(data.room.cables,stored?id=>id:byName);
   if (data.room.runway!==undefined) room.runway=readRunway(data.room.runway);
   return checkRoom(room,racks);
 }

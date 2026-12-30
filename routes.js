@@ -1,0 +1,204 @@
+import {fibre,fibrePorts,portKey} from './cables.js';
+import {baseHeight,frameHeight} from './rack.js';
+import {profile,radius} from './runway.js';
+
+// Keep all path calculations in millimetres, independent of the display renderer.
+const distance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+// Measure the same sampled centreline used for plan and 3D display.
+export const pathLength=points=>points.slice(1).reduce((n,p,i)=>n+distance(points[i],p),0);
+
+// Sample a cubic with explicit end tangents so the fibre leaves the boot straight.
+function curve(a,b,c,d,steps=20) {
+  return Array.from({length:steps+1},(_,i)=>{
+    const t=i/steps,s=1-t;
+    return a.map((v,k)=>s*s*s*v+3*s*s*t*b[k]+3*s*t*t*c[k]+t*t*t*d[k]);
+  });
+}
+
+// Move a point along a port normal or the outward normal of a runway exit.
+const offset=([x,y,z],[dx,dz],n,h=0)=>[x+n*dx,y+h,z+n*dz];
+
+// Convert the rack's mounting origin to room coordinates, including quarter turns.
+function transform(rack,place) {
+  const turn=place?.turn??0;
+  const [s,c]=[[0,1],[1,0],[0,-1],[-1,0]][turn];
+  const x=place?place.x+(s?rack.depth:rack.width)/2:0;
+  const z=place?place.z+(s?rack.width:rack.depth)/2:0;
+  const y=place?baseHeight(rack):0;
+  return {
+    // Transform a local point and preserve its height relative to U1.
+    world:([a,b,d])=>[x+c*a+s*d,y+b,z-s*a+c*d],
+    // Undo the room rotation for a cable cropped to a single rack.
+    local:([a,b,d])=>[c*(a-x)-s*(d-z),b-y,s*(a-x)+c*(d-z)],
+    width:rack.width,normal:[s,c],top:y+frameHeight(rack)-baseHeight(rack)
+  };
+}
+
+// Resolve each end afresh on every layout change. Never retarget a replacement at the same U.
+function endpoint(port,frame) {
+  if (!port) return null;
+  const normal=frame.normal.map(v=>v*port.sign);
+  const point=frame.world(port.point);
+  return {...port,frame,point,normal,boot:offset(point,normal,fibre.bootLength)};
+}
+
+// Unroll the U from the left arm through two quarter circles to the right arm.
+// Each exit has one distance along this path, so no shortcut cuts across the aisle.
+function runwayPath(r) {
+  const R=radius(r),arc=Math.PI*R/2;
+  const x0=r.left+R,x1=r.right-R,z0=r.back+R;
+  const across=x1-x0, y=r.base+profile.height*.48;
+  // Evaluate the channel centre at a distance measured from the left crossbar tangent.
+  function point(s) {
+    if (s>=0 && s<=across) return [x0+s,y,r.back];
+    const left=s<0, v=left?-s:s-across;
+    const angle=Math.min(v/R,Math.PI/2);
+    return [(left?x0:x1)+(left?-1:1)*R*Math.sin(angle),y,z0-R*Math.cos(angle)+Math.max(0,v-arc)];
+  }
+  const exits=[
+    ...r.crossDrops.map(x=>({s:x-x0,normal:[0,1]})),
+    ...r.sideDrops.flatMap(z=>[{s:-arc-(z-z0),normal:[1,0]},{s:across+arc+(z-z0),normal:[-1,0]}])
+  ];
+  const reach=profile.dropReach+profile.dropRise/2;
+  for (const exit of exits) {
+    exit.rim=offset(point(exit.s),exit.normal,r.width/2,profile.height+profile.wall+profile.dropRise/2-(y-r.base));
+    exit.mouth=offset(exit.rim,exit.normal,reach,-reach);
+  }
+  return {point,exits,reach,half:r.width/2};
+}
+
+// Ease the rise out of the plug, then follow the hollow waterfall over the rim.
+function feeder(port,exit,path,dir) {
+  const {normal,rim,mouth,s}=exit;
+  const bend=fibre.bend, k=.552285*path.reach;
+  const join=path.point(s+dir*bend);
+  return [
+    ...curve(port.boot,offset(port.boot,port.normal,2*bend,-bend*.55),offset(mouth,normal,0,-bend*2),mouth),
+    ...curve(mouth,offset(mouth,normal,0,k),offset(rim,normal,k),rim,12).slice(1),
+    ...curve(rim,offset(rim,normal,-path.half*.65),path.point(s),join,12).slice(1)
+  ];
+}
+
+// Keep the vertical tails local. A low-mounted device would otherwise appear
+// to save cable by running diagonally through other racks to a distant drop.
+function nearby(port,exits) {
+  const [x,,z]=port.point;
+  const ranked=exits.map(exit=>({exit,gap:Math.hypot(exit.mouth[0]-x,exit.mouth[2]-z)}))
+    .sort((a,b)=>a.gap-b.gap);
+  const local=new Set(ranked.filter(d=>d.gap<=ranked[0].gap+port.frame.width/2).map(d=>d.exit));
+  return {local,alternate:ranked[1].exit};
+}
+
+// Scan the ordered exits in each direction. Once a start is behind us its
+// feeder cost minus its station is constant for every subsequent destination.
+// Keep only the cheapest such start, avoiding a quadratic search through drops.
+export function shortestRunway(runway,a,b) {
+  const path=runwayPath(runway);
+  if (path.exits.length<2) return null;
+  const source=nearby(a,path.exits),target=nearby(b,path.exits);
+  if (new Set([...source.local,...target.local]).size===1) {
+    source.local.add(source.alternate);
+    target.local.add(target.alternate);
+  }
+  let best;
+  for (const dir of [1,-1]) {
+    let prefix;
+    for (const exit of path.exits.sort((a,b)=>dir*(a.s-b.s))) {
+      if (prefix && target.local.has(exit)) {
+        const last=feeder(b,exit,path,-dir);
+        const length=prefix.cost+dir*exit.s+pathLength(last)-2*fibre.bend;
+        if (!best || length<best.length) best={...prefix,length,last,stop:exit,dir};
+      }
+      if (!source.local.has(exit)) continue;
+      const first=feeder(a,exit,path,dir);
+      const cost=pathLength(first)-dir*exit.s;
+      if (!prefix || cost<prefix.cost) prefix={cost,first,start:exit};
+    }
+  }
+  if (!best) return null;
+  const {first,last,start,stop,dir}=best;
+  const from=start.s+dir*fibre.bend,to=stop.s-dir*fibre.bend;
+  const steps=Math.ceil(Math.abs(to-from)/20);
+  const points=[...first];
+  for (let i=1;i<steps;i++) points.push(path.point(from+(to-from)*i/steps));
+  return points.concat(last.reverse());
+}
+
+// A local patch cord hangs in front of its equipment and never visits the ceiling.
+function patch(a,b) {
+  const sag=Math.min(180,50+distance(a.boot,b.boot)*.18);
+  return curve(a.boot,offset(a.boot,a.normal,120,-sag),offset(b.boot,b.normal,120,-sag),b.boot,40);
+}
+
+// Keep unavailable links editable after equipment or the runway has been removed.
+function route(cable,ports,room) {
+  const [a,b]=ports;
+  const result={cable,ports,room};
+  if (!a || !b) return {...result,error:'Device missing · reconnect or remove'};
+  if (!room && distance(a.normal,b.normal)>0) return {...result,error:'Choose ports on the same face'};
+  const points=room?(room.runway && shortestRunway(room.runway,a,b)):patch(a,b);
+  if (!points) return {...result,error:'Fit a runway with at least two exits'};
+  const used=Math.round(pathLength(points)+2*fibre.bootLength);
+  return {...result,points,used,spare:cable.length-used};
+}
+
+// Resolve local patch cords in either rack coordinates or a room placement.
+function localRoutes(rack,place) {
+  const frame=transform(rack,place);
+  const ports=fibrePorts(rack);
+  return (rack.cables??[]).map(cable=>({
+    ...route(cable,cable.ends.map(e=>endpoint(ports.find(p=>portKey(p.end)===portKey(e)),frame))),
+    localName:rack.name
+  }));
+}
+
+// Derive inter-rack routes directly from the current placements and port geometry.
+export function roomRoutes(room,racks) {
+  const routes=[];
+  const ports=new Map();
+  for (const place of room.places) {
+    if (!place.id) continue;
+    const rack=racks.get(place.id);
+    if (rack.cables?.length) routes.push(...localRoutes(rack,place));
+    if (!room.cables?.length) continue;
+    const frame=transform(rack,place);
+    for (const p of fibrePorts(rack,place.id)) if (p.end.device)
+      ports.set(portKey(p.end),endpoint(p,frame));
+  }
+  for (const cable of room.cables??[]) routes.push(route(cable,cable.ends.map(e=>ports.get(portKey(e))),room));
+  return routes;
+}
+
+// Clip an outgoing run at the top or side of its rack and retain the remote name.
+export function rackRoutes(id,racks,rooms) {
+  const rack=racks.get(id),routes=localRoutes(rack);
+  for (const room of rooms) {
+    if (!room.cables?.some(c=>c.ends.some(e=>e.rack===id))) continue;
+    for (const link of roomRoutes(room,racks)) {
+      if (!link.room) continue;
+      const index=link.cable.ends.findIndex(e=>e.rack===id);
+      if (index<0) continue;
+      const p=link.ports[index],partial={...link,points:null,remote:true};
+      if (p && link.points) {
+        const line=index?[...link.points].reverse():link.points;
+        const points=[];
+        for (const world of line) {
+          const point=p.frame.local(world);
+          const prev=points.at(-1);
+          if (prev && (world[1]>=p.frame.top || Math.abs(point[0])>=rack.width/2)) {
+            const edge=Math.sign(point[0])*rack.width/2;
+            const t=Math.min(world[1]>=p.frame.top?(p.frame.top-baseHeight(rack)-prev[1])/(point[1]-prev[1]):1,
+              Math.abs(point[0])>=rack.width/2?(edge-prev[0])/(point[0]-prev[0]):1);
+            points.push(prev.map((v,i)=>v+t*(point[i]-v)));
+            break;
+          }
+          points.push(point);
+        }
+        partial.points=points;
+        partial.plugs=[endpoint({...p,point:p.frame.local(p.point)},transform(rack))];
+      }
+      routes.push(partial);
+    }
+  }
+  return routes;
+}

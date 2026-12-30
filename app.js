@@ -1,3 +1,5 @@
+import {rackRoutes} from './routes.js';
+import {showConnections,preference} from './connection-editor.js';
 import {$,button,download,mm,quantity,setupFullscreen} from './ui.js';
 import {rackHistory,rackShortcut} from './edit-history.js';
 import {fragment,navigation,initialPage} from './navigation.js';
@@ -24,7 +26,30 @@ function start(storage) {
   let racks = [newRack()], index = 0, selected = null, socket = null, type = defaultDevice;
   let creating = false, view, loadingView, stopCards, pendingMode='iso';
   let rackIds=[], rooms=[], designer, returnRoom;
-  let appearance='colour';
+  let appearance='colour',links=[],routedRack;
+  const labels=preference('rack-labels',overlays);
+  const routes=preference('rack-routes',overlays);
+
+  // Apply the two display choices without rebuilding the rack.
+  function overlays() {
+    view?.overlays(labels.checked,routes.checked);
+  }
+
+  // Show complete rack links and only the local end of each room connection.
+  function refreshConnections(force=false) {
+    if (!force && routedRack===rack()) return;
+    routedRack=rack();
+    const racks=rackMap(),id=rackIds[index];
+    links=rackRoutes(id,racks,rooms);
+    showConnections({id,racks,rooms,links,
+      // Rack patching participates in the ordinary undo and room checks.
+      commit(next) {
+        designer.checkRack(id,validate(next));
+        apply(next,selected);
+      }
+    });
+    view?.connections(links);
+  }
   const pages=navigation(currentPage,restorePage);
   // Give new racks stable IDs before linking them to a room or saving.
   function rackMap() {
@@ -238,6 +263,7 @@ function start(storage) {
     $('spacing-label').textContent = isComms(r) ? 'Post depth' : 'Rail spacing';
     $('spacing').textContent = mm(isComms(r) ? postDepth : clearance(r));
     showContents(r,item,reveal);
+    refreshConnections();
     chooseUnit();
     $('inspection').hidden = !item;
     if (item) {
@@ -317,6 +343,8 @@ function start(storage) {
       const canvas=$('scene');
       if (document.querySelector('main').hidden) return;
       view=createView(canvas,select);
+      view.connections(links);
+      overlays();
       view.setProject(rackIds[index]);
       view.update(rack(),current(),socket);
       view.style(appearance);
@@ -343,6 +371,7 @@ function start(storage) {
     $('browse').hidden = $('export').hidden = false;
     window.scrollTo(0,0);
     index = i;
+    routedRack=null;
     if (!rackIds[i]) save();
     view?.setProject(rackIds[i]);
     selected=itemAt(rack(),options) ? address(options.u,options.side) : null;
@@ -599,6 +628,8 @@ function start(storage) {
     row.lastChild.textContent = label || devices[item.type].name;
     event.target.value = label;
     save();
+    refreshConnections(true);
+    view?.update(rack(),item,socket);
   };
   // Save the indicator state on this device independently of the model cache.
   $('status-led').onchange = event=>{

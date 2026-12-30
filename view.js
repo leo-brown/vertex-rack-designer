@@ -1,3 +1,5 @@
+import {callouts,labelAnchors} from './render/callouts.js';
+import {cableMeshes,disposeCables} from './render/connections.js';
 import {scheduleRender} from './graphics.js';
 import {cameraMemory} from './navigation.js';
 import * as THREE from './vendor/three.module.js';
@@ -173,8 +175,27 @@ export function createView(canvas, select) {
     grid.visible = enabled && structure.visible;
     render();
   }
+  const labels=callouts(canvas,camera);
+  let showNames=true,showRoutes=true,anchors=[],cables;
+  // Keep overlays independent of the active shading mode.
+  function overlays(names,routes) {
+    showNames=names;
+    showRoutes=routes;
+    render();
+  }
+  // Rebuild only when the layout or its connections change.
+  function connections(links) {
+    if (cables) disposeCables(cables);
+    cables=cableMeshes(links);
+    scene.add(cables);
+    render();
+  }
   const render=scheduleRender(()=>{
-    if (rack && canvas.clientWidth) renderer.render(scene,camera);
+    if (rack && canvas.clientWidth) {
+      if (cables) cables.visible=showRoutes && structure.visible;
+      renderer.render(scene,camera);
+      labels(anchors,showNames && structure.visible,selected);
+    }
   });
   orbit.addEventListener('change',render);
   const memory=cameraMemory(camera,orbit,render);
@@ -273,6 +294,7 @@ export function createView(canvas, select) {
     const flashing = [];
     const changed = !rack || ['style','units','width','depth','inset','innerOffset','endPlates'].some(k=>rack[k]!==next[k]);
     rack = next;
+    anchors=labelAnchors(rack);
     if (changed) {
       if (structure) {
         scene.remove(structure);
@@ -358,7 +380,7 @@ export function createView(canvas, select) {
     objects.find(obj=>sameMount(obj.userData.item,item))?.getObjectByName('Module labels')?.writeLabels(item.modules);
     render();
   }
-  return {update,orient,style,setGrid,fit,updateLabels,stopFlashing,
+  return {update,orient,style,setGrid,overlays,connections,fit,updateLabels,stopFlashing,
     // Expose the active camera preset to navigation and undo.
     get mode(){return cameraMode;},
     // Switch the camera storage namespace before showing a different rack.

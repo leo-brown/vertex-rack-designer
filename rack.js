@@ -1,3 +1,4 @@
+import {readCables} from './cables.js';
 import {devices,frameSpec,fullChassis} from './catalog.js';
 import {isBay,isComms,span,pitch,clearance,address,itemAt,sameMount,sideOf,batteryPair,validateMounts} from './mounting.js';
 export {isBay,isComms,span,pitch,position,centreY,clearance,mountingPlane,footMargin,freeUnit,commsWidth,postDepth} from './mounting.js';
@@ -100,7 +101,15 @@ export function validate(rack) {
       throw Error(`${key} must be between ${min} and ${max}.`);
   }
   if (!isComms(rack) && clearance(rack) < 100) throw Error('Leave at least 100 mm between the mounting rails.');
-  for (const item of rack.items) validateItem(item,rack.units);
+  const ids=new Set();
+  for (const item of rack.items) {
+    validateItem(item,rack.units);
+    if (item.deviceId===undefined) continue;
+    if (typeof item.deviceId!=='string' || !/^[\w-]{1,100}$/.test(item.deviceId) || ids.has(item.deviceId))
+      throw Error('Invalid or duplicate device ID.');
+    ids.add(item.deviceId);
+  }
+  if (rack.cables!==undefined) readCables(rack.cables);
   validateMounts(rack);
   return rack;
 }
@@ -154,6 +163,7 @@ export function readLayout(data) {
   const rack = validate({style:'four-post', ...data.rack});
   const {name, style, units, width, depth, inset, items} = rack;
   const layout={name,style,units,width,depth,inset,items:items.map(copyItem)};
+  if (rack.cables!==undefined) layout.cables=readCables(rack.cables);
   if (rack.endPlates) layout.endPlates=true;
   if (rack.openRear) layout.openRear=true;
   if (rack.innerOffset!==undefined) layout.innerOffset=rack.innerOffset;
@@ -162,8 +172,9 @@ export function readLayout(data) {
 
 // Copy only recognised layout fields. Catalogue dimensions and meshes stay
 // in the model files and are never taken from imported projects.
-function copyItem({type,u,side,label,modules,secondPsu,statusLed,cassettes,batteryLead}) {
+function copyItem({type,u,side,deviceId,label,modules,secondPsu,statusLed,cassettes,batteryLead}) {
   const item={type,...address(u,side)};
+  if (deviceId) item.deviceId=deviceId;
   if (label) item.label=label;
   if (cassettes) item.cassettes=[...cassettes];
   if (secondPsu) item.secondPsu=true;

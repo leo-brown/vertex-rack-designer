@@ -16,7 +16,7 @@
     "ink": "#202936",
     "cover": "slotted",
     "ports": [
-      {"kind": "optic", "x": [-197, -171], "y": -9, "width": 20, "labels": [1, 2]},
+      {"kind": "optic", "interface": "QSFP28", "speed": "100G", "x": [-197, -171], "y": -9, "width": 20, "labels": [1, 2]},
       {"kind": "stack", "x": [-144, -122.5, -101, -79.5, -58, -36.5], "y": 7, "width": 14},
       {"kind": "RJ45", "x": [-9], "y": 7, "width": 15, "labels": ["Console"], "labelY": 16},
       {"kind": "RJ45", "x": [-9], "y": -7, "width": 15, "labels": ["Mgmt"], "labelY": 16}

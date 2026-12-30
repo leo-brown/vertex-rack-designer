@@ -1,5 +1,6 @@
 {
   "frame": {
+    "fibre": "generic/duplex-lc-upc.json",
     "managers": "generic/cable-managers.json",
     "runway": "generic/fibre-runway.json",
     "odf": "hubersuhner/cdr-1500.json",

@@ -55,6 +55,16 @@ Choose **New room** in Projects and enter the floor dimensions and ceiling heigh
 - Overlapping footprints, out-of-bounds placements and frames taller than the ceiling are rejected. Chassis projections at either end produce warnings. These checks include the fitted battery lead and exclude other cable bends, connectors and service clearance.
 - Export the room and each linked rack separately for backup. A room file references racks by project name. When restoring individual files to an empty workspace, import the racks first, making sure each referenced name occurs exactly once, then import the room.
 
+### Fibre connections and device labels
+
+Choose **Connections → + Fibre** in the rack for a short patch between two devices on the same face. Use the room's **+ Fibre** for a link between racks. Select the two free 100G ports and enter the length in metres. This first cable model uses duplex LC/UPC optics on the CCR2216 and CRS518. The editor flags short cables and reports the estimated spare length. Click an entry in the view where it was created to edit or remove it.
+
+Room routes follow the channel between existing exits. The planner chooses the shortest run between nearby outlets, allowing curved approaches at the connectors, drops and elbows. The path passes over the central distribution opening. The estimate excludes storage loops and routing obstacles outside the runway. Moving equipment or changing the runway recalculates the path. Missing devices stay disconnected until you repair or remove the link.
+
+**Routes** hides the cables independently of the runway. **Labels** controls floating device names and room badges. Select a rack or zoom in to see names that would overlap in a wider view. The rack editor shows only the local part of a room link and names the other end in the sidebar.
+
+Rack exports include local cords and device IDs. Export the room as well as its linked racks to preserve inter-rack connections. When importing, add the racks first so room references can resolve by project name.
+
 ### Optical distribution frames
 
 In **Add to room**, select **Add CDR 1500 ODF**. Create two new 47U bays or link two existing bay projects. The [HUBER+SUHNER CDR 1500](https://www.hubersuhner.com/en/shop/product/fiber-cable-management/optical-distribution-frames/racks/85109330/cdr-1500-47u-perf-flat-side-doors-l-rmiddle-door-solid) occupies one 1,500 × 328 mm footprint and stands 2,236 mm tall. The 300 mm body includes a central spool column. The floor plan reserves the full closed depth even when all three doors are removed. Each door can be refitted independently from **Placements**. Spool dimensions, mounting details and door hardware are approximate.

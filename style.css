@@ -246,3 +246,15 @@ body.loading { background:#f2f6fb }
 #cassette-slots button { padding:5px 0; margin:0 }
 #cassette-slots button[aria-pressed=true] { box-shadow:inset 0 -3px #14695e; border-color:#14695e; color:#103e39 }
 #cassette-editor small { color:var(--muted) }
+
+.workspace canvas.callouts { position:absolute; inset:0; pointer-events:none }
+#room-stage:has(#floor:not([hidden])) .callouts { display:none }
+.connection { width:100%; display:grid; gap:4px; text-align:left; color:var(--muted);
+  font-size:12px; font-weight:500; padding:10px; background:#f3f7fb; border-radius:8px; overflow-wrap:anywhere }
+#room-editor aside .connection,main aside .connection { margin:9px 0 0 }
+.connection strong { color:#193956 }
+button.connection strong { color:var(--blue) }
+.connection small,#cable-estimate { font-size:12px; color:#08766b }
+.connection .short,#cable-estimate.short { color:#a3491a }
+#connection-dialog select { width:100% }
+#connection-dialog .actions { flex-wrap:wrap }

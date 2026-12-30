@@ -1,3 +1,5 @@
+import {roomRoutes} from './routes.js';
+import {showConnections,preference,cablePlan} from './connection-editor.js';
 import {frameSpec} from './catalog.js';
 import {$,mm,number,quantity,svg} from './ui.js';
 import {setupRunway,runwayPlan} from './runway-editor.js';
@@ -18,6 +20,8 @@ function summary(r) {
 // Share a single room selection between the plan, inspector and 3D scene.
 export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
   const plan=$('plan'), canvas=$('room-scene');
+  let links=[];
+  const routes=preference('room-routes',paint);
   const grid=$('room-grid'), labels=$('room-labels');
   // Show room feedback without replacing the current selection.
   const status=message=>$('room-status').textContent=message;
@@ -121,9 +125,9 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     if (isPlan()) drawPlan();
     else if (!view) return;
     else if (dirty) {
-      view.draw(room(),racks,selected,grid.checked,labels.checked,runway.visible);
+      view.draw(room(),racks,selected,grid.checked,labels.checked,runway.visible,links,routes.checked);
       dirty=false;
-    } else view.options(grid.checked,labels.checked,runway.visible);
+    } else view.options(grid.checked,labels.checked,runway.visible,routes.checked);
   }
   for (const b of document.querySelectorAll('[data-room]')) b.onclick=()=>changeView(b.dataset.room);
   grid.onchange=labels.onchange=()=>{paint();changed();};
@@ -141,6 +145,15 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
   // Refresh placement choices, dimensions and available projects.
   function controls() {
     runway.controls();
+    links=roomRoutes(room(),racks);
+    showConnections({room:room(),racks,links,
+      // Only the two newly connected devices need persistent identities.
+      commit(next,pending) {
+        checkRoom(next,racks);
+        for (const [item,deviceId] of pending) item.deviceId=deviceId;
+        commit(next,selected);
+      }
+    });
     const r=room();
     $('room-name').textContent=r.name;
     $('room-size').textContent=[r.width,r.depth,r.height].map(number).join(' × ')+' mm';
@@ -240,7 +253,11 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     else delete p.label;
     try { commit(replace(p),selected); } catch(e) {status(e.message);}
   };
-  $('unplace').onclick=()=>commit({...room(),places:room().places.filter((_,i)=>i!==selected)},-1);
+  // Prevent removal of a rack while the room still references its ports.
+  $('unplace').onclick=()=>{
+    try { commit({...room(),places:room().places.filter((_,i)=>i!==selected)},-1); }
+    catch (err) { status(err.message); }
+  };
   // Carry the current room view into the linked rack's return route.
   function openProject(id) {
     openRack([...racks.keys()].indexOf(id),{room:current+1,from:mode,roomGrid:grid.checked,roomLabels:labels.checked});
@@ -480,6 +497,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
       return el;
     }));
     if (r.runway && runway.visible) plan.append(runwayPlan(r));
+    if (routes.checked && links.length) plan.append(cablePlan(r,links));
     highlight();
   }
   return {

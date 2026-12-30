@@ -1,3 +1,5 @@
+import {callouts,labelAnchors} from './render/callouts.js';
+import {cableMeshes,disposeCables} from './render/connections.js';
 import {fibreRunway,disposeRunway} from './render/runway.js';
 import {scheduleRender} from './graphics.js';
 import {cameraMemory} from './navigation.js';
@@ -84,8 +86,13 @@ export function roomView(canvas,onSelect,onOpen) {
   orbit.maxPolarAngle=Math.PI/2-0.012;
   orbit.minDistance=250;
   orbit.screenSpacePanning=true;
+  const labels=callouts(canvas,camera);
+  let anchors=[],cables,names,focus;
   const render=scheduleRender(()=>{
-    if (room && canvas.clientWidth) renderer.render(scene,camera);
+    if (room && canvas.clientWidth) {
+      renderer.render(scene,camera);
+      labels(anchors,names,focus,tags);
+    }
   });
   orbit.addEventListener('change',render);
   const memory=cameraMemory(camera,orbit,render);
@@ -151,15 +158,23 @@ export function roomView(canvas,onSelect,onOpen) {
     for (const fn of cleanup) fn();
     cleanup=[];groups=[];targets=[];tags=[];
     root.clear();
+    anchors=[];
+    labels(anchors,false);
+    cables=null;
     runway=null;
     room=null;
     renderer.renderLists.dispose();
   }
 
   // Rebuild the room from current rack dimensions and visibility settings.
-  function draw(next,racks,selected,showGrid,showLabels,showRunway=true) {
+  function draw(next,racks,selected,showGrid,showLabels,showRunway=true,links=[],showRoutes=true) {
     clear();
     room=next;
+    names=showLabels;
+    cables=cableMeshes(links);
+    cables.visible=showRoutes;
+    root.add(cables);
+    cleanup.push(()=>disposeCables(cables));
     if (room.runway) {
       runway=fibreRunway(room);
       runway.visible=showRunway;
@@ -215,6 +230,7 @@ export function roomView(canvas,onSelect,onOpen) {
         g.add(f);
         g.position.set(dx,baseHeight(r),dy);
         parent.add(g);
+        anchors.push(...labelAnchors(r,g,i));
         cleanup.push(()=>disposeFrame(f));
         const contents=roomEquipment(r);
         g.add(contents);
@@ -251,6 +267,7 @@ export function roomView(canvas,onSelect,onOpen) {
 
   // Move the selection highlight without rebuilding the equipment.
   function select(index) {
+    focus=index;
     groups.forEach(({target,highlight},i)=>{
       target.visible=highlight.visible=i===index;
     });
@@ -311,7 +328,9 @@ export function roomView(canvas,onSelect,onOpen) {
     // Clear the manual pose before returning to the preset.
     fit() { memory.reset(); fit(); },
     // Change layer visibility without rebuilding the room.
-    options(showGrid,showLabels,showRunway=true) {
+    options(showGrid,showLabels,showRunway=true,showRoutes=true) {
+      names=showLabels;
+      cables.visible=showRoutes;
       grid.visible=showGrid;
       if (runway) runway.visible=showRunway;
       for (const tag of tags) tag.visible=showLabels;
