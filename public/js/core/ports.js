@@ -124,7 +124,8 @@ export function connectionPorts(rack,id) {
   const ports=[];
   for (const item of rack.items) {
     const model=deviceFor(item),g=model.geometry,face=facing(item);
-    const device=(item.label||model.name)+' · U'+item.u;
+    const deviceName=item.label||model.name;
+    const device=deviceName+' · U'+item.u;
     // Apply the same mount transform to all clickable parts of a port.
     const at=(x,y,z)=>[face*x,centreY(item)+y,mountZ(rack,item)+face*z];
     function add(bank,port,label,x,y,z,options={}) {
@@ -135,7 +136,7 @@ export function connectionPorts(rack,id) {
       if (options.loose) options.loose=at(...options.loose);
       const sign=face*(options.rear?-1:options.lateral??1);
       const type=powerBanks.includes(bank)?'power':bank==='trunk'?'bundle':copperBanks.includes(bank)?'ethernet':'fibre';
-      ports.push({...options,type,end,item,sign,point,device,label,
+      ports.push({...options,type,end,item,sign,point,device,deviceName,label,
         pairX:options.pairX===undefined?undefined:face*options.pairX,
         pairZ:options.pairZ===undefined?undefined:mountZ(rack,item)+face*options.pairZ,
         title:(id===undefined?'':rack.name+' · ')+device+' · '+label});

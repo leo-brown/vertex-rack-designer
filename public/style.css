@@ -463,3 +463,43 @@ body.viewer { display:flex; flex-direction:column; height:100dvh }
   .port-link button:first-of-type { grid-area:3 / 1 }
   .port-link button:last-of-type { grid-area:3 / 2 }
 }
+
+/* Cable labels use the same physical face for preview and print. */
+#label-settings { width:min(980px,96vw); max-height:94dvh; padding:24px }
+#label-settings h1 { font-size:22px }
+#label-settings .label-layout { display:grid; grid-template-columns:1.1fr 1fr; gap:24px; margin-top:20px }
+.label-options,.label-output { min-width:0 }
+.label-fields,.label-stock { display:grid; gap:0 12px; grid-template-columns:minmax(0,1fr) 98px }
+.label-stock { grid-template-columns:repeat(2,minmax(0,1fr)) }
+#label-settings label { color:#42566c; margin-top:12px }
+#label-settings select,#label-settings input { width:100%; min-width:0; color:#182e47; padding:8px }
+#label-settings .label-check { display:flex; align-items:center; gap:7px; align-self:end; margin-bottom:9px }
+#label-settings input[type=checkbox] { width:16px; height:16px; margin:0; accent-color:var(--blue); cursor:pointer }
+#label-settings small { display:block; color:var(--muted); margin-top:9px; font-size:12px }
+.label-options h2:nth-of-type(2) { margin-top:24px; border-top:1px solid var(--line); padding-top:16px }
+.label-output { background:#f2f6fc; padding:16px; border-radius:12px }
+#label-preview { display:grid; place-items:center; margin:12px 0; min-height:100px }
+.label-face { display:flex; flex-direction:column; justify-content:center; align-items:center; color:black;
+  font-family:Arial,sans-serif; font-weight:bold; line-height:1.2; white-space:pre; background:white }
+#label-preview .label-face { box-shadow:0 1px 5px #15264033; border-radius:.5mm }
+#label-status { font-size:13px; color:#42566c; margin:12px 0 }
+#label-list { max-height:220px; overflow:auto; margin-top:6px; border-top:1px solid var(--line) }
+#label-list > div { display:flex; align-items:center; gap:8px; padding:4px 0; border-bottom:1px solid var(--line) }
+#label-list button { flex:1; text-align:left; border:0; background:transparent; font-size:12px; padding:6px; overflow-wrap:anywhere }
+#label-list button:hover,#label-list button[aria-pressed=true] { color:var(--blue); background:#e2ebfa }
+#label-settings .actions { justify-content:flex-end; flex-wrap:wrap }
+#label-reset { margin-right:auto }
+@media(max-width:760px) {
+  #label-settings { padding:16px }
+  #label-settings .label-layout { grid-template-columns:1fr; gap:16px }
+  .label-fields { grid-template-columns:minmax(0,1fr) 86px }
+  #label-settings select,#label-settings input { font-size:16px }
+  #label-settings .actions { gap:6px }
+}
+@media print {
+  body.printing-labels { display:block; overflow:visible; min-height:0; background:white }
+  body.printing-labels > :not(#label-pages) { display:none !important }
+  body.printing-labels #label-pages { display:block !important }
+  #label-pages > div { break-inside:avoid; overflow:hidden }
+  #label-pages > div + div { break-before:page }
+}

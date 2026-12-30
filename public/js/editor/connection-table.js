@@ -14,7 +14,7 @@ export function updateLeads(owner,changes,room) {
 // Keep the table open after committing edits through the existing cable form.
 // Both the room and rack editors rebuild their connection lists on every save.
 export function bindTable(context,edit,description) {
-  const {room,id,racks,links,commit,inspect}=context;
+  const {room,id,racks,links,commit,inspect,openLabels}=context;
   const scope=room?'room':'rack',owner=room||racks.get(id);
   const dialog=$('cable-table'),body=$('cable-rows'),search=$('table-search'),type=$('table-type');
   $(scope+'-table').onclick=()=>{
@@ -34,6 +34,8 @@ export function bindTable(context,edit,description) {
     $('table-title').textContent='Connections · '+(room?room.name:displayName(owner));
     body.replaceChildren();
     $('table-add').onclick=()=>edit();
+    const labels=$('table-labels');
+    labels.onclick=()=>openLabels(rows.filter(entry=>!entry.row.hidden).map(entry=>entry.link));
     close.onclick=()=>dialog.close();
     dialog.oncancel=event=>{
       if (changes.size && !confirm('Discard unsaved cable changes?')) event.preventDefault();
@@ -60,6 +62,7 @@ export function bindTable(context,edit,description) {
       }
       $('table-count').textContent=count+' of '+quantity(rows.length,'cable');
       $('table-empty').hidden=count!==0;
+      labels.disabled=!count;
     }
 
     for (const link of links) {
@@ -144,7 +147,7 @@ export function bindTable(context,edit,description) {
         status();
       };
       const text=[...row.cells].map(cell=>cell.querySelector('select')?.selectedOptions[0].text??cell.textContent);
-      rows.push({row,type:spec.type,text:normalise(text.join(' '))});
+      rows.push({row,link,type:spec.type,text:normalise(text.join(' '))});
     }
     search.oninput=type.onchange=filter;
     const form=$('table-form');

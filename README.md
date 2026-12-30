@@ -94,6 +94,10 @@ Choose **Connections → + Add cable** in a rack to patch locally, or in the roo
 
 Open **Connections → Table view** to search by device, tray label, service or port. Filter by cable type and change jacket colour, diameter and length across rows before saving together. **Edit** opens the full port picker. **Trace** follows the connection in the current view. Room links are editable in the room and local patch cords in their own rack.
 
+Open **Settings → Cable labels** to save a workspace-wide format. Choose full names or initialise dash-separated names for each end independently. For example, `border-X` becomes `b-X`. Set the prefixes, rack and port details, number of copies and stock dimensions. The total height includes the clear tail. The printable height covers just the text area.
+
+In **Connections → Table view**, filter the list and choose **Cable labels**. Select the cables to print and click a connection to preview its two lines. The browser prints one label per page, with A above B in the original connection order. Match the paper dimensions to the stock, disable headers and footers and print at 100% scale. Disconnected cables are excluded.
+
 Select a cable in 3D, the plan or **Connections** to see its endpoints, length, route and spare or shortfall. A patch on a spliced cassette also shows the corresponding remote fibres. Press Escape or close the card to dismiss it.
 
 Incoming-to-Outgoing patches bend around a central ODF spool. Inter-rack fibre follows the shortest route between nearby runway exits. Ethernet and new links without a runway use an estimated direct overhead span. Estimates exclude storage loops and routing obstacles outside the runway. Moving equipment or changing the runway recalculates the path. Missing devices stay disconnected until you repair or remove the link.

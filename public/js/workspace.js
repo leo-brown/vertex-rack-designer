@@ -1,4 +1,5 @@
 import {$,download} from './ui.js';
+import {labelSettings} from './core/label-settings.js';
 import {newRack,readLayout} from './core/rack.js';
 import {readRoom} from './core/room.js';
 
@@ -17,6 +18,7 @@ export function validateWorkspace(source,viewer=false) {
   const map=new Map(racks.map((rack,i)=>[rackIds[i],rack]));
   const rooms=source.rooms.map(room=>readRoom({version:1,room},map,true));
   const workspace={racks,rackIds,rooms};
+  if (source.labelSettings && !viewer) workspace.labelSettings=labelSettings(source.labelSettings);
   // Importers deliberately discard server identities. Reattach them only
   // when restoring the same validated document, never when copying a layout.
   const original=records(source);
@@ -46,7 +48,7 @@ function localWorkspace() {
   saved.rackIds??=saved.racks.map(()=>crypto.randomUUID());
   saved.rooms??=[];
   validateWorkspace(saved);
-  return {racks:saved.racks,rackIds:saved.rackIds,rooms:saved.rooms};
+  return {racks:saved.racks,rackIds:saved.rackIds,rooms:saved.rooms,labelSettings:labelSettings(saved.labelSettings)};
 }
 
 // Use the same authenticated endpoint for full documents and revision checks.

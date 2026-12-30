@@ -9,6 +9,7 @@ import {fragment,navigation,initialPage} from './navigation.js';
 import {checkRoom,linkedIds} from './core/room.js';
 import {setupRooms} from './editor/room-editor.js';
 import {openWorkspace} from './workspace.js';
+import {setupLabels} from './editor/labels.js';
 import {devices,deviceFor,defaultDevice,variantsFor,bayModel} from './core/catalog.js';
 import {displayName,removeDevice,setBatteryLead,growRack,setSecondPsu,newRack,limits,setModule,validate,insert,move,readLayout} from './core/rack.js';
 import {batteryPair,address,mount,itemAt,sideOf,orientationOf,railOrientation,facing,span,clearance,isComms,isBay,commsWidth,postDepth,freeUnit,fittedDepth,innerOffset} from './core/mounting.js';
@@ -35,6 +36,7 @@ function start(storage,initial) {
   let racks = [newRack()], index = 0, selected = null, socket = null, type = defaultDevice;
   let creating = false, view, loadingView, stopCards, pendingMode='iso';
   let rackIds=[], rooms=[], designer, returnRoom;
+  let labelSettings=storage.workspace?.labelSettings;
   let appearance='colour',links=[],routedRack;
   const workspace=$('scene').parentElement;
   const trace=cableInspector(workspace,link=>{
@@ -60,7 +62,7 @@ function start(storage,initial) {
     routedRack=rack();
     const racks=rackMap(),id=rackIds[index];
     links=rackRoutes(id,racks,rooms);
-    showConnections({id,racks,rooms,links,linker,inspect:trace.show,
+    showConnections({id,racks,rooms,links,linker,openLabels,inspect:trace.show,
       // Rack patching participates in the ordinary undo and room checks.
       commit(next) {
         designer.checkRack(id,validate(next));
@@ -147,7 +149,7 @@ function start(storage,initial) {
   function save() {
     try {
       rackMap();
-      storage.save({racks,rackIds,rooms});
+      storage.save({racks,rackIds,rooms,labelSettings});
       notify();
     } catch {
       notify('Local storage unavailable. Export your layout to keep it.');
@@ -932,8 +934,12 @@ function start(storage,initial) {
       shareDialog(project,room,storage.share);
     };
   }
+  const openLabels=setupLabels(labelSettings,settings=>{
+    labelSettings=settings;
+    save();
+  },()=>designer.active()?designer.links:$('gallery').hidden?links:[]);
   designer=setupRooms({rooms,rackMap,save,openRack,remember,historyButtons,changed:pages.changed,canShare:!!storage.share,
-    commitRack,editTracedCable,
+    commitRack,editTracedCable,openLabels,
     // Register both bay projects with the same IDs used by the room.
     addBays(entries) {
       for (const [id,bay] of entries) {

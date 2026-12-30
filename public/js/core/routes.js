@@ -423,7 +423,8 @@ function route(cable,lookup,room,localName) {
 // Store each physical position once, then resolve only the linked endpoints.
 function indexPorts(lookup,rack,frame,id) {
   for (const port of connectionPorts(rack,id)) if (port.end.device) {
-    if (id!==undefined) port.title=[displayName(rack),port.device,port.label].join(' · ');
+    port.rackName=displayName(rack);
+    if (id!==undefined) port.title=[port.rackName,port.device,port.label].join(' · ');
     lookup.set(portKey(port.end),{port,frame});
   }
 }

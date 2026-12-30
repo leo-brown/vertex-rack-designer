@@ -21,7 +21,7 @@ function summary(r) {
 }
 
 // Share a single room selection between the plan, inspector and 3D scene.
-export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare,remember,historyButtons,commitRack,editTracedCable}) {
+export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare,remember,historyButtons,commitRack,editTracedCable,openLabels}) {
   const plan=$('plan'), canvas=$('room-scene');
   let links=[];
   const routes=preference('room-routes',paint);
@@ -171,7 +171,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     trace.close();
     runway.controls();
     links=roomRoutes(room(),racks);
-    showConnections({room:room(),rooms,racks,links,linker,commitRack,inspect:trace.show,
+    showConnections({room:room(),rooms,racks,links,linker,commitRack,openLabels,inspect:trace.show,
       // Only the two newly connected devices need persistent identities.
       commit(next,pending) {
         checkRoom(next,racks);
@@ -531,6 +531,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
 
   return {
     gallery,active,close,open,linker,currentRoom:room,refresh,removeSelected,status,
+    get links(){return links;},
     get index(){return current;},
     get selection(){return selected;},
     get cable(){return trace.selected;},
