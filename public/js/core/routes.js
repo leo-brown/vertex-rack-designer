@@ -1,7 +1,7 @@
 import {fibre,cableSpec,portKey} from './cables.js';
 import {connectionPorts,forMode} from './ports.js';
 import {frameById,managerFor} from './catalog.js';
-import {postOffset} from './mounting.js';
+import {postOffset,mountZ,facing,installedDepth,span} from './mounting.js';
 import {pitch,baseHeight,frameHeight,displayName} from './rack.js';
 import {outletRadius,profile,radius} from './runway.js';
 
@@ -367,6 +367,31 @@ function overhead(a,b,room) {
   return start.concat(curve(left,offset(left,a.normal,0,25),offset(right,b.normal,0,25),right).slice(1,-1),stop.reverse());
 }
 
+// Carry a power lead outside the deepest chassis between the two ends.
+// Use rack-local depth even when the entire assembly turns in a room.
+function powerPatch(a,b) {
+  if (a.sign!==b.sign) return aroundSide(a,b);
+  const {frame,sign}=a,rack=frame.model;
+  const low=Math.min(a.item.u,b.item.u);
+  const high=Math.max(a.item.u+span(a.item.type),b.item.u+span(b.item.type));
+  let reach=Math.max(sign*frame.local(a.boot)[2],sign*frame.local(b.boot)[2]);
+  for (const item of rack.items) {
+    if (item.u>=high || item.u+span(item.type)<=low) continue;
+    const face=sign*mountZ(rack,item);
+    reach=Math.max(reach,face+(facing(item)===sign?0:installedDepth(rack,item)));
+  }
+  // Bend away from each plug before turning towards the other end.
+  const atDepth=p=>offset(p.boot,p.normal,reach+65-sign*frame.local(p.boot)[2]);
+  const start=atDepth(a),end=atDepth(b);
+  const turn=Math.min(.45,65/Math.max(1,distance(start,end)));
+  function bend(p,from,to) {
+    const along=t=>from.map((v,i)=>v+turn*t*(to[i]-v));
+    const tangent=offset(from,p.normal,-45);
+    return curve(p.boot,tangent,along(.35),along(1));
+  }
+  return bend(a,start,end).concat(bend(b,end,start).reverse());
+}
+
 // A local patch cord hangs in front of its equipment and never visits the ceiling.
 function patch(a,b) {
   if (distance(a.normal,b.normal)>0) return aroundSide(a,b);
@@ -427,9 +452,12 @@ function route(cable,lookup,room,localName) {
     }
   }
   const internal=room && a.frame.odf && a.frame.odf===b.frame.odf && spec.type==='fibre';
-  const direct=room && (spec.type==='ethernet' || (!room.runway && cable.type!==fibre.id));
+  const direct=room && (spec.type==='power' || spec.type==='ethernet' || (!room.runway && cable.type!==fibre.id));
   let points,via;
-  if (!room) points=patch(a,b);
+  if (!room && spec.type==='power') {
+    points=powerPatch(a,b);
+    via=a.sign!==b.sign?'rack side':a.sign<0?'rear of rack':'front of rack';
+  } else if (!room) points=patch(a,b);
   else if (internal) { points=spoolPatch(a,b); via='ODF spools'; }
   else if (direct) { points=overhead(a,b,room); via='direct overhead'; }
   else { points=room.runway && shortestRunway(room.runway,a,b); via='overhead runway'; }

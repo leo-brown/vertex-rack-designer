@@ -6,6 +6,7 @@
   "width": 443,
   "depth": 268,
   "height": 44,
+  "iecInlet": "C14",
   "sockets": [172, 109],
   "source": "https://mikrotik.com/product/crs518_16xs_2xq",
   "units": 1,

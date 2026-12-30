@@ -248,3 +248,21 @@ test('independent foot lengths keep the posts and header on the mounting origin'
   assert.deepEqual([-451,-449,299,301].map(hits),[false,true,true,false]);
   disposeFrame(model);
 });
+
+test('PDU sockets are visible on the correct face, including the end of the captive cord',t=>{
+  globalThis.document={createElement:()=>({getContext:()=>({scale(){},translate(){},fillText(){}})})};
+  t.after(()=>{delete globalThis.document;});
+  for (const type of ['pduC13','pduC19']) {
+    const d=deviceFor({type}),model=equipment(type);
+    model.updateMatrixWorld(true);
+    // Ignore the transparent print layer when measuring plastic faces.
+    const body=model.clone();
+    body.children=body.children.filter(m=>!m.material.map);
+    for (const x of d.geometry.outlets.x) assert.ok(hit(body,x,0)>4);
+    if (d.geometry.lead) {
+      const depth=d.depth+d.geometry.lead.projection;
+      assert.ok(Math.abs(hit(body,d.sockets[0],-3.5,-1)+depth)<.1);
+      assert.ok(body.getObjectByName('Captive lead'));
+    } else assert.ok(hit(body,d.sockets[0],0)>4);
+  }
+});

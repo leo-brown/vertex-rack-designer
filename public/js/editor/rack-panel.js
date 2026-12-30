@@ -18,7 +18,7 @@ export function groupCatalogue(picker) {
     ['Spacers & cable management',['blank','brush']],
     ['Network devices',['network']],
     ['Patch panels & fibre',['coupler','modular','cassette','patch']],
-    ['Power',['power']],
+    ['Power',['power','pdu']],
     ['Storage',['storage']],
     ['Other',null]
   ];
@@ -189,6 +189,7 @@ export function showDevice(r,item,device) {
 
 // Keep optional accessories separate from the physical inlet selector.
 export function showPower(r,item,device,socket,inspect) {
+  $('power-title').textContent=device.socketFace==='front' ? 'Front power' : 'Rear power';
   $('power-panel').hidden = $('power').hidden = !device.sockets.length;
   const pair=batteryPair(r,item);
   $('battery-accessory').hidden=!pair;

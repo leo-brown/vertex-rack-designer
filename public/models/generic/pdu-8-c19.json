@@ -1,0 +1,18 @@
+{
+  "brand": "Generic",
+  "model": "PDU · 8 × IEC C19",
+  "name": "PDU · 8 × C19",
+  "type": "16 A · left-hand C19 socket",
+  "width": 443,
+  "depth": 65,
+  "height": 44,
+  "units": 1,
+  "sockets": [-197],
+  "socketFace": "front",
+  "inlet": "16 A IEC C19 · far left",
+  "geometry": {
+    "kind": "pdu",
+    "finish": "#353a41",
+    "outlets": {"kind": "C19", "x": [-148, -99, -50, -1, 48, 97, 146, 195]}
+  }
+}

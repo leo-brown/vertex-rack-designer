@@ -30,6 +30,24 @@ export function checkDevice(id,device) {
   for (const key of ['source','moduleSource'])
     if (device[key]!==undefined && new URL(device[key]).protocol!=='https:') invalid(key);
   if (!device.geometry?.kind) invalid('geometry');
+  if (device.iecInlet!==undefined && (!['C14','C20'].includes(device.iecInlet) || !device.sockets.length))
+    invalid('IEC inlet');
+  if (device.geometry.kind==='pdu' || device.geometry.outlets!==undefined) {
+    const {outlets}=device.geometry;
+    const xs=outlets?.x;
+    if (!['C13','C19'].includes(outlets?.kind) || !Array.isArray(xs) || !xs.length ||
+        xs.some((x,i)=>!Number.isFinite(x) || Math.abs(x)>=device.width/2 || (i && x<=xs[i-1])))
+      invalid('outlet bank');
+    if (outlets.y!==undefined && (!Array.isArray(outlets.y) || !outlets.y.length ||
+        !outlets.y.every(Number.isFinite))) invalid('outlet rows');
+  }
+  if (device.geometry.kind==='pdu') {
+    const {outlets,lead,switchX}=device.geometry;
+    if (device.sockets.length!==1 || (switchX!==undefined && !Number.isFinite(switchX)) ||
+        (lead ? device.socketFace!=='rear' || !Number.isFinite(lead.exitX) ||
+          !Number.isFinite(lead.projection) || lead.projection<100 :
+          device.socketFace!=='front' || outlets.x.includes(device.sockets[0]))) invalid('PDU feed');
+  }
   if (device.geometry.kind==='network') {
     const {ports,labels,rear}=device.geometry;
     if (!Array.isArray(ports) || !Array.isArray(labels) || !rear?.supply) invalid('network layout');

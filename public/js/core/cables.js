@@ -1,13 +1,22 @@
 import {frameSpec,terminations} from './catalog.js';
-import {copperBanks,opticalBanks} from './ports.js';
+import {copperBanks,opticalBanks,powerBanks} from './ports.js';
 
 export const fibre=frameSpec.fibre;
 export {terminations};
 export const defaults={
   fibre:{mode:'duplex',diameter:3.2,jacket:fibre.jacket},
+  power:{diameter:8,jacket:'#23262c',length:3000},
   ethernet:{diameter:6,jacket:'#3275cd'},
   bundle:{diameter:6,jacket:'#ffd324'}
 };
+
+// A plug mates with the outlet at A and a female connector with the inlet
+// at B. Use the same combinations for selection, validation and inspection.
+export const powerLeads=[
+  {outlet:'C13',inlet:'C14',name:'C14 → C13'},
+  {outlet:'C19',inlet:'C20',name:'C20 → C19',jacket:defaults.power.jacket}
+];
+export const powerLead=ends=>powerLeads.find(l=>l.outlet===ends[0].bank && l.inlet===ends[1].bank);
 
 // The first release wrote only the type, length and two QSFP28 port numbers.
 export function cableSpec(cable) {
@@ -69,7 +78,7 @@ export function readCables(input,resolve) {
         throw Error('Invalid cable endpoint.');
       const end={device:e.device,port:e.port};
       const bank=e.bank===undefined?'QSFP28':e.bank;
-      const banks=c.type==='bundle'?['trunk']:optical?opticalBanks:copperBanks;
+      const banks=c.type==='power'?powerBanks:c.type==='bundle'?['trunk']:optical?opticalBanks:copperBanks;
       if (!banks.includes(bank) || (legacy && e.bank!==undefined))
         throw Error('Choose two ports of the same cable type.');
       if (bank!=='QSFP28') end.bank=bank;
@@ -82,6 +91,13 @@ export function readCables(input,resolve) {
       if (resolve) end.rack=resolve(e.rack);
       return end;
     });
+    if (result.type==='power') {
+      const lead=powerLead(result.ends),[a,b]=result.ends;
+      if (!lead || (a.device===b.device && a.rack===b.rack))
+        throw Error('Choose a compatible IEC outlet and a separate device input.');
+      if (lead.jacket && lead.jacket!==result.jacket.toLowerCase())
+        throw Error(lead.name+' is available in black only.');
+    }
     if (resolve && result.ends[0].rack===result.ends[1].rack)
       throw Error('Connect devices in the same rack from rack view.');
     reserve(occupied,result);

@@ -311,7 +311,7 @@
         <input type="search" id="table-search" aria-label="Search connections" placeholder="Find rack, device, tray or port…">
         <select id="table-type" aria-label="Filter cables">
           <option value="">All cables</option><option value="fibre">Fibre</option>
-          <option value="bundle">24F bundles</option><option value="ethernet">Ethernet</option>
+          <option value="bundle">24F bundles</option><option value="ethernet">Ethernet</option><option value="power">IEC power</option>
         </select>
         <span id="table-count"></span>
       </div>
@@ -329,7 +329,8 @@
     <form id="connection-form">
       <h2 id="cable-heading"></h2>
       <div class="fields">
-        <label>Cable type<select id="cable-type"><option value="fibre">Fibre</option><option value="ethernet">Ethernet · RJ45</option><option value="bundle">24F bundle · bare splices</option></select></label>
+        <label>Cable type<select id="cable-type"><option value="fibre">Fibre</option><option value="ethernet">Ethernet · RJ45</option><option value="power">IEC power</option><option value="bundle">24F bundle · bare splices</option></select></label>
+        <label hidden>Lead (male → female)<select id="power-lead"></select></label>
         <label>Fibre count<select id="cable-mode"><option value="duplex">Duplex</option><option value="simplex">Simplex</option></select></label>
       </div>
       <fieldset>
@@ -354,9 +355,10 @@
         </select>
       </label>
       <div class="cable-size">
-        <label>Length (m)<input type="number" min="0.01" step="0.01" id="cable-length" required></label>
+        <label>Length (m)<input type="number" min="0.01" step="0.001" id="cable-length" required></label>
         <label>Diameter (mm)<input type="number" min="0.1" max="30" step="any" id="cable-diameter" required></label>
         <label>Jacket colour<input type="color" id="cable-colour" list="jacket-colours"></label>
+        <label hidden>Jacket colour<select id="power-colour"></select></label>
         <datalist id="jacket-colours">
           <option value="#ffd324"></option><option value="#3275cd"></option><option value="#ee6622"></option>
           <option value="#21bda8"></option><option value="#86c83a"></option><option value="#db283e"></option>

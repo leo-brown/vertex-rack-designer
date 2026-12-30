@@ -1,5 +1,5 @@
 import {cassettePair,fittedSlots} from './cassettes.js';
-import {devices,fullChassis} from './catalog.js';
+import {deviceFor,fullChassis} from './catalog.js';
 import {centreY,mountZ,facing} from './mounting.js';
 
 // Keep the centres of LC pairs identical in the renderer and the patch list.
@@ -86,12 +86,37 @@ function panelPorts(model,item,add) {
   }
 }
 
+// Bank IDs identify the installed IEC receptacle, independent of the lead.
+// Only numbered outputs supply equipment. A captive cord is a separate feed.
+export const powerBanks=['C13','C19','C14','C20'];
+
+// Use the same socket positions as the model, including optional AC supplies.
+function powerPorts(model,add) {
+  const {geometry:g,iecInlet,sockets,depth}=model;
+  if (iecInlet) sockets.forEach((x,i)=>{
+    const label=(sockets.length>1?'PSU '+(i+1):'Power input')+' · '+iecInlet;
+    add(iecInlet,i+1,label,x,model.socketY??0,-depth-5,
+      {rear:true,vertical:g.kind==='storage',bootLength:55});
+  });
+  if (!g.outlets) return;
+  const {kind,x,y=[0]}=g.outlets;
+  const rear=g.kind==='power',z=rear?-depth-5:5;
+  let n=0;
+  for (const dy of y) for (const dx of x) {
+    n++;
+    add(kind,n,'Outlet '+n+' · '+kind,dx,dy,z,
+      {rear,vertical:!rear && kind==='C13',bootLength:55});
+  }
+  if (g.largeOutletX!==undefined)
+    add('C19',1,'Outlet '+(n+1)+' · C19',g.largeOutletX,0,z,{rear,bootLength:55});
+}
+
 // Work in rack coordinates, reversing rear jacks independently of the mount.
 // QSFP28 keeps the original unqualified address for existing 100G leads.
 export function connectionPorts(rack,id) {
   const ports=[];
   for (const item of rack.items) {
-    const model=devices[item.type],g=model.geometry,face=facing(item);
+    const model=deviceFor(item),g=model.geometry,face=facing(item);
     const device=(item.label||model.name)+' · U'+item.u;
     function add(bank,port,label,x,y,z,options={}) {
       const end={device:item.deviceId,port};
@@ -99,7 +124,7 @@ export function connectionPorts(rack,id) {
       if (id!==undefined) end.rack=id;
       const point=[face*x,centreY(item)+y,mountZ(rack,item)+face*z];
       const sign=face*(options.rear?-1:options.lateral??1);
-      const type=bank==='trunk'?'bundle':copperBanks.includes(bank)?'ethernet':'fibre';
+      const type=powerBanks.includes(bank)?'power':bank==='trunk'?'bundle':copperBanks.includes(bank)?'ethernet':'fibre';
       ports.push({...options,type,end,item,sign,point,device,label,
         pairX:options.pairX===undefined?undefined:face*options.pairX,
         pairZ:options.pairZ===undefined?undefined:mountZ(rack,item)+face*options.pairZ,
@@ -113,6 +138,7 @@ export function connectionPorts(rack,id) {
       add('rear',i+1,'Rear RJ45 '+(i+1),x,0,-model.depth,{rear:true});
     }
     if (g.pairs) panelPorts(model,item,add);
+    powerPorts(model,add);
   }
   return ports;
 }

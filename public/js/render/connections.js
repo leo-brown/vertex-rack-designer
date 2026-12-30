@@ -14,7 +14,16 @@ function plug(group,port,spec) {
     mesh.position.set(x,y,z);
     body.add(mesh);
   }
-  if (spec.type==='ethernet') {
+  if (spec.type==='power') {
+    // Match the sideways PDU outlets and upright NAS sockets independently.
+    if (port.vertical) body.rotateZ(Math.PI/2);
+    const large=['C19','C20'].includes(port.end.bank);
+    const w=large?32:24,h=large?24:18;
+    block(0,0,3,w-3,h-3,9,0x17191e);
+    block(0,0,17,w,h,25,0x292d32);
+    block(0,0,31,w-5,h-4,5,0x16191e);
+    for (let i=0;i<5;i++) block(0,0,35+i*4,15-i,15-i,3,spec.jacket);
+  } else if (spec.type==='ethernet') {
     block(0,0,8,11.6,8,14,0xa7bcc7);
     for (let i=0;i<8;i++) block(i-3.5,3.9,6,.55,.6,8,0xc7a250);
     block(0,-4.6,13,4,1.5,16,0xc6d8df);
@@ -44,7 +53,7 @@ function plug(group,port,spec) {
   }
   // Continue the jacket through the tail of the boot.
   const radius=spec.diameter/2;
-  const tail=spec.type==='bundle'?16:spec.type==='ethernet'?44:port.end.bank==='panel'?29:43;
+  const tail=spec.type==='power'?30:spec.type==='bundle'?16:spec.type==='ethernet'?44:port.end.bank==='panel'?29:43;
   for (const sign of spec.mode==='duplex'?[-1,1]:[0]) {
     const x=sign*(port.termination?.startsWith('SC')?6.2:3.2);
     const line=new T.LineCurve3(new T.Vector3(x,0,tail),new T.Vector3(sign*radius,0,(port.bootLength??fibre.bootLength)+1));
@@ -126,7 +135,7 @@ export function pickCable(ray,group,camera,height,pixels,limit=Infinity) {
   return found;
 }
 
-// Only the fibre meshes have private materials. Never tint a shared device.
+// Only the cable meshes have private materials. Never tint a shared device.
 export function highlightCable(group,link) {
   group?.traverse(mesh=>{
     if (!mesh.isMesh || mesh.geometry.type!=='TubeGeometry') return;

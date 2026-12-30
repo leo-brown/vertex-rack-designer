@@ -6,6 +6,7 @@
   "width": 443,
   "depth": 200,
   "height": 44,
+  "iecInlet": "C14",
   "sockets": [190, 106],
   "source": "https://mikrotik.com/product/crs326_24s_2q_rm",
   "units": 1,

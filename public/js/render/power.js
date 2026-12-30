@@ -4,7 +4,7 @@ import {black,metal,ears,labels} from './parts.js';
 
 // Build the matching UPS or battery enclosure and its external connections.
 export function powerUnit(b,device) {
-  const {displayX,title,fans,outlets,batteryX,buttons,display}=device.geometry;
+  const {displayX,title,fans,outlets,largeOutletX,batteryX,buttons,display}=device.geometry;
   const ups=displayX!==undefined;
   const {box,disk,group} = b;
   const graphite = 0x28292c, bezel = 0x121317, z = -device.depth;
@@ -58,13 +58,13 @@ export function powerUnit(b,device) {
     box(input,0,z-2,35,27,4,black);
     box(input,0,z-4,29,20,2,0x282932);
     for (const side of [-1,0,1]) box(input+side*9,side===0?4:-3,z-7,5,1.5,5,metal);
-    for (const py of [17,-17]) for (const px of outlets) {
+    for (const py of outlets.y) for (const px of outlets.x) {
       box(px,py,z-2,29,24,4,py>0?black:0xa02c34);
       box(px,py,z-4,22,15,2,0x35363c);
       for (const side of [-1,0,1]) box(px+side*7,py+(side===0?3:-2),z-5,2,6,1,black);
     }
-    box(185,0,z-2,35,29,5,black);
-    for (const side of [-1,0,1]) box(185+side*9,side===0?5:-3,z-5,6,2,1,0x49494d);
+    box(largeOutletX,0,z-2,35,29,5,black);
+    for (const side of [-1,0,1]) box(largeOutletX+side*9,side===0?5:-3,z-5,6,2,1,0x49494d);
   } else {
     box(155,0,18,90,16,3,bezel);
     labels(group,19.6,false,'#e5e8ea',text=>text(title,155,0,7,true));

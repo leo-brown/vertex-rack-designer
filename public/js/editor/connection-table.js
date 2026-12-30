@@ -1,5 +1,6 @@
 import {$,button,quantity} from '../ui.js';
-import {cableSpec,readCables} from '../core/cables.js';
+import {cableSpec,readCables,powerLead} from '../core/cables.js';
+import {powerColours} from './cable-form.js';
 import {displayName} from '../core/rack.js';
 
 // Change only the physical lead properties. Preserve untouched legacy records,
@@ -87,8 +88,10 @@ export function bindTable(context,edit,description) {
         kind.append(note);
       }
       for (const [name,initial,label] of [['jacket',spec.jacket,'Jacket'],['diameter',spec.diameter,'Diameter in mm'],['length',spec.length/1000,'Length in m']]) {
-        const input=document.createElement('input');
-        input.type=name==='jacket'?'color':'number';
+        const palette=name==='jacket' && spec.type==='power';
+        const input=document.createElement(palette?'select':'input');
+        if (palette) powerColours(input,powerLead(spec.ends),initial.toLowerCase());
+        else input.type=name==='jacket'?'color':'number';
         if (input.type==='number') {
           input.min=name==='diameter'?'0.1':'0.001';
           if (name==='diameter') input.max='30';
@@ -97,8 +100,8 @@ export function bindTable(context,edit,description) {
         }
         input.name=name;
         input.setAttribute('aria-label',label+' · row '+(rows.length+1));
-        input.value=initial;
-        input.disabled=!editable;
+        if (!palette) input.value=initial;
+        if (!editable) input.disabled=true;
         row.insertCell().append(input);
         fields.push(input);
       }

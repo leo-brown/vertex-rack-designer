@@ -83,10 +83,13 @@ export function batteryPair(rack,item) {
   if (ups?.type===link.partner) return {battery,ups,link};
 }
 
+// A captive cord is always fitted, even with no other equipment in the rack.
+export const fittedDepth=device=>device.depth+(device.geometry.lead?.projection ?? 0);
+
 // Include the lead projection across both members of a connected pair.
 export function installedDepth(rack,item) {
   const device=devices[item.type];
-  if (!device.batteryLink && device.geometry.batteryX===undefined) return device.depth;
+  if (!device.batteryLink && device.geometry.batteryX===undefined) return fittedDepth(device);
   const pair=batteryPair(rack,item);
   return device.depth+(pair?.battery.batteryLead ? pair.link.projection : 0);
 }
@@ -143,12 +146,12 @@ export function validateMounts(rack) {
 
 // Use the same volume test for auto-placement, explicit edits and imports.
 // An open frame permits overhang, never an intersection with another chassis.
-export function freeUnit(rack,size=1,side='front',depth=0) {
+export function freeUnit(rack,size=1,side='front',depth=0,occupiedDepth=depth) {
   if (!railSides(rack).includes(side)) return null;
   if (!fitsDepth(rack,{side},depth)) return null;
   const occupied=rack.items.map(item=>chassis(rack,item));
   for (let u=rack.units-size+1;u>0;u--) {
-    const box=envelope(rack,{u,side},size,depth);
+    const box=envelope(rack,{u,side},size,occupiedDepth);
     if (!occupied.some(b=>intersects(b,box))) return u;
   }
   return null;

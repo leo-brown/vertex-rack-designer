@@ -8,7 +8,7 @@ import {OrbitControls} from '../../vendor/OrbitControls.js';
 import {frame, equipment, disposeFrame, trayLabels,moduleLabels, setStatusLight} from './models.js';
 import {devices,deviceFor} from '../core/catalog.js';
 import {frameHeight, baseHeight, pitch, centreY, span} from '../core/rack.js';
-import {position,railNames,postOffset,batteryPair,placeModel,projections,sameMount,sideOf,facing,mountZ} from '../core/mounting.js';
+import {position,railNames,postOffset,fittedDepth,batteryPair,placeModel,projections,sameMount,sideOf,facing,mountZ} from '../core/mounting.js';
 
 // Include front and rear projections when centring the camera.
 function bounds(rack) {
@@ -257,6 +257,11 @@ export function createView(canvas,select,inspectCable,selectUnit) {
           height=175;
         }
       } else if (socket != null) {
+        // Aim at the connector itself, including a front feed or the
+        // end of a captive lead. Rear-mounted equipment reverses both.
+        const front=model.socketFace==='front';
+        direction.z=facing(item)*(front?1:-1);
+        orbit.target.z=mountZ(rack,item)-facing(item)*(front?0:fittedDepth(model));
         orbit.target.x = facing(item)*model.sockets[socket];
         orbit.target.y += model.socketY ?? 0;
         width = 120;
@@ -351,7 +356,10 @@ export function createView(canvas,select,inspectCable,selectUnit) {
       active.scale.set(Math.max(485,device.width+4),pitch*span(item.type),device.depth+8);
       const z=mountZ(rack,item), sign=facing(item);
       active.position.set(0,centreY(item),z-sign*device.depth/2);
-      if (marker.visible) marker.position.set(sign*device.sockets[socket],centreY(item)+(device.socketY ?? 0),z-sign*(device.depth+13));
+      if (marker.visible) {
+        const offset=device.socketFace==='front' ? 8 : -fittedDepth(device)-13;
+        marker.position.set(sign*device.sockets[socket],centreY(item)+(device.socketY ?? 0),z+sign*offset);
+      }
     }
     if (appearance !== 'colour') style(appearance);
     if (changed || (!item && !structure.visible)) {

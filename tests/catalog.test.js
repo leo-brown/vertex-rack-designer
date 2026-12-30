@@ -59,3 +59,20 @@ test('room catalogue supports no frames or several uniquely identified models',(
   assert.throws(()=>checkFrames([frame,frame],pitch),/model/);
   assert.throws(()=>checkFrames([{...frame,width:500}],pitch),/dimensions/);
 });
+
+test('rack PDUs have numbered outlets separate from the C19 feed',()=>{
+  for (const [id,kind,count,face] of [['pduC13','C13',12,'rear'],['pduC19','C19',8,'front']]) {
+    const d=devices[id],bank=d.geometry.outlets;
+    assert.equal(d.units,1);
+    assert.equal(d.socketFace,face);
+    assert.equal(d.sockets.length,1);
+    assert.equal(bank.kind,kind);
+    assert.equal(bank.x.length,count);
+    assert.ok(d.sockets[0]<bank.x[0] || d.geometry.lead);
+    const bad={...d,geometry:{...d.geometry,outlets:{...bank,x:[0,0]}}};
+    assert.throws(()=>checkDevice(id,bad),/outlet bank/);
+  }
+  const rack=insert(insert(newRack(),'pduC13',2,'rear'),'pduC19',1,'rear');
+  assert.deepEqual(readLayout({version:1,rack}),rack);
+  assert.throws(()=>insert(rack,'pduC13',1,'rear'),/occupied/);
+});

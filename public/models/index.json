@@ -26,6 +26,8 @@
     "rs822rp": "synology/rs822rp.json",
     "ups": "salicru/slc-3000-twin-rt3.json",
     "battery": "salicru/twin-rt3-ebm.json",
+    "pduC13": "generic/pdu-12-c13.json",
+    "pduC19": "generic/pdu-8-c19.json",
     "coupler": "generic/copper-coupler.json",
     "ianos": "hubersuhner/ianos-standard-1u.json",
     "lisaRight": "hubersuhner/lisa-right-6u.json",

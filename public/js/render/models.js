@@ -4,6 +4,7 @@ import {cassette} from './fibre.js';
 import {network} from './network.js';
 import {panel,modular} from './panels.js';
 import {powerUnit,batteryCable} from './power.js';
+import {pdu} from './pdu.js';
 import {storage} from './storage.js';
 
 export {frame,disposeFrame,cableManager} from './frames.js';
@@ -12,7 +13,7 @@ export {trayLabels} from './fibre.js';
 export {moduleLabels} from './panels.js';
 
 const renderers=new Map(Object.entries({
-  network,storage,cassette,power:powerUnit,modular,
+  network,storage,cassette,power:powerUnit,pdu,modular,
   brush:panel,blank:panel,coupler:panel,patch:panel
 }));
 const models=new Map();

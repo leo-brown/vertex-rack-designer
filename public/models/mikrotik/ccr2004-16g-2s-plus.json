@@ -6,6 +6,7 @@
   "width": 443,
   "depth": 210,
   "height": 44,
+  "iecInlet": "C14",
   "sockets": [170, 110],
   "socketY": -2,
   "source": "https://mikrotik.com/product/ccr2004_16g_2splus",

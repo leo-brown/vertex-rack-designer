@@ -1,0 +1,20 @@
+{
+  "brand": "Generic",
+  "model": "Switched PDU · 12 × IEC C13",
+  "name": "PDU · 12 × C13",
+  "type": "Switched · 16 A C19 captive lead",
+  "width": 443,
+  "depth": 65,
+  "height": 44,
+  "units": 1,
+  "sockets": [-88],
+  "socketFace": "rear",
+  "inlet": "16 A IEC C19 · captive lead",
+  "geometry": {
+    "kind": "pdu",
+    "finish": "#afb6bd",
+    "switchX": -153,
+    "outlets": {"kind": "C13", "x": [-116, -92, -59, -35, -2, 22, 55, 79, 112, 136, 169, 193]},
+    "lead": {"exitX": -196, "projection": 165}
+  }
+}

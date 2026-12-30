@@ -8,7 +8,7 @@ import {setupRooms} from './editor/room-editor.js';
 import {openWorkspace} from './workspace.js';
 import {devices,deviceFor,defaultDevice,variantsFor,bayModel} from './core/catalog.js';
 import {displayName,removeDevice,setBatteryLead,growRack,setSecondPsu,newRack,limits,setModule,validate,insert,move,readLayout} from './core/rack.js';
-import {batteryPair,address,itemAt,sideOf,facing,span,clearance,isComms,isBay,commsWidth,postDepth,freeUnit,innerOffset} from './core/mounting.js';
+import {batteryPair,address,itemAt,sideOf,facing,span,clearance,isComms,isBay,commsWidth,postDepth,freeUnit,fittedDepth,innerOffset} from './core/mounting.js';
 import {groupCatalogue,showContents,showCassettes,showDevice,showPower} from './editor/rack-panel.js';
 import {graphics} from './render/graphics.js';
 
@@ -230,7 +230,8 @@ function start(storage,initial) {
 
   // Find a free span with enough depth on the chosen rail.
   function suggestedUnit() {
-    return freeUnit(rack(),span(type),$('mount-side').value,devices[type].depth);
+    const device=devices[type];
+    return freeUnit(rack(),span(type),$('mount-side').value,device.depth,fittedDepth(device));
   }
 
   // Restrict the bottom U so the entire device fits within the rack.

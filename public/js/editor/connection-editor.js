@@ -1,5 +1,5 @@
 import {$,button,svg} from '../ui.js';
-import {cableSpec} from '../core/cables.js';
+import {cableSpec,powerLead} from '../core/cables.js';
 import {bindTable} from './connection-table.js';
 import {editCable} from './cable-form.js';
 
@@ -36,6 +36,7 @@ const estimate=link=>link.error || (metres(link.used)+' route · '+metres(Math.a
 // Share the same description between connection cards and the 3D inspector.
 function description(cable) {
   const spec=cableSpec(cable);
+  if (spec.type==='power') return 'IEC power · '+powerLead(spec.ends).name;
   if (spec.type==='ethernet') return 'Ethernet · RJ45';
   if (spec.type==='bundle') return '24F bundle · bare splices'+(spec.managerSide?' · '+spec.managerSide+' manager':'');
   return (spec.mode==='simplex'?'Simplex':'Duplex')+' · '+spec.ends.map(e=>e.termination).join(' ↔ ');

@@ -228,3 +228,63 @@ test('LISA sockets run along the inward edge with duplex centres between simplex
     }
   }
 });
+
+test('IEC inventory matches the numbered outlets and fitted AC supplies',()=>{
+  const power=(type,extras)=>connectionPorts(rackWith(item(type,1,extras))).filter(p=>p.type==='power');
+  for (const [type,bank,count] of [['pduC13','C13',12],['pduC19','C19',8]]) {
+    const ports=power(type,{side:'rear'});
+    assert.deepEqual(ports.map(p=>p.end.port),Array.from({length:count},(_,i)=>i+1));
+    assert.ok(ports.every(p=>p.end.bank===bank && p.sign===-1));
+  }
+  for (const type of ['rb3011','battery','copperSwitch','blank']) assert.deepEqual(power(type),[]);
+  assert.equal(power('olt').length,1);
+  assert.equal(power('olt',{secondPsu:true}).length,2);
+  assert.deepEqual(power('ups').map(p=>p.end.bank),['C20',...Array(8).fill('C13'),'C19']);
+  assert.ok(power('rs822rp').every(p=>p.vertical));
+});
+
+test('rear IEC leads stay attached when rotated, retain their jacket and report spare length',()=>{
+  const rack=rackWith(item('pduC13',9,{side:'rear'}),item('pduC19',8,{side:'rear'}),item('router',5),item('ups',1));
+  const ports=connectionPorts(rack);
+  const end=(id,bank,n=1)=>ports.find(p=>p.end.device===id && p.end.bank===bank && p.end.port===n).end;
+  const small={type:'power',length:3000,diameter:8,jacket:'#3275cd',ends:[end('pduC13','C13',12),end('router','C14',2)]};
+  const large={...small,jacket:'#23262c',length:410,ends:[end('pduC19','C19',8),end('ups','C20')]};
+  rack.cables=[small,large];
+  assert.deepEqual(readLayout({version:1,rack}),rack);
+  assert.throws(()=>readCables([small,small]),/one cable/);
+  assert.throws(()=>readCables([{...large,jacket:small.jacket}]),/black/);
+  assert.throws(()=>readCables([{...large,ends:[large.ends[0],small.ends[1]]}]),/compatible IEC/);
+  assert.throws(()=>readCables([{...small,ends:[...small.ends].reverse()}]),/compatible IEC/);
+  const racks=new Map([['id',rack]]),links=rackRoutes('id',racks,[]);
+  assert.ok(links[0].spare>0 && links[1].spare<0);
+  for (const link of links) {
+    assert.equal(link.via,'rear of rack');
+    assert.deepEqual(link.points[0],link.ports[0].boot);
+    assert.deepEqual(link.points.at(-1),link.ports[1].boot);
+    assert.ok(link.points.every(p=>p.every(Number.isFinite)));
+    assert.equal(link.spare,link.cable.length-link.used);
+  }
+  const group=cableMeshes(links);
+  assert.equal(group.children.length,6);
+  disposeCables(group);
+  const room={...newRoom('Lab'),places:[{id:'id',turn:1,x:300,z:800}]};
+  const rotated=roomRoutes(room,racks);
+  assert.deepEqual(rotated.map(r=>r.used),links.map(r=>r.used));
+  assert.deepEqual(rotated[0].ports[0].normal[0],-1);
+});
+
+test('power between racks bypasses the fibre runway and occupies both sockets',()=>{
+  const a=rackWith(item('pduC13',3,{side:'rear'})),b=rackWith(item('olt'));
+  const racks=new Map([['a',a],['b',b]]);
+  const ends=[{rack:'a',device:'pduC13',bank:'C13',port:4},{rack:'b',device:'olt',bank:'C14',port:1}];
+  const lead={type:'power',ends,jacket:'#23262c',diameter:8,length:3000};
+  const room={...newRoom('Lab'),places:[{id:'a',turn:0,x:300,z:500},{id:'b',turn:0,x:1200,z:500}],cables:[lead]};
+  checkRoom(room,racks);
+  const [link]=roomRoutes(room,racks);
+  assert.equal(link.via,'direct overhead');
+  assert.ok(link.used>0);
+  assert.equal(rackRoutes('a',racks,[room])[0].plugs.length,1);
+  a.items.push(item('router',6));
+  a.cables=[{...lead,ends:[{device:'pduC13',bank:'C13',port:4},{device:'router',bank:'C14',port:2}]}];
+  assert.throws(()=>checkRoom(room,racks),/already has a cable/);
+});

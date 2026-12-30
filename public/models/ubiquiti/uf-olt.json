@@ -6,6 +6,7 @@
   "width": 442.4,
   "depth": 285.6,
   "height": 43.7,
+  "iecInlet": "C14",
   "sockets": [-79.5],
   "socketY": -4,
   "source": "https://dl.ui.com/qsg/UF-OLT/UF-OLT_EN.html",

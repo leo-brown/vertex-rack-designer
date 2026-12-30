@@ -7,6 +7,7 @@
   "width": 438,
   "depth": 600,
   "height": 86,
+  "iecInlet": "C20",
   "sockets": [-190],
   "inlet": "IEC C20 input",
   "source": "https://www.salicru.com/catalog-en/slc-3000-twin-rt3.html",
@@ -16,7 +17,8 @@
     "title": "SLC TWIN RT",
     "fans": [-100, -26],
     "batteryX": -151,
-    "outlets": [41, 73, 105, 137],
+    "outlets": {"kind": "C13", "x": [41, 73, 105, 137], "y": [17, -17]},
+    "largeOutletX": 185,
     "buttons": ["ESC", "▲", "▼", "↵", "⏻"],
     "display": [["STATUS", 15, 4], ["ONLINE", 5, 8]]
   }

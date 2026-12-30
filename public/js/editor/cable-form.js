@@ -1,9 +1,22 @@
 import {$} from '../ui.js';
 import {connectionPorts,forMode} from '../core/ports.js';
-import {cableSpec,defaults,terminations,portKey,socketKeys,readCables} from '../core/cables.js';
+import {cableSpec,defaults,powerLeads,powerLead,terminations,portKey,socketKeys,readCables} from '../core/cables.js';
 import {roomRoutes,rackRoutes} from '../core/routes.js';
 import {linkedIds} from '../core/room.js';
 import {displayName} from '../core/rack.js';
+
+// Present the stock jacket colours by name, including in the connections table.
+const jackets={Black:'#23262c',White:'#f5f5f5',Blue:'#3275cd',Orange:'#ee6622',Red:'#db283e'};
+export function powerColours(select,profile,current) {
+  if (profile.jacket) current=profile.jacket;
+  const options=Object.entries(jackets)
+    .filter(([,value])=>!profile.jacket || profile.jacket===value)
+    .map(([name,value])=>new Option(name,value));
+  if (!Object.values(jackets).includes(current)) options.push(new Option(current,current));
+  select.replaceChildren(...options);
+  select.value=current;
+  select.disabled=!!profile.jacket;
+}
 
 // Collect sockets across the two scopes without assigning IDs to saved items.
 // A rack may occur in several room designs which share its local patch cords.
@@ -39,6 +52,10 @@ export function editCable({room,id,racks,rooms,commit},original,estimate) {
   const {ports,occupied,ids}=inventory(racks,projects,rooms,room,original);
   const dialog=$('connection-dialog'),form=$('connection-form'),info=$('cable-estimate');
   const type=$('cable-type'),mode=$('cable-mode'),length=$('cable-length');
+  const lead=$('power-lead'),colour=$('power-colour');
+  lead.replaceChildren(...powerLeads.map((l,i)=>new Option(l.name,String(i))));
+  if (saved?.type==='power') lead.value=String(powerLeads.indexOf(powerLead(saved.ends)));
+  let stockColour=saved?.type==='power'?saved.jacket.toLowerCase():defaults.power.jacket;
   const manager=$('cable-manager');
   manager.value=saved?.managerSide??'';
   const jacket=$('cable-colour'),diameter=$('cable-diameter');
@@ -59,12 +76,28 @@ export function editCable({room,id,racks,rooms,commit},original,estimate) {
   jacket.value=saved?.jacket??defaults.fibre.jacket;
   diameter.value=saved?.diameter??defaults.fibre.diameter;
 
+  // Preserve a custom length while switching media, otherwise use the stock length.
+  let customLength=!!original;
+  function showFields() {
+    const power=type.value==='power';
+    mode.parentElement.hidden=type.value!=='fibre';
+    lead.parentElement.hidden=colour.parentElement.hidden=!power;
+    jacket.parentElement.hidden=power;
+    if (power) powerColours(colour,powerLeads[lead.value],stockColour);
+    for (const [i,legend] of form.querySelectorAll('legend').entries())
+      legend.textContent=power?(i?'Device input':'Power outlet'):(i?'End B':'End A');
+  }
+
   // A duplex occupies both panel sockets but only one pluggable optical cage.
   function available(i) {
     const a=fields[0].choice;
     const count=type.value==='fibre'?mode.value:undefined;
     return ports.filter(p=>{
       if (p.type!==type.value) return false;
+      if (type.value==='power') {
+        const profile=powerLeads[lead.value];
+        if (p.end.bank!==(i?profile.inlet:profile.outlet) || (i && a?.item===p.item)) return false;
+      }
       if (type.value==='bundle' && (i?p.role!=='modular':p.role!=='cassette' || !outgoing.has(p.rackId))) return false;
       if (i && a && (room?a.rackId===p.rackId:portKey(a.end)===portKey(p.end))) return false;
       return !socketKeys({...p.end,rack:p.rackId},count).some(key=>occupied.has(key));
@@ -116,7 +149,7 @@ export function editCable({room,id,racks,rooms,commit},original,estimate) {
       room?'Choose a free port in each of two racks or ODF bays.':'Choose two free ports in this rack.');
     const pending=new Map(chosen.filter(p=>ids.has(p.item)).map(p=>[p.item,p.end.device]));
     const cable={type:type.value,length:Math.round(length.valueAsNumber*1000),
-      jacket:jacket.value,diameter:diameter.valueAsNumber,ends:chosen.map(p=>({...p.end}))};
+      jacket:type.value==='power'?colour.value:jacket.value,diameter:diameter.valueAsNumber,ends:chosen.map(p=>({...p.end}))};
     if (original?.guid) cable.guid=original.guid;
     if (cable.type==='bundle' && manager.value) cable.managerSide=manager.value;
     if (cable.type==='fibre') {
@@ -158,12 +191,16 @@ export function editCable({room,id,racks,rooms,commit},original,estimate) {
   }
   form.oninput=event=>{
     const field=event.target;
+    if (field===length) customLength=true;
+    if (field===colour) stockColour=colour.value;
+    if (field===lead) showFields();
     if (field===type) {
+      if (!customLength) length.value=(defaults[type.value].length??(room?7000:1000))/1000;
       diameter.value=defaults[type.value].diameter;
       jacket.value=defaults[type.value].jacket;
-      mode.parentElement.hidden=type.value!=='fibre';
+      showFields();
     }
-    if (field===type || field===mode) {
+    if (field===type || field===mode || field===lead) {
       populate(0,false,field===type);
       populate(1,false,field===type);
     }
@@ -181,7 +218,7 @@ export function editCable({room,id,racks,rooms,commit},original,estimate) {
     try { commit(result.next,result.pending);dialog.close(); }
     catch (error) { info.textContent=error.message; }
   };
-  mode.parentElement.hidden=type.value!=='fibre';
+  showFields();
   populate(0,true);populate(1,true);
   preview();
   dialog.showModal();

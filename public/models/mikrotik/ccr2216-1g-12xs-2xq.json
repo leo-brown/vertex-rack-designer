@@ -6,6 +6,7 @@
   "width": 443,
   "depth": 367,
   "height": 44,
+  "iecInlet": "C14",
   "sockets": [173, 110],
   "source": "https://mikrotik.com/product/ccr2216_1g_12xs_2xq",
   "units": 1,
