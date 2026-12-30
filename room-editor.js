@@ -6,26 +6,35 @@ import {graphics} from './graphics.js';
 import {newBay,isBay} from './rack.js';
 import {odf,linkedIds,rackRow,fitManagers,managerSize,checkRoom,newRoom,footprint,readRoom,roomFile,firstFree,projectionWarnings,faces} from './room.js';
 
+// Count standalone racks separately from distribution frames.
 const count=room=>room.places.filter(p=>p.id).length;
 
+// Describe the equipment groups on a room card.
 function summary(r) {
   const frames=r.places.filter(p=>p.odf).length;
   return [quantity(count(r),'rack'),frames && quantity(frames,'ODF')].filter(Boolean).join(' · ');
 }
 
+// Share a single room selection between the plan, inspector and 3D scene.
 export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
   const plan=$('plan'), canvas=$('room-scene');
   const grid=$('room-grid'), labels=$('room-labels');
+  // Show room feedback without replacing the current selection.
   const status=message=>$('room-status').textContent=message;
   let loading;
   let current=-1,selected=-1,mode='orbit',view,racks,dirty=true;
+  // Resolve the latest saved version of the active room.
   const room=()=>rooms[current];
+  // Indicate whether navigation should preserve a room route.
   const active=()=>!$('room-editor').hidden;
+  // Resolve the selected placement after edits to the room.
   const currentPlace=()=>room().places[selected];
+  // Identify the editable floor plan independently of WebGL availability.
   const isPlan=()=>mode==='plan';
   const runway=setupRunway(room,()=>room().places.map(p=>footprint(p,racks)),next=>commit(next,selected),paint);
   faces.forEach((name,i)=>$('facing').add(new Option(name,i)));
 
+  // Draw room previews directly from their physical footprints.
   function gallery() {
     close();
     $('back-room').hidden=true;
@@ -34,6 +43,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     $('rooms').replaceChildren(...rooms.map((r,i)=>{
       const card=document.createElement('button');
       const thumbnail=svg('svg',{viewBox:[0,0,r.width,r.depth].join(' ')});
+      // Place a scaled floor rectangle in the room thumbnail.
       function rect({x,z,width,depth},fill) {
         thumbnail.append(svg('rect',{x,y:z,width,height:depth,fill}));
       }
@@ -46,15 +56,20 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
       title.textContent=r.name;
       info.append(title,'Data room · '+summary(r),document.createElement('br'),number(r.width)+' × '+mm(r.depth));
       card.append(thumbnail,info);
+      // Open the room represented by this thumbnail.
       card.onclick=()=>open(i);
       return card;
     }));
   }
+
+  // Clear the room scene and restore the gallery actions.
   function close() {
     view?.clear();
     $('room-editor').hidden=true;
     $('new').hidden=$('import').hidden=false;
   }
+
+  // Restore an existing room and its linked rack references.
   function open(i,selection=-1,preset='orbit',options={}) {
     if (!rooms[i]) return;
     grid.checked=options.grid??true;
@@ -72,6 +87,8 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     controls();
     changeView(preset);
   }
+
+  // Initialise 3D on demand and keep the plan usable if loading fails.
   function changeView(next) {
     mode=next;
     canvas.hidden=isPlan();
@@ -98,6 +115,8 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     }
     changed();
   }
+
+  // Rebuild geometry only when the room has changed.
   function paint() {
     if (isPlan()) drawPlan();
     else if (!view) return;
@@ -109,6 +128,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
   for (const b of document.querySelectorAll('[data-room]')) b.onclick=()=>changeView(b.dataset.room);
   grid.onchange=labels.onchange=()=>{paint();changed();};
   $('room-fit').onclick=()=>view.fit(mode);
+  // Synchronise the inspector and highlight without rebuilding the plan.
   function select(index) {
     selected=index;
     status('');
@@ -117,6 +137,8 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     else view?.select(index);
     changed();
   }
+
+  // Refresh placement choices, dimensions and available projects.
   function controls() {
     runway.controls();
     const r=room();
@@ -135,6 +157,8 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     $('projection').textContent=projectionWarnings(r,racks).join(' ');
     inspector();
   }
+
+  // Show controls appropriate to the selected footprint.
   function inspector() {
     $('placements').value=selected;
     const p=currentPlace();
@@ -150,6 +174,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
         const input=document.createElement('input');
         input.type='checkbox';
         input.checked=p.doors[i];
+        // Update just this door while preserving the other panels.
         input.onchange=()=>{
           const doors=p.doors.slice();
           doors[i]=input.checked;
@@ -172,6 +197,8 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     $('pos-z').value=p.z;
     $('facing').value=p.turn;
   }
+
+  // Validate the whole room before replacing the saved layout.
   function commit(next,index) {
     checkRoom(next,racks);
     rooms[current]=next;
@@ -183,20 +210,26 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     paint();
     changed();
   }
+
+  // Place the new object in free space and switch to its plan position.
   function add(p) {
     const r=room(), placed=firstFree(r,racks,{...p,turn:0});
     commit({...r,places:[...r.places,placed]},r.places.length);
     if (!isPlan()) changeView('plan');
   }
+
+  // Prepare a candidate layout without mutating the selection.
   function replace(p) {
     const places=room().places.slice();
     places[selected]=p;
     return {...room(),places};
   }
   $('placements').onchange=e=>select(Number(e.target.value));
+  // Keep the room unchanged if there is no free footprint.
   $('add-rack').onclick=()=>{
     try { add({id:$('available').value}); } catch(e) {status(e.message);}
   };
+  // Edit the room alias and orientation independently of the linked project.
   $('placement').onsubmit=e=>{
     e.preventDefault();
     const p={...currentPlace(),x:$('pos-x').valueAsNumber,z:$('pos-z').valueAsNumber,turn:Number($('facing').value)};
@@ -208,6 +241,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     try { commit(replace(p),selected); } catch(e) {status(e.message);}
   };
   $('unplace').onclick=()=>commit({...room(),places:room().places.filter((_,i)=>i!==selected)},-1);
+  // Carry the current room view into the linked rack's return route.
   function openProject(id) {
     openRack([...racks.keys()].indexOf(id),{room:current+1,from:mode,roomGrid:grid.checked,roomLabels:labels.checked});
   }
@@ -217,6 +251,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
   $('odf-spec').href=odf.source;
   $('add-odf').textContent='+ Add '+odf.name+' ODF';
   $('odf-cancel').onclick=()=>$('odf-dialog').close();
+  // Offer unattached bay projects alongside newly created bays.
   $('add-odf').onclick=()=>{
     const f=$('odf-settings').elements;
     $('odf-heading').textContent=odf.brand+' '+odf.name;
@@ -230,6 +265,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     }
     $('odf-dialog').showModal();
   };
+  // Validate the entire frame before registering any new bay projects.
   $('odf-settings').onsubmit=e=>{
     e.preventDefault();
     const f=e.target.elements, label=f.name.value.trim();
@@ -267,6 +303,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     }
   }
   $('row-cancel').onclick=()=>dialog.close();
+  // Use the actual row as the starting point and preserve any omitted managers.
   $('managers').onclick=()=>{
     let layout;
     try { layout=rackRow(room(),racks,selected); }
@@ -282,10 +319,13 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     between.value=existing?(row.slice(1,-1).find(p=>p.manager)?.width??0):rowDefaults.between;
     end.value=existing?(row.at(-1).width??0):rowDefaults.end;
     depth.value=existing?.depth??rowDefaults.depth;
+    // Read one set of measurements for both preview and submission.
     const rowSettings=()=>({start:+start.value,between:+between.value,end:+end.value,depth:depth.valueAsNumber});
+    // Preview the resulting length and flag invalid placements before saving.
     form.oninput=()=>{
       const preview=[];
       let length=0;
+      // Include only fitted managers in the row length and order.
       function spacer(width) {
         if (width) preview.push(managerSize(width));
         length+=width;
@@ -302,6 +342,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
       catch (err) { $('row-error').textContent=err.message; }
     };
     form.oninput();
+    // Keep the same rack selected even if manager indices have changed.
     form.onsubmit=e=>{
       e.preventDefault();
       try {
@@ -314,6 +355,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     dialog.showModal();
   };
 
+  // Use one dimensions form for room creation, resizing and reserved space.
   function settings(kind) {
     const reserve=kind==='reserve', create=kind==='new';
     const defaults=create?newRoom('Room '+(rooms.length+1)):reserve?{name:'Reserved',width:600,depth:600}:room();
@@ -323,6 +365,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     $('room-error').textContent='';
     $('ceiling').hidden=f.height.disabled=reserve;
     for (const key of ['name','width','depth','height']) f[key].value=defaults[key]??'';
+    // Apply the submitted dimensions to the selected kind of space.
     $('room-settings').onsubmit=e=>{
       e.preventDefault();
       const dims={width:f.width.valueAsNumber,depth:f.depth.valueAsNumber};
@@ -339,6 +382,8 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     };
     $('room-dialog').showModal();
   }
+
+  // Register the incoming layout and open it for editing.
   function addRoom(r) {
     checkRoom(r,rackMap());
     rooms.push(r);
@@ -350,6 +395,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
   $('reserve').onclick=()=>settings('reserve');
   $('room-cancel').onclick=()=>$('room-dialog').close();
 
+  // Fit the entire floor into the available panel without stretching it.
   function resizePlan() {
     if (!active() || !isPlan()) return;
     const area=$('floor'),r=room();
@@ -358,13 +404,17 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     Object.assign(plan.style,{width:r.width*scale+'px',height:r.depth*scale+'px',backgroundSize:step*scale+'px '+step*scale+'px'});
   }
   new ResizeObserver(resizePlan).observe($('floor'));
+  // Update selection in place to preserve double-click targets.
   function highlight() {
     plan.querySelectorAll('button').forEach((el,i)=>el.setAttribute('aria-pressed',i===selected));
   }
+
+  // Map wall offsets to percentages so positions survive resizing.
   function locate(el,p) {
     el.style.left=p.x/room().width*100+'%';
     el.style.top=p.z/room().depth*100+'%';
   }
+
   // Keep the button in place through both clicks. Only commit a drag once
   // the pointer has travelled far enough to distinguish it from a click.
   function startDrag(e,el,p,i) {
@@ -373,7 +423,9 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     select(i);
     let next;
     const scale=room().width/plan.getBoundingClientRect().width;
+    // Convert pixel movement into millimetres on a 10 mm grid.
     const snap=(v,d)=>Math.round((v+d*scale)/10)*10;
+    // Preview the candidate placement and flag conflicts during the drag.
     el.onpointermove=move=>{
       if (move.pointerId!==e.pointerId) return;
       const dx=move.clientX-e.clientX,dz=move.clientY-e.clientY;
@@ -385,15 +437,19 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
       try { checkRoom(replace(next),racks); status(''); el.classList.remove('invalid'); }
       catch(err) { status(err.message); el.classList.add('invalid'); }
     };
+    // Release drag handlers and restore any uncommitted preview.
     el.onlostpointercapture=()=>{
       el.onpointermove=el.onpointerup=el.onlostpointercapture=null;
       if (next) { locate(el,p); el.classList.remove('invalid'); inspector(); }
     };
+    // Commit only the pointer that initiated the drag.
     el.onpointerup=up=>{
       if (up.pointerId!==e.pointerId || !next) return;
       try { commit(replace(next),i); } catch(err) { status(err.message); }
     };
   }
+
+  // Draw selectable footprints and the optional runway overlay.
   function drawPlan() {
     const r=room();
     plan.classList.toggle('lines',grid.checked);
@@ -412,11 +468,14 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
       el.style.width=b.width/r.width*100+'%';
       el.style.height=b.depth/r.depth*100+'%';
       locate(el,p);
+      // Handle keyboard activation separately from pointer selection.
       el.onclick=e=>{if (e.detail===0) select(i);};
       if (p.id) {
         el.title+=' · Double-click to open';
+        // Open the linked rack from its footprint.
         el.ondblclick=()=>openProject(p.id);
       }
+      // Capture the initial placement before starting a drag.
       el.onpointerdown=e=>startDrag(e,el,p,i);
       return el;
     }));
@@ -425,11 +484,15 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
   }
   return {
     gallery,active,close,open,
+    // Store one-based room and placement numbers in the URL.
     hash:()=>fragment('room',current+1,mode,{
       place:selected<0?null:selected+1,grid:grid.checked?null:0,labels:labels.checked?null:0
     }),
+    // Resolve the export against the latest list of projects.
     importRoom:data=>addRoom(readRoom(data,rackMap())),
+    // Include portable references for the current room.
     exportRoom:()=>roomFile(room(),racks),
+    // Check every linked room against a proposed rack edit without saving it.
     checkRack(id,next) {
       const updated=rackMap();
       updated.set(id,next);

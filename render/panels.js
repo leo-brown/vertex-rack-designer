@@ -1,6 +1,7 @@
 import * as THREE from '../vendor/three.module.js';
 import {black,dark,metal,ears,labels} from './parts.js';
 
+// Build the passive panel specified by the catalogue geometry.
 export function panel(b,device) {
   const {kind,count,spacing,adapter,opening,rows,bays,pairs}=device.geometry;
   const {box,group} = b;
@@ -54,6 +55,7 @@ export function panel(b,device) {
   }
 }
 
+// Form a paired fibre adaptor with two separate openings.
 function duplexHousing() {
   const shape = new THREE.Shape();
   shape.moveTo(-6.6,-4.7);
@@ -73,6 +75,7 @@ function duplexHousing() {
 }
 const duplex = duplexHousing();
 
+// Leave vacant bays open and add fittings only for installed modules.
 export function modular(b,device,modules) {
   const {bays,tagDepth}=device.module;
   const {pairs,spacing,latch:blue,adapter}=device.geometry;
@@ -131,6 +134,7 @@ export function moduleLabels(model,modules,{bays,tagDepth,labelLimit}) {
   mesh.position.z = tagDepth+0.8;
   mesh.name = 'Module labels';
   model.add(mesh);
+  // Repaint the instance texture in place so label edits preserve the camera.
   mesh.writeLabels = values=>{
     ctx.clearRect(0,0,440,44);
     values.forEach((label,i)=>{

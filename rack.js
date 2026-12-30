@@ -3,6 +3,7 @@ import {isBay,isComms,span,pitch,clearance,address,itemAt,sameMount,sideOf,batte
 export {isBay,isComms,span,pitch,position,centreY,clearance,mountingPlane,footMargin,freeUnit,commsWidth,postDepth} from './mounting.js';
 export const {limits}=frameSpec;
 
+// Apply a supply change to one mount or all matching devices.
 export function setSecondPsu(rack,location,fitted,type) {
   const items = rack.items.map(item=>{
     if (devices[item.type].optionalSocket===undefined || (type && item.type!==type) || (location!==null && !sameMount(item,location))) return item;
@@ -14,16 +15,21 @@ export function setSecondPsu(rack,location,fitted,type) {
   return validate({...rack,items});
 }
 
+// Start an empty rack with the dimensions from the frame catalogue.
 export function newRack(name = 'Rack 1') {
   return {name,...frameSpec.defaults,items:[]};
 }
 
+// Create a separately editable rack for one fixed distribution bay.
 export const newBay = name => ({name,style:'odf',...frameSpec.odf.bay,items:[]});
 // The mounting origin is the lower edge of usable U1.
 export const fixedPlates = r => isComms(r) || !!r.endPlates;
+// Measure from the floor to the start of usable mounting space.
 export const baseHeight = rack => isBay(rack) ? frameSpec.odf.baseHeight : fixedPlates(rack) ? 2*pitch : 36;
+// Include fixed hardware above and below the usable units.
 export const frameHeight = rack => isBay(rack) ? frameSpec.odf.height : baseHeight(rack)+rack.units*pitch+(fixedPlates(rack) ? pitch : 24);
 
+// Store the connection on the battery regardless of which end was selected.
 export function setBatteryLead(rack,location,connected) {
   const pair=batteryPair(rack,itemAt(rack,location));
   if (!pair) throw Error('Place the matching UPS directly above the battery on the same rails.');
@@ -45,10 +51,12 @@ function disconnectSeparated(rack) {
   return {...rack,items};
 }
 
+// Remove one mount and disconnect any lead that has lost its partner.
 export function removeDevice(rack,location) {
   return disconnectSeparated({...rack,items:rack.items.filter(item=>!sameMount(item,location))});
 }
 
+// Insert units at a boundary while preserving the spacing above it.
 export function growRack(rack,units,at,fill) {
   if (!Number.isInteger(at) || at<1 || at>rack.units+1 || !Number.isInteger(units) || units<=rack.units || units>limits.units[1])
     throw Error('Choose a valid insertion point and height.');
@@ -61,8 +69,10 @@ export function growRack(rack,units,at,fill) {
   return disconnectSeparated({...rack,units,items});
 }
 
+// Sum occupied units across all mounts or one chosen rail pair.
 export const usedUnits = (rack,side) => rack.items.reduce((total,item)=>
   total+(!side || sideOf(item)===side ? span(item.type) : 0),0);
+// Display a device span with its highest unit first.
 export const unitRange = item => span(item.type)===1 ? 'U'+item.u : 'U'+(item.u+span(item.type)-1)+'–'+item.u;
 
 // Row-major from the front. null is vacant, an empty string is a fitted unlabelled module.
@@ -76,6 +86,7 @@ export function setModule(rack,location,index,label) {
   return validate({...rack,items:rack.items.map(other=>other===item ? {...item,modules} : other)});
 }
 
+// Check frame constraints before validating devices and their interactions.
 export function validate(rack) {
   if (!rack || typeof rack.name !== 'string' || !rack.name.trim() || rack.name.length > 80 ||
       !Array.isArray(rack.items)) throw Error('Invalid rack layout.');
@@ -94,6 +105,7 @@ export function validate(rack) {
   return rack;
 }
 
+// Check model-specific options and ensure the entire device fits vertically.
 function validateItem(item,units) {
   if (typeof item?.type!=='string' || !Object.hasOwn(devices,item.type)) throw Error('Unknown device.');
   const device = devices[item.type];
@@ -117,6 +129,7 @@ function validateItem(item,units) {
     throw Error(`Choose a position between U1 and U${highest}.`);
 }
 
+// Initialise the model-specific bay contents before checking the new layout.
 export function insert(rack,type,u,side='front') {
   const item={type,...address(u,side)};
   const device=devices[type];
@@ -125,6 +138,7 @@ export function insert(rack,type,u,side='front') {
   return validate({...rack,items:[...rack.items,item]});
 }
 
+// Keep device settings while changing the mounting address.
 export function move(rack,from,to,side=sideOf(from)) {
   const target=itemAt(rack,from);
   if (!target) throw Error('Select a mounted device.');
@@ -133,6 +147,7 @@ export function move(rack,from,to,side=sideOf(from)) {
   return validate(disconnectSeparated({...rack,items:rack.items.map(item=>item===target ? moved : item)}));
 }
 
+// Apply legacy defaults and rebuild a rack from a versioned export.
 export function readLayout(data) {
   if (data?.version !== 1) throw Error('Choose a Vertex Rack Designer layout file.');
   // Layouts saved before the style selector always used four posts.

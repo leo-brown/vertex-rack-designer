@@ -1,6 +1,7 @@
 import {frameSpec} from './catalog.js';
 
 export const profile=frameSpec.runway;
+// Offset the inner bend by half the tray width to obtain the centreline radius.
 export const radius=r=>r.width/2+profile.bend;
 export const outletRadius=profile.waterfall+profile.height+8;
 
@@ -17,6 +18,7 @@ export function newRunway(room,boxes) {
   };
 }
 
+// Copy the saved drop lists and hide struts on older layouts by default.
 export function readRunway(input) {
   if (!input || !Array.isArray(input.crossDrops) || !Array.isArray(input.sideDrops))
     throw Error('Invalid fibre runway.');
@@ -65,6 +67,7 @@ function checkDrops(drops,runs) {
 // available beneath the channel, including when the struts are disabled.
 function checkClearance({left,right,back,end,base,centre},boxes,half,below) {
   for (const b of boxes) {
+    // Test whether the current footprint extends beneath this part of the runway.
     const hits=(x,z,w,d)=>b.x<x+w && b.x+b.width>x && b.z<z+d && b.z+b.depth>z;
     const under=hits(left-half,back-half,right-left+2*half,2*half) ||
       [left,right].some(x=>hits(x-half,back,2*half,end-back));

@@ -7,6 +7,7 @@ const COOKIE_NAME = '__Host-vertex-rack';
 const LIFETIME = 180 * 86400;
 const MAX_BYTES = 4194304;
 
+// Open a connection using the deployment's database settings.
 function database(): PDO {
     return new PDO(getenv('RACK_DSN') ?: 'mysql:unix_socket=/run/mysqld/mysqld.sock;dbname=vertexrack;charset=utf8mb4',
         getenv('RACK_USER') ?: 'vertexrack', getenv('RACK_PASSWORD') ?: '', [
@@ -15,12 +16,14 @@ function database(): PDO {
         ]);
 }
 
+// Execute a parameterised statement and return it for fetching or counting rows.
 function query(PDO $db, string $sql, array $args = []): PDOStatement {
     $stmt = $db->prepare($sql);
     $stmt->execute($args);
     return $stmt;
 }
 
+// Extend access only for a pending browser whose request is still valid.
 function approve(PDO $db, string $id): bool {
     $id = strtoupper(str_replace(['-', ' '], '', trim($id)));
     if (!preg_match('/^[A-F0-9]{12}$/D', $id)) return false;
@@ -28,12 +31,14 @@ function approve(PDO $db, string $id): bool {
         [time()+LIFETIME, $id, time()])->rowCount() === 1;
 }
 
+// Return the newest complete document or the empty revision before the first save.
 function latest(PDO $db): array {
     $row = query($db, 'SELECT revision, document FROM revisions ORDER BY revision DESC LIMIT 1')->fetch();
     return $row ? ['revision'=>(int)$row['revision'], 'workspace'=>json_decode($row['document'], false, 64, JSON_THROW_ON_ERROR)]
         : ['revision'=>0, 'workspace'=>null];
 }
 
+// Check project IDs, basic layout fields and direct rack references before saving.
 function validWorkspace($data): bool {
     if (!is_object($data) || !is_array($data->racks ?? null) || !$data->racks ||
         !is_array($data->rackIds ?? null) || !is_array($data->rooms ?? null) ||
@@ -71,12 +76,14 @@ function appendRevision(PDO $db, int $base, $workspace): int {
     return $base+1;
 }
 
+// Finish the request with the supplied HTTP status and JSON payload.
 function reply(int $status, array $payload=[]): never {
     http_response_code($status);
     echo json_encode($payload, JSON_THROW_ON_ERROR);
     exit;
 }
 
+// Dispatch browser access and revision operations for the current session.
 function handleRequest(): never {
     header('Cache-Control: no-store, private');
     header('Content-Type: application/json');

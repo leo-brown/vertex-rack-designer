@@ -8,6 +8,7 @@ const statusLights = {
   white: new THREE.MeshBasicMaterial({color:0xffffff})
 };
 
+// Select the LED material and return the mesh for visibility changes during flashing.
 export function setStatusLight(model,mode) {
   const light = model.children.find(mesh=>mesh.userData.statusDefault);
   mode ??= light.userData.statusDefault;
@@ -17,8 +18,10 @@ export function setStatusLight(model,mode) {
 
 const psuLight = new THREE.MeshBasicMaterial({color:0x66fd64});
 
+// Lay out one bank of connectors and collect its printed markings.
 function portBank({box,disk},bank,markings) {
   const {width,y,kind,labels,labelY=16}=bank;
+  // Model a single port opening and register its number on the faceplate.
   function cage(x,y,width,number,kind = 'optic') {
     const ethernet = kind === 'RJ45';
     const height = ethernet ? 12.8 : 9.8;
@@ -81,6 +84,7 @@ function portBank({box,disk},bank,markings) {
   }
 }
 
+// Arrange the Ethernet jacks and label them from the supplied starting number.
 function copperBank(box,markings,bank,index,start) {
   box(start+24.3,0,1,67,28,2,metal);
   for (let i=0;i<4;i++) for (const side of [-1,1]) {
@@ -94,6 +98,7 @@ function copperBank(box,markings,bank,index,start) {
   }
 }
 
+// Repeat the ventilation pattern specified by the device model.
 function vents(box,pattern) {
   if (pattern==='diagonal') {
     for (let i=0;i<68;i++) {
@@ -113,6 +118,7 @@ function vents(box,pattern) {
   }
 }
 
+// Assemble the port banks, indicators and printed faceplate.
 function front(b,device) {
   const {box,disk,group}=b;
   const {ports,ink,usb,indicators,ledColumn,reset,powerLight,rules}=device.geometry;
@@ -165,6 +171,7 @@ function front(b,device) {
   });
 }
 
+// Associate the removable supply and its LED with the same socket index.
 function diagonalSupply({box,disk,add,group},x,z,index) {
   box(x+11,0,z-1,70,40,2,0x20242a);
   box(x+11,0,z-2.25,68,38,0.5,0x383a3f);
@@ -188,6 +195,7 @@ function diagonalSupply({box,disk,add,group},x,z,index) {
   box(x-20,-6,z-8,3,11,2,0x83888d);
 }
 
+// Position the power and cooling hardware relative to the back of the case.
 function rear(b,device) {
   const {box,disk,group} = b;
   const z = -device.depth;
@@ -287,6 +295,7 @@ function rear(b,device) {
   });
 }
 
+// Combine the enclosure and both faces into one device.
 export function network(b,device) {
   const {body:color,face,cover}=device.geometry;
   b.box(0,0,-device.depth/2,device.width,device.height,device.depth,color);

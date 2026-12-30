@@ -71,6 +71,7 @@ test('invalid rail changes are rejected without remapping hardware',()=>{
 });
 
 test('labels and optional power supplies change only on the chosen rail pair',()=>{
+  // Place identical devices at the same height on opposite rails.
   const pair=type=>insert(insert(newRack(),type,2),type,2,'rear');
   const rear={u:2,side:'rear'};
   const labelled=setModule(pair('ianos'),rear,0,'Test');

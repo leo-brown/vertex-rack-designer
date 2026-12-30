@@ -4,6 +4,7 @@ import {profile as spec,straights,radius,outletRadius,supportPositions} from '..
 
 const {wall,height,channel,lip,joint,bracket,steel}=spec;
 const steps=20;
+// Sample a quarter turn including both tangents.
 const quarter=fn=>Array.from({length:steps+1},(_,i)=>{
   const angle=i*Math.PI/(2*steps);
   return fn(Math.sin(angle),Math.cos(angle));
@@ -14,9 +15,11 @@ const quarter=fn=>Array.from({length:steps+1},(_,i)=>{
 // Batch all curved and straight surfaces by finish, independent of length.
 function surfaces() {
   const batches=new Map();
+  // Join successive cross-sections into a curved rectangular strip.
   function sweep(path,left,right,bottom,top,colour) {
     if (!batches.has(colour)) batches.set(colour,[]);
     const vertices=batches.get(colour);
+    // Split a surface into two triangles with consistent winding.
     function quad(a,b,c,d) {
       vertices.push(...a,...b,...c,...a,...c,...d);
     }
@@ -33,6 +36,8 @@ function surfaces() {
     }
     quad(...previous);
   }
+
+  // Attach the accumulated surface geometry to the runway group.
   function finish(group) {
     for (const [color,positions] of batches) {
       const geometry=new T.BufferGeometry();
@@ -96,6 +101,7 @@ export function fibreRunway(room) {
   const half=width/2,curve=radius(r);
   const {box,finish}=builder();
   const skin=surfaces();
+  // Follow a common path with the channel floor and its two walls.
   function tray(path) {
     skin.sweep(path,-half,half,0,wall,channel);
     for (const sign of [-1,1]) {
@@ -125,7 +131,9 @@ export function fibreRunway(room) {
   for (const run of straights(r)) {
     const {start,stop,sign,drops}=run;
     const cross=run.x===null;
+    // Convert along-run and cross-run coordinates to room coordinates.
     const at=(along,across,y)=>cross ? [along,base+y,back+across] : [run.x+sign*across,base+y,along];
+    // Orient a rectangular fitting along either a side or the main span.
     const part=(along,across,y,w,d,h,color)=>box(...at(along,across,y),cross?w:d,h,cross?d:w,color);
     tray([start,stop].map(v=>(a,y)=>at(v,a,y)));
     if (!cross) part(stop-wall/2,0,height/2,wall,width,height,channel);
@@ -139,6 +147,7 @@ export function fibreRunway(room) {
   return group;
 }
 
+// Release the geometry owned by the outgoing runway.
 export function disposeRunway(group) {
   for (const mesh of group.children) {
     // Instanced hardware shares the parts library's geometry and material.

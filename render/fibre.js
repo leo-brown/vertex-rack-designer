@@ -31,6 +31,7 @@ function shelf(width,depth) {
   return shelfProfiles.get(key);
 }
 
+// Build the handed guides and populate only occupied cassette levels.
 export function cassette({box,add,disk},device,cassettes=[]) {
   const {hand,finish,clip,levels,guideLevels}=device.geometry;
   const {width,height,depth}=device;
@@ -87,6 +88,7 @@ export function cassette({box,add,disk},device,cassettes=[]) {
   }
 }
 
+// Position one removable door panel on the front of the distribution frame.
 function door({box,disk},spec,x,h,z,color) {
   const w=spec.width-4, side=spec.hinge==='left'?-1:1;
   const trim=0x393d44;

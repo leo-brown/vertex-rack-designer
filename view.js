@@ -7,11 +7,13 @@ import {devices,deviceFor} from './catalog.js';
 import {frameHeight, baseHeight, pitch, centreY, span} from './rack.js';
 import {batteryPair,placeModel,projections,sameMount,sideOf,facing,mountZ} from './mounting.js';
 
+// Include front and rear projections when centring the camera.
 function bounds(rack) {
   const {front,rear}=projections(rack,12);
   return {depth:rack.depth+front+rear,centre:(front-rear)/2};
 }
 
+// Illuminate the enclosure and both faces from fixed scene positions.
 function light(scene) {
   scene.add(new THREE.HemisphereLight(0xffffff,0xd4e0f2,2.15));
   for (const [x,y,z,intensity] of [[-4,7,5,2.1],[3,4,-5,2.4],[5,2,3,0.8]]) {
@@ -25,6 +27,7 @@ function light(scene) {
 // without synchronous PNG compression or persisting private images.
 let previewRenderer;
 const thumbnails=new WeakMap();
+// Render one rack or catalogue item into the card at its current size.
 function paintPreview(card,entry) {
   const rack=typeof entry==='string'?null:entry;
   const signature=rack && JSON.stringify(rack);
@@ -81,10 +84,12 @@ function paintPreview(card,entry) {
   }
 }
 
+// Queue only visible cards and return a way to stop outstanding work.
 export function previews(racks=Object.keys(devices),cards=[...document.querySelectorAll('#catalog canvas')]) {
   const entries=new Map(cards.map((card,i)=>[card,racks[i]]));
   const visible=new Set();
   let scheduled;
+  // Paint one visible card at a time to leave room for interaction.
   function next() {
     scheduled=null;
     const card=visible.values().next().value;
@@ -119,6 +124,7 @@ export function previews(racks=Object.keys(devices),cards=[...document.querySele
   };
 }
 
+// Bind rack rendering, device picking and camera controls to a canvas.
 export function createView(canvas, select) {
   const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
@@ -145,6 +151,7 @@ export function createView(canvas, select) {
   let showGrid = true, appearance = 'colour';
   const shaded = new THREE.MeshStandardMaterial({color:0xa9b7cb,roughness:.65});
   const wire = new THREE.MeshBasicMaterial({color:0x21436b,wireframe:true});
+  // Apply the chosen surface treatment to the active scene.
   function style(mode) {
     appearance = mode;
     for (const object of [structure,...objects]) {
@@ -159,6 +166,8 @@ export function createView(canvas, select) {
     }
     render();
   }
+
+  // Remember grid visibility while inspecting isolated equipment.
   function setGrid(enabled) {
     showGrid = enabled;
     grid.visible = enabled && structure.visible;
@@ -170,6 +179,7 @@ export function createView(canvas, select) {
   orbit.addEventListener('change',render);
   const memory=cameraMemory(camera,orbit,render);
   let project;
+  // Keep separate poses for projects, mounting addresses and socket details.
   function restoreCamera() {
     const detail=cameraMode==='detail' || cameraMode==='face';
     const rail=sideOf(selected);
@@ -177,6 +187,8 @@ export function createView(canvas, select) {
     const suffix=detail ? '/'+(rail==='front'?'':rail+'/')+selected?.u+'/'+(selectedSocket??'panel') : '';
     memory.restore('rack/'+project+'/'+cameraMode+suffix+(link?'/linked':''));
   }
+
+  // Frame the selected equipment or rack before applying any saved pose.
   function orient(mode, item, socket, restore=true) {
     cameraMode = mode;
     const inspecting = mode==='detail' || mode==='face';
@@ -236,6 +248,7 @@ export function createView(canvas, select) {
     if (restore) restoreCamera();
   }
   let lastWidth,lastHeight;
+  // Update the drawing surface and perspective when the panel changes size.
   function resize() {
     const {clientWidth:w, clientHeight:h} = canvas;
     if (!w || !h || (w===lastWidth && h===lastHeight)) return;
@@ -249,9 +262,12 @@ export function createView(canvas, select) {
   new ResizeObserver(resize).observe(canvas);
   resize();
   let flashTimer;
+  // Stop the indicator timer when the view no longer needs animation.
   function stopFlashing() {
     clearInterval(flashTimer);
   }
+
+  // Refresh the rack and mark the selected mount for inspection.
   function update(next, item, socket) {
     stopFlashing();
     const flashing = [];
@@ -331,16 +347,21 @@ export function createView(canvas, select) {
       select(hit.object.parent.userData.item);
     }
   });
+  // Discard the manual pose and recompute the current preset.
   function fit() {
     memory.reset();
     orient(cameraMode,selected,selectedSocket,false);
   }
+
+  // Repaint the selected module tags without rebuilding the chassis.
   function updateLabels(item) {
     objects.find(obj=>sameMount(obj.userData.item,item))?.getObjectByName('Module labels')?.writeLabels(item.modules);
     render();
   }
   return {update,orient,style,setGrid,fit,updateLabels,stopFlashing,
+    // Expose the active camera preset to navigation and undo.
     get mode(){return cameraMode;},
+    // Switch the camera storage namespace before showing a different rack.
     setProject(id){project=id;resize();}
   };
 }

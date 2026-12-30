@@ -1,6 +1,7 @@
 // Start the shared dependencies together, avoiding the chain from a view
 // to models to three.module to three.core on a cold connection.
 let shared;
+// Load only the requested view on top of the shared graphics modules.
 export async function graphics(kind) {
   shared??=Promise.all([
     import('./vendor/three.core.js'),import('./vendor/three.module.js'),

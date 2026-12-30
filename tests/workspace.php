@@ -5,6 +5,7 @@ require __DIR__.'/../workspace.php';
 $db = new PDO('sqlite::memory:');
 $db->exec('CREATE TABLE revisions (revision INTEGER PRIMARY KEY, document TEXT NOT NULL)');
 $db->exec('CREATE TABLE browsers (id TEXT PRIMARY KEY, approved INTEGER DEFAULT 0, expires INTEGER)');
+// Fail the test even when PHP assertions are disabled.
 function check(bool $condition): void {
     if (!$condition) throw new RuntimeException('Failed storage check');
 }

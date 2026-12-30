@@ -3,8 +3,10 @@ import {newRack,readLayout} from './rack.js';
 import {readRoom} from './room.js';
 
 const legacyKey='vertex-rack-designer-v1';
+// Group the browser approval code into readable blocks.
 const formatId=id=>id.match(/.{4}/g).join('-');
 
+// Resolve rooms only after establishing a unique ID for every rack.
 export function validateWorkspace(source) {
   if (!Array.isArray(source?.racks) || !source.racks.length) throw Error('Missing rack projects.');
   const racks=source.racks.map(rack=>readLayout({version:1,rack}));
@@ -17,6 +19,7 @@ export function validateWorkspace(source) {
   return {racks,rackIds,rooms};
 }
 
+// Supply missing legacy fields before checking the browser copy.
 function localWorkspace() {
   const saved=JSON.parse(localStorage.getItem(legacyKey));
   if (!saved) return null;
@@ -26,6 +29,7 @@ function localWorkspace() {
   return {racks:saved.racks,rackIds:saved.rackIds,rooms:saved.rooms};
 }
 
+// Use the same authenticated endpoint for full documents and revision checks.
 async function api(data,revisionOnly=false) {
   const response=await fetch(revisionOnly?'workspace.php?revision':'workspace.php',{
     method:data?'POST':'GET',cache:'no-store',credentials:'same-origin',
@@ -40,6 +44,7 @@ async function api(data,revisionOnly=false) {
 // An acknowledged revision always refers to the exact document that was sent.
 export function saveQueue(revision,initial,send,report) {
   let saved=JSON.stringify(initial), wanted=saved, sending=false, paused=false;
+  // Send queued edits in order and pause on an error or stale revision.
   async function flush() {
     if (sending || paused || wanted===saved) return;
     sending=true;
@@ -61,18 +66,25 @@ export function saveQueue(revision,initial,send,report) {
     }
   }
   return {
+    // Retain the latest requested document while a previous write is pending.
     save(data){ wanted=JSON.stringify(data); return flush(); },
+    // Resume delivery from the last acknowledged revision.
     retry(){ paused=false; return flush(); },
+    // Guard unsaved edits against an automatic reload.
     get dirty(){return sending || paused || wanted!==saved;},
+    // Expose the newest local document for recovery even if saving failed.
     get snapshot(){return wanted;},
+    // Expose the server revision corresponding to the last accepted document.
     get revision(){return revision;}
   };
 }
 
+// Offer the next connection action before enabling the editors.
 function gate(message,label,action) {
   $('connect-message').textContent=message;
   $('connect-action').hidden=!label;
   $('connect-action').textContent=label||'';
+  // Guard against repeated connection attempts while a request is pending.
   $('connect-action').onclick=async()=>{
     $('connect-action').disabled=true;
     try { await action(); }
@@ -81,6 +93,7 @@ function gate(message,label,action) {
   };
 }
 
+// Request browser approval and poll for its completion.
 function requestAccess(id) {
   if (!id) {
     gate('This workspace is private. Request a browser ID to connect this device.',
@@ -102,10 +115,12 @@ function requestAccess(id) {
   },4000);
 }
 
+// Bind backup, approval and disconnection controls to this browser session.
 function setupAccess(id,queue) {
   $('server-backup').onclick=()=>download(queue.snapshot,'vertex-workspace');
   const dialog=$('access');
   $('sync').hidden=false;
+  // Show this browser ID and clear any previous approval result.
   $('sync').onclick=()=>{
     $('this-browser').textContent='This browser · '+formatId(id);
     $('access-result').textContent='';
@@ -113,6 +128,7 @@ function setupAccess(id,queue) {
     dialog.showModal();
   };
   $('access-close').onclick=()=>dialog.close();
+  // Send the pending browser code from an already approved session.
   $('approve-browser').onsubmit=async event=>{
     event.preventDefault();
     try {
@@ -121,6 +137,7 @@ function setupAccess(id,queue) {
       $('approval-id').value='';
     } catch { $('access-result').textContent='Could not approve. Check the ID and expiry.'; }
   };
+  // End access for this browser while retaining the shared workspace.
   $('disconnect').onclick=async()=>{
     if (queue.dirty) { $('access-result').textContent='Save your changes before signing out.'; return; }
     try { await api({action:'logout'}); location.reload(); }
@@ -128,6 +145,7 @@ function setupAccess(id,queue) {
   };
 }
 
+// Reflect save progress or a conflict in the workspace toolbar.
 function report(state) {
   const failed=state==='failed' || state==='conflict';
   $('sync').textContent=failed?'Unsaved':state==='saving'?'Saving…':'Saved';
@@ -138,6 +156,7 @@ function report(state) {
     : 'Server save failed. Keep this tab open and retry, or download your edits.';
 }
 
+// Coordinate queued saves and background checks for edits from other browsers.
 function syncServer(session,workspace) {
   const queue=saveQueue(session.revision,workspace,api,report);
   setupAccess(session.browser,queue);
@@ -148,8 +167,10 @@ function syncServer(session,workspace) {
     if (queue.dirty) { event.preventDefault(); event.returnValue=true; }
   });
   let checking=false;
+  // Defer automatic refresh while editing or interacting with the scene.
   const busy=()=>queue.dirty || document.hidden || document.querySelector('dialog[open]') ||
     document.activeElement?.matches('input,textarea,select') || document.querySelector('canvas:active');
+  // Fetch the revision first and recheck for local edits before reloading.
   async function check() {
     if (checking || busy()) return;
     checking=true;
@@ -168,6 +189,7 @@ function syncServer(session,workspace) {
   return {workspace,save:queue.save};
 }
 
+// Select the configured storage mode and open only a validated workspace.
 export async function openWorkspace() {
   try {
     if (document.documentElement.dataset.storage==='local') {

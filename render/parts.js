@@ -9,6 +9,7 @@ const ventHole = new THREE.CylinderGeometry(0.5,0.5,1,6).rotateX(Math.PI/2);
 const materials = new Map();
 const metal = 0xbac1c9, black = 0x10151b, dark = 0x303944;
 
+// Extrude the keyed IEC opening once for reuse across power supplies.
 function inlet() {
   const shape = new THREE.Shape();
   const corners = [[-13,-10],[13,-10],[13,10],[-13,10]];
@@ -24,6 +25,7 @@ function inlet() {
 }
 const socketHousing = inlet();
 
+// Share a metal finish across all parts of the same colour.
 function material(color) {
   if (!materials.has(color)) materials.set(color, new THREE.MeshStandardMaterial({
     color, metalness: 0.24, roughness: 0.53
@@ -35,6 +37,7 @@ function material(color) {
 function builder() {
   const batches = new Map();
   const group = new THREE.Group();
+  // Batch scaled and rotated instances by geometry and finish.
   function add(geometry, color, x, y, z, w, h, d, angle = 0) {
     const key = geometry.uuid + color;
     if (!batches.has(key)) batches.set(key, {geometry, color, matrices:[]});
@@ -42,12 +45,18 @@ function builder() {
     matrix.scale(new THREE.Vector3(w,h,d)).setPosition(x,y,z);
     batches.get(key).matrices.push(matrix);
   }
+
+  // Scale the unit cube about the centre of the requested part.
   function box(x,y,z,w,h,d,color,angle) {
     add(cube,color,x,y,z,w,h,d,angle);
   }
+
+  // Keep a round front face while varying the depth along Z.
   function disk(x,y,z,r,d,color) {
     add(cylinder,color,x,y,z,r*2,r*2,d);
   }
+
+  // Convert each batch of transforms into one instanced mesh.
   function finish() {
     for (const {geometry,color,matrices} of batches.values()) {
       const mesh = new THREE.InstancedMesh(geometry, material(color), matrices.length);
@@ -59,6 +68,7 @@ function builder() {
   return {add,box,disk,finish,group};
 }
 
+// Paint millimetre-scaled markings onto a transparent faceplate layer.
 function labels(group, z, rear, color, paint, height=48) {
   const canvas = document.createElement('canvas');
   canvas.width = 2048;
@@ -106,6 +116,7 @@ function drilledPlate(width,height,depth,offset,rows,radius) {
 
 const earProfiles = new Map();
 
+// Cut the cross recess through the circular screw profile.
 function screwHead() {
   const face = new THREE.Shape();
   face.absarc(0,0,4.4,0,2*Math.PI,false);
@@ -119,6 +130,7 @@ function screwHead() {
 }
 const screw = screwHead();
 
+// Align both mounting ears and their fixings to the rack unit pitch.
 function ears({add,disk}, height, face,units=1) {
   const outer = fixingY+(units-1)*pitch/2;
   const rows = units===1 ? [-outer,outer] : [-outer,-pitch/2,pitch/2,outer];
@@ -137,6 +149,7 @@ function ears({add,disk}, height, face,units=1) {
   }
 }
 
+// Tag the socket with its inspection index and orient the housing and pins together.
 function powerInlet({box,group},x,y,z,index,vertical=false) {
   const angle=vertical ? Math.PI/2 : 0;
   box(x,y,z-3,32,25,5,0x24272d,angle);

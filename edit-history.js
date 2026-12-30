@@ -2,10 +2,13 @@
 // current rooms before moving it between stacks, even after changing projects.
 export function rackHistory(limit=50) {
   const histories=new Map();
+  // Allocate independent undo and redo stacks on first use of each rack.
   function stack(id) {
     if (!histories.has(id)) histories.set(id,{undo:[],redo:[],group:null});
     return histories.get(id);
   }
+
+  // Keep one snapshot per edit group and invalidate the old redo branch.
   function record(id,snapshot,group=null) {
     const h=stack(id);
     if (!group || h.group!==group) {
@@ -15,6 +18,8 @@ export function rackHistory(limit=50) {
     h.group=group;
     h.redo.length=0;
   }
+
+  // Validate before popping so a failed restore leaves both stacks intact.
   function step(id,action,current,check) {
     const h=stack(id);
     const source=h[action],target=action==='undo'?h.redo:h.undo;
@@ -32,6 +37,7 @@ export function rackHistory(limit=50) {
   };
 }
 
+// Preserve native editing shortcuts inside fields and during composition.
 export function rackShortcut(event) {
   if (event.defaultPrevented || event.isComposing || event.altKey ||
       event.target.isContentEditable || event.target.closest('input,textarea,select,[role="textbox"]')) return;

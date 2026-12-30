@@ -2,6 +2,7 @@ import * as T from '../vendor/three.module.js';
 import {devices,frameSpec} from '../catalog.js';
 import {black,metal,ears,labels} from './parts.js';
 
+// Build the matching UPS or battery enclosure and its external connections.
 export function powerUnit(b,device) {
   const {displayX,title,fans,outlets,batteryX,buttons,display}=device.geometry;
   const ups=displayX!==undefined;
@@ -34,6 +35,7 @@ export function powerUnit(b,device) {
     box(x,7,23.2,54,31,1,0xd4dfff);
     disk(x-23,29,22.3,1.6,0.8,0x33e355);
     disk(x-10,29,22.3,1.6,0.8,0x265c32);
+    // Centre the control buttons below the display.
     const buttonX=i=>x+(i-(buttons.length-1)/2)*13;
     buttons.forEach((_,i)=>box(buttonX(i),-28,23,12,7,4,0x55555b));
     labels(group,24,false,'#33477c',text=>{
@@ -87,6 +89,7 @@ export function batteryCable({box,disk,group},device) {
   const ups=devices[link.partner];
   const dy=(device.units+ups.units)*frameSpec.pitch/2;
   const {boot,plugWidth:w,plugHeight:h,plugDepth:d,grip,jacket,radius}=link;
+  // Seat a moulded plug and strain relief at the device's rear connector.
   function plug(x,y,depth) {
     const z=-depth;
     box(x,y,z-9,w-6,h-7,6,0x992b2b);
@@ -106,6 +109,7 @@ export function batteryCable({box,disk,group},device) {
   const extension=(link.projection-radius-boot)*4/3;
   const path=new T.CubicBezierCurve3(low,low.clone().setZ(low.z-extension),
     high.clone().setZ(high.z-extension),high);
+  // Follow the supplied curve with a circular cable or sleeve.
   function tube(curve,r,color,name) {
     const mesh=new T.Mesh(new T.TubeGeometry(curve,48,r,20,false),
       new T.MeshStandardMaterial({color,roughness:.37}));

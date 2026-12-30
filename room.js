@@ -4,11 +4,14 @@ import {frameSpec,managerFor} from './catalog.js';
 import {isBay,frameHeight,isComms,commsWidth,mountingPlane} from './rack.js';
 
 export const faces = ['Towards entrance','Right','Towards far wall','Left'];
+// Create an empty room with dimensions in millimetres.
 export const newRoom = name=>({name,width:5000,depth:4000,height:2700,places:[]});
 
+// Resolve all project references for a placement, including both ODF bays.
 export const linkedIds=p=>p.odf ? p.bays : p.id ? [p.id] : [];
 export const odf=frameSpec.odf;
 
+// Rotate the physical footprint and resolve its current linked project name.
 export function footprint(p,racks) {
   const r = racks.get(p.id);
   const {width,depth} = p.odf ? odf : r || p;
@@ -20,12 +23,17 @@ export function footprint(p,racks) {
   };
 }
 
+// Allow touching edges while rejecting shared floor area.
 const overlaps = (a,b)=>a.x<b.x+b.width && b.x<a.x+a.width &&
   a.z<b.z+b.depth && b.z<a.z+a.depth;
+// Test the entire rotated footprint against the room walls.
 const outside = (a,room)=>a.x<0 || a.z<0 || a.x+a.width>room.width || a.z+a.depth>room.depth;
+// Require whole millimetres within the allowed range.
 const valid = (n,min,max)=>Number.isInteger(n) && n>=min && n<=max;
+// Check the text used to identify a room or placement.
 const named = s=>typeof s==='string' && !!s.trim() && s.length<=80;
 
+// Validate all links, dimensions and clearances before accepting a layout.
 export function checkRoom(room,racks) {
   if (!room || !named(room.name) || !Array.isArray(room.places)) throw Error('Enter a room name.');
   if (!valid(room.width,500,100000) || !valid(room.depth,500,100000) || !valid(room.height,500,20000))
@@ -90,6 +98,7 @@ export function projectionWarnings(room,racks) {
   return alerts;
 }
 
+// Search for available floor space using the edges of existing placements.
 export function firstFree(room,racks,place) {
   const boxes=room.places.map(p=>footprint(p,racks));
   const xs=[0,...boxes.map(b=>b.x+b.width)].sort((a,b)=>a-b);
@@ -101,6 +110,7 @@ export function firstFree(room,racks,place) {
   throw Error('No free space at this orientation. Enlarge the room or move a rack.');
 }
 
+// Use project names in portable exports so local IDs stay private.
 export function roomFile(room,racks) {
   const places=room.places.map(({id,...p})=>{
     if (p.odf) return {...p,bays:p.bays.map(bay=>racks.get(bay).name)};
@@ -109,9 +119,11 @@ export function roomFile(room,racks) {
   return {version:1,room:{...room,places}};
 }
 
+// Resolve imported references and validate the reconstructed layout.
 export function readRoom(data,racks,stored=false) {
   if (data?.version!==1 || !Array.isArray(data.room?.places)) throw Error('Invalid room file.');
   const {name,width,depth,height}=data.room;
+  // Require an unambiguous project match for each portable reference.
   function byName(name) {
     const choices=[...racks].filter(([,r])=>r.name===name);
     if (choices.length!==1) throw Error('Expected one project named “'+name+'”. Check the rack names.');
@@ -137,6 +149,7 @@ export function readRoom(data,racks,stored=false) {
   return checkRoom(room,racks);
 }
 
+// Resolve the short plan label from a saved width.
 export const managerSize=width=>managerFor(width)?.name;
 
 // A row runs from the left wall or far wall towards increasing plan coordinates.
@@ -166,6 +179,7 @@ export function managerMounts(room,racks,manager) {
   return mounts;
 }
 
+// Walk contiguous neighbours of the same style and orientation.
 export function rackRow(room,racks,index) {
   const anchor=room.places[index], rack=racks.get(anchor?.id);
   if (!rack) throw Error('Select a rack to fit cable managers.');
@@ -176,6 +190,7 @@ export function rackRow(room,racks,index) {
     const r=racks.get(p.id);
     return r && r.style===rack.style && r.depth===rack.depth && p[cross]===anchor[cross];
   }).sort((a,b)=>a[axis]-b[axis]);
+  // Project the far edge of a rack or manager onto the row axis.
   const end=p=>p[axis]+(racks.get(p.id)??p).width;
   let lo=candidates.indexOf(anchor), hi=lo;
   while (lo>0 && end(candidates[lo-1])===candidates[lo][axis]) lo--;
@@ -186,12 +201,14 @@ export function rackRow(room,racks,index) {
   return {row,axis,cross};
 }
 
+// Rebuild one row from its starting edge and reject new clearance conflicts.
 export function fitManagers(room,racks,index,{start,between,end,depth}) {
   const {row,axis,cross}=rackRow(room,racks,index);
   const frames=row.filter(p=>p.id);
   const old=row.filter(p=>p.manager);
   const places=room.places.filter(p=>!old.includes(p));
   let pos=row[0][axis];
+  // Keep any existing manager metadata when changing its size or position.
   function insert(width,p,previous) {
     if (width===0) return;
     const r=racks.get(p.id);
@@ -199,6 +216,7 @@ export function fitManagers(room,racks,index,{start,between,end,depth}) {
       turn:p.turn,[axis]:pos,[cross]:managerOffset(p,r,depth)});
     pos+=width;
   }
+  // Look up the original neighbour before replacing the row.
   const before=p=>row[row.indexOf(p)-1];
   for (const [i,p] of frames.entries()) {
     const prev=before(p);

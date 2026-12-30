@@ -37,6 +37,7 @@ export function setupFullscreen(workspace,button,changed) {
     button.textContent = active ? 'Exit full screen' : 'Full screen';
     button.setAttribute('aria-pressed',active);
   }
+  // Prefer native full screen and fall back to the expanded workspace.
   button.onclick = async ()=>{
     if (document.fullscreenElement) await document.exitFullscreen();
     else if (workspace.classList.contains('full-screen')) fullscreen(false);

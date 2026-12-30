@@ -1,15 +1,19 @@
 const prefix='vertex-rack-designer-view-v1:';
 const roomModes=['orbit','aisle','plan'];
 const rackModes=['iso','front','rear','left','right','top','bottom','face','detail'];
+// Treat missing or unreadable browser preferences as an initial visit.
 function read(key) {
   try { return JSON.parse(localStorage.getItem(prefix+key)); }
   catch { return null; }
 }
+
+// Keep view preferences local to this browser.
 function write(key,value) {
   try { localStorage.setItem(prefix+key,JSON.stringify(value)); }
   catch { /* Navigation still works in browsers without persistent storage. */ }
 }
 
+// Encode a project route and omit unset selection fields.
 export function fragment(kind,id,mode,options={}) {
   if (kind==='projects') return '#projects';
   const params=new URLSearchParams();
@@ -17,10 +21,12 @@ export function fragment(kind,id,mode,options={}) {
   return '#'+kind+'/'+id+'/'+mode+(params.size?'?'+params:'');
 }
 
+// Decode a deep link and fall back to known camera modes.
 export function parsePage(hash) {
   const [path,query]=hash.split('?');
   const [kind,id,mode]=path.slice(1).split('/');
   const params=new URLSearchParams(query);
+  // Distinguish a missing parameter from a valid zero index.
   const number=name=>params.has(name) ? Number(params.get(name)) : null;
   const grid=params.get('grid')!=='0',full=params.get('full')==='1';
   if (kind==='room' && /^[1-9]\d*$/.test(id)) return {
@@ -38,6 +44,7 @@ export function parsePage(hash) {
   return {kind:'projects'};
 }
 
+// Give a direct link priority over the most recently viewed page.
 export function initialPage() {
   const last=read('page');
   return parsePage(location.hash || (typeof last==='string'?last:'#projects'));
@@ -47,6 +54,7 @@ export function initialPage() {
 // so Back navigates between views rather than every item clicked on a rack.
 export function navigation(current,open) {
   let restoring=false,queued=false;
+  // Push page transitions and replace changes within the same view.
   function sync() {
     let hash=current();
     if (hash!=='#projects' && document.querySelector('.workspace.full-screen'))
@@ -57,6 +65,8 @@ export function navigation(current,open) {
     }
     write('page',hash);
   }
+
+  // Apply the route once, then store the resolved state of the editor.
   function restore() {
     restoring=true;
     try {
@@ -64,6 +74,8 @@ export function navigation(current,open) {
       sync();
     } finally { restoring=false; }
   }
+
+  // Combine multiple control updates into one history entry.
   function changed() {
     if (restoring || queued) return;
     queued=true;
@@ -77,7 +89,9 @@ export function navigation(current,open) {
 // target. Saving both vectors preserves orbit, pan and zoom in one snapshot.
 export function cameraMemory(camera,orbit,render) {
   let key,dragging=false,moved=false;
+  // Only restore complete finite 3D coordinates.
   const vec=v=>Array.isArray(v) && v.length===3 && v.every(Number.isFinite);
+  // Save a user-adjusted camera separately for each project and view.
   function store() {
     if (key && moved) write(key,{position:camera.position.toArray(),target:orbit.target.toArray()});
   }
@@ -86,8 +100,11 @@ export function cameraMemory(camera,orbit,render) {
   orbit.addEventListener('end',()=>{if (dragging) store();dragging=false;});
   window.addEventListener('pagehide',()=>{if (dragging) store();});
   return {
+    // Keep a manually positioned camera stable across redraws.
     get moved(){return moved;},
+    // Forget the current pose when the user requests a fresh fit.
     reset(){moved=false;if (key) write(key,null);},
+    // Switch storage keys even when the new view has no saved camera.
     restore(next) {
       key='camera:'+next;
       moved=dragging=false;

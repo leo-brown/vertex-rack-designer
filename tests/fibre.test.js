@@ -6,6 +6,7 @@ import {odf,newRoom,footprint,checkRoom,roomFile,readRoom,linkedIds} from '../ro
 import {equipment,frame,disposeFrame} from '../models.js';
 import {distributionFrame} from '../render/fibre.js';
 
+// Create a two-bay frame with independent rack IDs and a removable centre door.
 function sample() {
   const racks=new Map([['a',newBay('Left')],['b',newBay('Right')]]);
   const p={x:0,z:0,turn:0,odf:odf.id,bays:['a','b'],doors:[true,false,true]};

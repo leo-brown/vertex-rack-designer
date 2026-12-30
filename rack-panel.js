@@ -3,6 +3,7 @@ import {devices,variantsFor} from './catalog.js';
 import {usedUnits,unitRange} from './rack.js';
 import {batteryPair,span,railNames,railSides,sideOf,facing,deviceGap,footMargin,isComms,railDepth,installedDepth} from './mounting.js';
 
+// Rebuild the available choices and keep the previous rail if possible.
 function railPicker(id,sides,value) {
   const picker=$(id);
   picker.parentElement.hidden=sides.length===1;
@@ -10,6 +11,7 @@ function railPicker(id,sides,value) {
   picker.value=sides.includes(value) ? value : 'front';
 }
 
+// Measure occupancy independently for each rail pair.
 function usageRow(rack,side) {
   const count=usedUnits(rack,side);
   const row=document.createElement('div');
@@ -19,6 +21,7 @@ function usageRow(rack,side) {
   return row;
 }
 
+// List devices from the top down and show usage for each mounting face.
 export function showContents(rack,item,select) {
   const sides=railSides(rack);
   railPicker('mount-side',sides,$('mount-side').value || sideOf(item));
@@ -29,6 +32,7 @@ export function showContents(rack,item,select) {
   const list=$('contents');
   list.replaceChildren();
   if (!rack.items.length) list.textContent='Choose a device and mounting position to start.';
+  // Break ties at the same U using the physical order of the rails.
   const order=part=>sides.indexOf(sideOf(part));
   for (const part of [...rack.items].sort((a,b)=>b.u-a.u || order(a)-order(b))) {
     const row=button(part.label || devices[part.type].name,()=>select(part));

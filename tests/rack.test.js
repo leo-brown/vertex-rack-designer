@@ -107,6 +107,7 @@ test('separated gaps cannot accommodate a 2U battery',()=>{
 test('a second AC supply can be fitted individually or to every OLT in one rack',()=>{
   const rack = insert(insert(insert(newRack(),'olt',1),'blank',2),'olt',3);
   const one = setSecondPsu(rack,1,true);
+  // Count the sockets exposed by the current supply configuration.
   const count = item=>deviceFor(item).sockets.length;
   assert.deepEqual(rack.items.map(count),[1,0,1]);
   assert.deepEqual(one.items.map(count),[2,0,1]);

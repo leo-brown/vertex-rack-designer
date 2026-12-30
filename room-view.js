@@ -74,6 +74,7 @@ export function bindRoomPicking(canvas,pick,onSelect,onOpen) {
   });
 }
 
+// Bind camera, picking and drawing to the shared room canvas.
 export function roomView(canvas,onSelect,onOpen) {
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
   renderer.setPixelRatio(Math.min(2,devicePixelRatio));
@@ -99,6 +100,7 @@ export function roomView(canvas,onSelect,onOpen) {
   scene.add(root);
   let room,grid,runway,groups=[],targets=[],tags=[],cleanup=[],mode='orbit';
   const materials=new Map();
+  // Place a rectangular part in room coordinates.
   function block(x,y,z,w,h,d,color,opacity=1) {
     const key=color+':'+opacity;
     if (!materials.has(key)) materials.set(key,new T.MeshStandardMaterial({
@@ -110,6 +112,8 @@ export function roomView(canvas,onSelect,onOpen) {
     root.add(box);
     return box;
   }
+
+  // Create a camera-facing label for a placement.
   function badge(text,x,y,z,reserved) {
     const c=document.createElement('canvas');
     c.width=512; c.height=128;
@@ -135,10 +139,14 @@ export function roomView(canvas,onSelect,onOpen) {
     cleanup.push(()=>{map.dispose();mat.dispose();});
     return label;
   }
+
+  // Adjust the label scale for the current view.
   function scaleTags() {
     const size=17/Math.max(300,canvas.clientHeight);
     for (const tag of tags) tag.scale.set(size*4,size,1);
   }
+
+  // Release scene resources before drawing a replacement layout.
   function clear() {
     for (const fn of cleanup) fn();
     cleanup=[];groups=[];targets=[];tags=[];
@@ -147,6 +155,8 @@ export function roomView(canvas,onSelect,onOpen) {
     room=null;
     renderer.renderLists.dispose();
   }
+
+  // Rebuild the room from current rack dimensions and visibility settings.
   function draw(next,racks,selected,showGrid,showLabels,showRunway=true) {
     clear();
     room=next;
@@ -198,6 +208,8 @@ export function roomView(canvas,onSelect,onOpen) {
         cleanup.push(()=>channel.children.forEach(mesh=>mesh.dispose()));
         return; // Keep the adjacent rack badges readable.
       }
+
+      // Place a complete rack relative to its enclosing footprint.
       function mount(parent,r,dx,dy) {
         const g=new T.Group(),f=frame(r);
         g.add(f);
@@ -236,12 +248,16 @@ export function roomView(canvas,onSelect,onOpen) {
     scaleTags();
     select(selected);
   }
+
+  // Move the selection highlight without rebuilding the equipment.
   function select(index) {
     groups.forEach(({target,highlight},i)=>{
       target.visible=highlight.visible=i===index;
     });
     render();
   }
+
+  // Position the camera for the requested room preset.
   function fit(preset=mode) {
     if (!room || !canvas.clientHeight) return;
     mode=preset;
@@ -261,6 +277,7 @@ export function roomView(canvas,onSelect,onOpen) {
     render();
   }
   let lastWidth,lastHeight;
+  // Match the projection and render surface to the available space.
   function resize() {
     const w=canvas.clientWidth,h=canvas.clientHeight;
     if (!w || !h || (w===lastWidth && h===lastHeight)) return;
@@ -284,13 +301,16 @@ export function roomView(canvas,onSelect,onOpen) {
     return {index,id:room.places[index].id};
   },onSelect,onOpen);
   return {draw,select,clear,
+    // Select the room and restore its saved camera for this preset.
     open(id,preset) {
       mode=preset;
       resize();
       fit(preset);
       memory.restore('room/'+id+'/'+preset);
     },
+    // Clear the manual pose before returning to the preset.
     fit() { memory.reset(); fit(); },
+    // Change layer visibility without rebuilding the room.
     options(showGrid,showLabels,showRunway=true) {
       grid.visible=showGrid;
       if (runway) runway.visible=showRunway;

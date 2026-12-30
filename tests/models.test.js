@@ -13,6 +13,7 @@ function testFrame(rack) {
   finally { delete globalThis.document; }
 }
 
+// Measure the first visible surface from the selected end of the rack.
 function hit(object,x,y,side=1) {
   const ray = new Raycaster(new Vector3(x,y,side*700),new Vector3(0,0,-side));
   return ray.intersectObject(object)[0]?.point.z;
@@ -103,6 +104,7 @@ test('two-post top ears span the rack and extend 75 mm beyond each post face',()
     model.updateMatrixWorld(true);
     const top=frameHeight(rack)-baseHeight(rack);
     const edge=mountingPlane(rack)+75;
+    // Cast a ray through the plate to distinguish a hole from painted detail.
     const through=(x,y,z,direction)=>new Raycaster(
       new Vector3(x,y,z),new Vector3(0,direction,0)
     ).intersectObject(model)[0]?.point.y;

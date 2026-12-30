@@ -7,6 +7,7 @@ import {builder,material,cylinder,drilledPlate,black} from './parts.js';
 const {fixingX,fixingY,fourPost:{stripThickness}}=frameSpec;
 const railFace = drilledPlate(25,pitch,stripThickness,fixingX-237.5,[-fixingY,0,fixingY],3.4);
 
+// Paint the unit numbers once for a rail of the requested height.
 function railNumbers(units) {
   const canvas = document.createElement('canvas');
   canvas.width = 64;
@@ -47,6 +48,7 @@ function commsPlates(group,steel,width,half,y,thickness) {
   }
 }
 
+// Build the rack around its usable mounting origin.
 export function frame(rack) {
   const {width,depth,units} = rack;
   const h = pitch*units;
@@ -86,6 +88,8 @@ export function frame(rack) {
       }
     }
   }
+
+  // Place one vertical mounting strip at the specified depth.
   function rail(side,end,z) {
     const labels=new THREE.Mesh(strip,numbers);
     labels.position.set(side*245.5,h/2,z+end*0.9);
@@ -147,6 +151,7 @@ export function frame(rack) {
   return finish();
 }
 
+// Release frame-specific resources while preserving shared materials.
 export function disposeFrame(group) {
   const labels = group.children.find(mesh=>mesh.material.map);
   labels.material.map.dispose();
@@ -184,6 +189,7 @@ const panels=new Map();
 
 const sideFastener=cylinder.clone().rotateY(Math.PI/2);
 
+// Build a covered or perforated channel and add fixings at adjoining rails.
 export function cableManager({width,depth,height:h},mounts=[]) {
   const {add,box,disk,finish}=builder();
   const steel=0x242933, edge=0x343a44, front=depth/2, back=-front;

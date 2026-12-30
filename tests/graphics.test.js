@@ -9,6 +9,7 @@ import {scheduleRender} from '../graphics.js';
 test('multiple changes draw the latest state once per animation frame',t=>{
   const frames=[],seen=[];
   const previous=globalThis.requestAnimationFrame;
+  // Capture frame requests so the test controls when drawing runs.
   globalThis.requestAnimationFrame=fn=>frames.push(fn);
   t.after(()=>{
     if (previous) globalThis.requestAnimationFrame=previous;
@@ -57,11 +58,13 @@ test('room batches keep every device transform without modifying the shared mode
 test('3D double-click opens only two matching rack picks and ignores orbit drags',()=>{
   const canvas=new EventTarget(),selected=[],opened=[];
   bindRoomPicking(canvas,e=>e.hit,i=>selected.push(i),id=>opened.push(id));
+  // Simulate a pointer gesture with optional travel before release.
   function click(hit,dx=0) {
     const pointer={pointerId:1,button:0,isPrimary:true,clientX:0,clientY:0};
     canvas.dispatchEvent(Object.assign(new Event('pointerdown'),pointer));
     canvas.dispatchEvent(Object.assign(new Event('pointerup'),pointer,{hit,clientX:dx}));
   }
+  // Deliver the browser double-click after both pointer gestures.
   const double=()=>canvas.dispatchEvent(new Event('dblclick'));
   const rack={index:0,id:'demo'},other={index:1,id:'second'},space={index:2};
   click(rack);

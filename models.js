@@ -16,6 +16,7 @@ const renderers=new Map(Object.entries({
 }));
 const models=new Map();
 
+// Reuse meshes for identical physical configurations across racks.
 export function equipment(type,{modules,secondPsu,cassettes,batteryLead}={}) {
   const device=deviceFor({type,secondPsu});
   if (device.module) modules??=fullChassis(device);

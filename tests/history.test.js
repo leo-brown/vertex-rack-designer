@@ -23,6 +23,7 @@ test('undo and redo restore a whole multi-U device with selection and slot metad
 
 test('coalesce typing, bound history and keep a blocked undo available',()=>{
   const h=rackHistory(2);
+  // Distinguish undo states by rack name.
   const snapshot=name=>({rack:newRack(name)});
   const typing=Symbol();
   h.record('a',snapshot('older'));
@@ -36,6 +37,7 @@ test('coalesce typing, bound history and keep a blocked undo available',()=>{
 });
 
 test('shortcuts respect text editing, controls and modified keys',()=>{
+  // Simulate a shortcut outside editable controls unless the test supplies a target.
   const key=(key,opts={})=>rackShortcut({key,target:{closest:()=>null},...opts});
   for(const code of ['Backspace','Delete']){
     assert.equal(key(code),'remove');

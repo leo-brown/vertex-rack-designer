@@ -11,7 +11,9 @@ async function read(path) {
   return response.json();
 }
 
+// Reject incomplete geometry or inconsistent equipment options at load time.
 export function checkDevice(id,device) {
+  // Include the model identifier so a bad catalogue entry can be located.
   const invalid=field=>{ throw Error('Invalid '+field+' in model '+id); };
   if (!/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(id) || !device) invalid('definition');
   for (const key of ['brand','model','name','type'])
@@ -45,6 +47,7 @@ export function checkDevice(id,device) {
   return device;
 }
 
+// Accept inline models and relative catalogue references.
 function definition(source) {
   if (typeof source!=='string') return source;
   if (!/^[a-z0-9-]+\/[a-z0-9-]+\.json$/.test(source)) throw Error('Invalid model path');
@@ -75,6 +78,7 @@ async function loadFrame(frame) {
   return model;
 }
 
+// Validate cross-references after loading frame and device definitions together.
 async function load() {
   const index=await read('index.json');
   const [frame,entries]=await Promise.all([
@@ -103,13 +107,16 @@ export const {frame:frameSpec,devices}=await load().catch(error=>{
 export const managerFor=width=>frameSpec.managers.sizes.find(s=>s.width===width);
 export const defaultDevice=Object.keys(devices)[0];
 
+// Include the extra inlet only for instances with the supply fitted.
 export function deviceFor(item) {
   const device=devices[item.type];
   if (!item.secondPsu || device.optionalSocket===undefined) return device;
   return {...device,sockets:[...device.sockets,device.optionalSocket]};
 }
 
+// Empty strings represent installed modules without user labels.
 export const fullChassis=device=>Array(device.module.bays.length).fill('');
+// Offer only the alternatives declared in the same device family.
 export function variantsFor(device) {
   if (!device.variantGroup) return [];
   return Object.keys(devices).filter(id=>devices[id].variantGroup===device.variantGroup);

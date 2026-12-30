@@ -101,6 +101,7 @@ test('flush cable managers meet the posts on either side in all orientations',()
     const places=['a','b'].map((id,i)=>({id,x:0,z:0,turn,[axis]:500*i}));
     const room=fitManagers({...newRoom('Room'),places},map,0,{start:120,between:200,end:120,depth:300});
     const [first,middle,last]=room.places.filter(p=>p.manager);
+    // Return just the sides attached to adjacent posts.
     const sides=p=>managerMounts(room,map,p).map(m=>m.side);
     const direction=[1,2].includes(turn)?-1:1;
     assert.deepEqual(sides(first),[direction]);

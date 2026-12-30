@@ -19,6 +19,7 @@ test('camera restores the target and distance per pane and Fit clears only that 
   const saved=new Map();
   const previousWindow=Object.getOwnPropertyDescriptor(globalThis,'window');
   const previousStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+  // Supply a configurable browser global for the camera test.
   const stub=(name,value)=>Object.defineProperty(globalThis,name,{value,configurable:true});
   stub('window',{addEventListener(){}});
   stub('localStorage',{getItem:key=>saved.get(key),setItem:(key,value)=>saved.set(key,value)});
