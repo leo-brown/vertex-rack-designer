@@ -292,7 +292,7 @@ export function createView(canvas,select,inspectCable) {
   function update(next, item, socket) {
     stopFlashing();
     const flashing = [];
-    const changed = !rack || ['style','units','width','depth','inset','innerOffset','endPlates'].some(k=>rack[k]!==next[k]);
+    const changed = !rack || ['style','units','width','depth','rearFoot','inset','innerOffset','endPlates'].some(k=>rack[k]!==next[k]);
     rack = next;
     anchors=labelAnchors(rack);
     if (changed) {

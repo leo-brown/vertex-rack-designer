@@ -24,6 +24,18 @@
     <button class="primary" id="connect-action" hidden></button>
     <button class="link" id="local-backup" hidden>Download original browser backup</button>
   </section>
+  <dialog id="sharing" aria-labelledby="sharing-title">
+    <h2 id="sharing-title">Share a view-only link</h2>
+    <p id="sharing-description"></p>
+    <label id="sharing-address" hidden>View-only link<input id="sharing-url" readonly></label>
+    <p id="sharing-status" role="status"></p>
+    <div class="actions">
+      <button id="sharing-stop" class="danger" hidden>Revoke link</button>
+      <button id="sharing-close">Done</button>
+      <button id="sharing-create" class="primary" hidden>Create link</button>
+      <button id="sharing-copy" class="primary" hidden>Copy link</button>
+    </div>
+  </dialog>
   <dialog id="access">
     <form id="approve-browser">
       <h2>Workspace access</h2>
@@ -45,6 +57,7 @@
   <header>
     <a class="brand" href="./" aria-label="Vertex Rack Designer projects"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Vertex <span>Rack Designer</span></a>
     <div class="actions">
+      <button id="share" hidden>Share</button>
       <button id="sync" title="Workspace access and browser pairing" hidden>Saved</button>
       <button id="browse" hidden>All projects</button>
       <button id="back-room" hidden>Back to room</button>

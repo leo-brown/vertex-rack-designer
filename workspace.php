@@ -60,9 +60,95 @@ function validWorkspace($data): bool {
     return true;
 }
 
+// Random v4 identifiers are also used for links. A project ID never grants access.
+function newGuid(): string {
+    $bytes = random_bytes(16);
+    $bytes[6] = chr((ord($bytes[6]) & 15) | 64);
+    $bytes[8] = chr((ord($bytes[8]) & 63) | 128);
+    return vsprintf('%s%s-%s-%s-%s-%s%s%s',str_split(bin2hex($bytes),4));
+}
+
+// Reject malformed and ambiguous identities before a lookup or save.
+function isGuid(mixed $value): bool {
+    return is_string($value) && preg_match('/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/D',$value)===1;
+}
+
+// The database stores a document per revision. Preserve legacy routing keys
+// and give each independently editable object its own persistent identity.
+function identifyWorkspace(object $workspace): void {
+    $seen = [];
+    foreach ([...$workspace->racks,...$workspace->rooms] as $project) {
+        $objects = [$project,...($project->items ?? []),...($project->places ?? []),...($project->cables ?? [])];
+        if (isset($project->runway)) $objects[] = $project->runway;
+        foreach ($objects as $object) {
+            if (!is_object($object)) throw new InvalidArgumentException();
+            $object->guid ??= newGuid();
+            if (!isGuid($object->guid) || isset($seen[$object->guid])) throw new InvalidArgumentException();
+            $seen[$object->guid] = true;
+        }
+    }
+}
+
+// Resolve against the latest saved revision. Never send the workspace to
+// a guest and rely on client-side filtering to hide unrelated designs.
+function sharedProject(?object $workspace, string $project): ?array {
+    if (!$workspace || !isGuid($project)) return null;
+    foreach ($workspace->racks as $i=>$rack) {
+        if (($rack->guid ?? null)===$project)
+            return ['racks'=>[$rack], 'rackIds'=>[$workspace->rackIds[$i]], 'rooms'=>[]];
+    }
+    foreach ($workspace->rooms as $room) {
+        if (($room->guid ?? null)!==$project) continue;
+        $result = ['rooms'=>[$room], 'racks'=>[], 'rackIds'=>[]];
+        $placed = [];
+        foreach ($room->places as $p) {
+            if (isset($p->odf)) {
+                foreach ($p->bays as $id) $placed[$id] = true;
+            } elseif (isset($p->id)) $placed[$p->id] = true;
+        }
+        foreach ($workspace->rackIds as $i=>$id) {
+            if (!isset($placed[$id])) continue;
+            $result['racks'][] = $workspace->racks[$i];
+            $result['rackIds'][] = $id;
+        }
+        return $result;
+    }
+    return null;
+}
+
+// Only the random link GUID is accepted for anonymous viewing.
+function resolveView(PDO $db, mixed $link): ?array {
+    if (!isGuid($link)) return null;
+    $project = query($db,'SELECT project FROM view_links WHERE guid=?',[$link])->fetchColumn();
+    return $project ? sharedProject(latest($db)['workspace'],$project) : null;
+}
+
+// Approved editors only. Repeated creation returns the existing link.
+// Compare the link on deletion so a stale dialog cannot revoke its replacement.
+function manageLink(PDO $db, object $data): never {
+    $project = $data->project ?? null;
+    if (!isGuid($project)) reply(400);
+    $current = latest($db);
+    if (($data->revision ?? null)!==$current['revision']) reply(409);
+    if (!sharedProject($current['workspace'],$project)) reply(404);
+    if ($data->action==='createLink') {
+        try {
+            query($db,'INSERT INTO view_links (project,guid) VALUES (?,?)',[$project,newGuid()]);
+        } catch (PDOException $error) {
+            if ($error->getCode()!=='23000') throw $error;
+        }
+    } elseif ($data->action==='revokeLink') {
+        if (!isGuid($data->link ?? null)) reply(400);
+        if (!query($db,'DELETE FROM view_links WHERE project=? AND guid=?',[$project,$data->link])->rowCount()) reply(409);
+    }
+    $link = query($db,'SELECT guid FROM view_links WHERE project=?',[$project])->fetchColumn();
+    reply(200,['link'=>$link ?: null]);
+}
+
 // Only one writer can insert the next primary key. Stale writes never replace a row.
 function appendRevision(PDO $db, int $base, $workspace): int {
     if (!validWorkspace($workspace)) throw new InvalidArgumentException();
+    identifyWorkspace($workspace);
     $json = json_encode($workspace, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     if (strlen($json)>MAX_BYTES) throw new InvalidArgumentException();
     $current = (int)query($db,'SELECT MAX(revision) FROM revisions')->fetchColumn();
@@ -101,6 +187,12 @@ function handleRequest(): never {
         if (!is_object($data)) reply(400);
     }
     $db = database();
+    // Handle a viewer before reading cookies, including on an editor's browser.
+    if (($data->action ?? null)==='view') {
+        $project = resolveView($db,$data->link ?? null);
+        if (!$project) reply(404);
+        reply(200,['workspace'=>$project]);
+    }
     $token = $_COOKIE[COOKIE_NAME] ?? '';
     $browser = $token ? query($db,'SELECT id, approved FROM browsers WHERE token_hash=? AND expires>?',
         [hash('sha256',$token),time()])->fetch() : false;
@@ -124,6 +216,7 @@ function handleRequest(): never {
         }
         reply(200,latest($db)+['browser'=>$browser['id']]);
     }
+    if (in_array($action,['linkStatus','createLink','revokeLink'],true)) manageLink($db,$data);
     if ($action==='approve' && is_string($data->id ?? null)) reply(approve($db,$data->id)?200:404);
     if ($action==='logout') {
         query($db,'DELETE FROM browsers WHERE id=?',[$browser['id']]);
@@ -138,6 +231,18 @@ function handleRequest(): never {
 if (PHP_SAPI==='cli') {
     if (realpath($_SERVER['SCRIPT_FILENAME']) !== __FILE__) return;
     if (($argv[1] ?? '')==='approve' && approve(database(),$argv[2] ?? '')) exit("Browser approved.\n");
+    if (($argv[1] ?? '')==='identify') {
+        $db = database();
+        $current = latest($db);
+        $workspace = $current['workspace'];
+        if (!$workspace) exit("No designs.\n");
+        $before = json_encode($workspace,JSON_THROW_ON_ERROR);
+        identifyWorkspace($workspace);
+        if ($before===json_encode($workspace,JSON_THROW_ON_ERROR)) exit("All designs already identified.\n");
+        $revision = appendRevision($db,$current['revision'],$workspace);
+        if (!$revision) { fwrite(STDERR,"Workspace changed. Retry.\n"); exit(1); }
+        exit("Identified designs in revision $revision.\n");
+    }
     if (($argv[1] ?? '')==='export') {
         echo json_encode(latest(database()), JSON_THROW_ON_ERROR), "\n";
         exit;
@@ -149,7 +254,7 @@ if (PHP_SAPI==='cli') {
         fwrite(STDERR,"Workspace has changed. Nothing saved.\n");
         exit(1);
     }
-    fwrite(STDERR,"Use approve ID, export or restore CURRENT_REVISION.\n");
+    fwrite(STDERR,"Use approve ID, identify, export or restore CURRENT_REVISION.\n");
     exit(1);
 }
 

@@ -7,8 +7,8 @@ const legacyKey='vertex-rack-designer-v1';
 const formatId=id=>id.match(/.{4}/g).join('-');
 
 // Resolve rooms only after establishing a unique ID for every rack.
-export function validateWorkspace(source) {
-  if (!Array.isArray(source?.racks) || !source.racks.length) throw Error('Missing rack projects.');
+export function validateWorkspace(source,viewer=false) {
+  if (!Array.isArray(source?.racks) || (!source.racks.length && !(viewer && source.rooms?.length===1))) throw Error('Missing rack projects.');
   const racks=source.racks.map(rack=>readLayout({version:1,rack}));
   const rackIds=source.rackIds;
   if (!Array.isArray(rackIds) || rackIds.length!==racks.length ||
@@ -16,7 +16,27 @@ export function validateWorkspace(source) {
       new Set(rackIds).size!==racks.length) throw Error('Invalid rack IDs.');
   const map=new Map(racks.map((rack,i)=>[rackIds[i],rack]));
   const rooms=source.rooms.map(room=>readRoom({version:1,room},map,true));
-  return {racks,rackIds,rooms};
+  const workspace={racks,rackIds,rooms};
+  // Importers deliberately discard server identities. Reattach them only
+  // when restoring the same validated document, never when copying a layout.
+  const original=records(source);
+  records(workspace).forEach((object,i)=>{
+    if (original[i]?.guid) object.guid=original[i].guid;
+  });
+  return workspace;
+}
+
+// Enumerate saved design entities in a stable order, excluding value fields.
+function records({racks,rooms}) {
+  return [...racks,...rooms].flatMap(p=>[
+    p,...(p.items??[]),...(p.places??[]),...(p.cables??[]),...(p.runway?[p.runway]:[])
+  ]);
+}
+
+// Assign IDs before serialising so rapid, queued edits retain the same IDs.
+export function identifyWorkspace(workspace) {
+  for (const object of records(workspace)) object.guid??=crypto.randomUUID();
+  return workspace;
 }
 
 // Supply missing legacy fields before checking the browser copy.
@@ -186,7 +206,15 @@ function syncServer(session,workspace) {
   document.addEventListener('visibilitychange',check);
   window.addEventListener('focus',check);
   setInterval(check,15000);
-  return {workspace,save:queue.save};
+  return {
+    workspace,
+    save:data=>queue.save(identifyWorkspace(data)),
+    // Resolve sharing against the exact saved revision visible in this tab.
+    share(action,project,link) {
+      if (queue.dirty) throw Error('Wait for the workspace to finish saving.');
+      return api({action,project,link,revision:queue.revision});
+    }
+  };
 }
 
 // Select the configured storage mode and open only a validated workspace.

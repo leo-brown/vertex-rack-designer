@@ -38,6 +38,7 @@ export function setupRunway(room,boxes,apply,refresh) {
   form.onsubmit=e=>{
     e.preventDefault();
     const runway={supports:input('supports').checked};
+    if (room().runway?.guid) runway.guid=room().runway.guid;
     for (const key of fields) runway[key]=input(key).value===''?null:input(key).valueAsNumber;
     for (const key of lists) {
       const values=input(key).value.trim();

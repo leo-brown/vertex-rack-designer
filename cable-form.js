@@ -117,6 +117,7 @@ export function editCable({room,id,racks,rooms,commit},original,estimate) {
     const pending=new Map(chosen.filter(p=>ids.has(p.item)).map(p=>[p.item,p.end.device]));
     const cable={type:type.value,length:Math.round(length.valueAsNumber*1000),
       jacket:jacket.value,diameter:diameter.valueAsNumber,ends:chosen.map(p=>({...p.end}))};
+    if (original?.guid) cable.guid=original.guid;
     if (cable.type==='bundle' && manager.value) cable.managerSide=manager.value;
     if (cable.type==='fibre') {
       cable.mode=mode.value;

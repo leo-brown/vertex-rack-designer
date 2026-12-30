@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {saveQueue,validateWorkspace} from '../workspace.js';
+import {saveQueue,validateWorkspace,identifyWorkspace} from '../workspace.js';
 import {newRack} from '../rack.js';
 import {newRoom} from '../room.js';
 
@@ -62,4 +62,21 @@ test('after a network failure the latest local change can be retried',async()=>{
   await queue.retry();
   assert.equal(queue.revision,2);
   assert.equal(queue.dirty,false);
+});
+
+test('server GUIDs survive editing and reloading without conflating rack and placement',()=>{
+  const w=structuredClone(initial);
+  w.racks[0].items.push({type:'router',u:3});
+  identifyWorkspace(w);
+  const ids=[w.rooms[0],w.rooms[0].places[0],w.racks[0],w.racks[0].items[0]].map(o=>o.guid);
+  assert.equal(new Set(ids).size,4);
+  assert.ok(ids.every(id=>id.length===36));
+  w.racks[0].name='Renamed';
+  assert.deepEqual(identifyWorkspace(validateWorkspace(w)),w);
+});
+
+test('a room can be shared before its first rack has been placed',()=>{
+  const roomOnly={racks:[],rackIds:[],rooms:[newRoom('New')]};
+  assert.deepEqual(validateWorkspace(roomOnly,true),roomOnly);
+  assert.throws(()=>validateWorkspace(roomOnly),/Missing/);
 });

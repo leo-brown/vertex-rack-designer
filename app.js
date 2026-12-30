@@ -13,14 +13,19 @@ import {showContents,showCassettes,showDevice,showPower} from './rack-panel.js';
 import {graphics} from './graphics.js';
 
 // Start the private fetch in parallel with the requested 3D modules.
-const opening=openWorkspace();
-const initial=initialPage();
-if (initial.mode && initial.mode!=='plan') graphics(initial.kind).catch(()=>{});
-const storage=await opening;
-if (storage) start(storage);
+if (new URLSearchParams(location.search).has('view')) {
+  // A shared view never opens the private workspace, even for an editor.
+  const {openViewer}=await import('./viewer.js');
+  await openViewer();
+} else {
+  const opening=openWorkspace(),initial=initialPage();
+  if (initial.mode && initial.mode!=='plan') graphics(initial.kind).catch(()=>{});
+  const storage=await opening;
+  if (storage) start(storage,initial);
+}
 
 // Bind the editors to one workspace after storage access succeeds.
-function start(storage) {
+function start(storage,initial) {
   // Describe a frame independently of its editable project name.
   const styleName = rack => isBay(rack) ? odf.name+' bay' : isComms(rack) ? '2-post comms' : '4-post standard';
   let racks = [newRack()], index = 0, selected = null, socket = null, type = defaultDevice;
@@ -307,7 +312,7 @@ function start(storage) {
     view?.stopFlashing();
     $('paste-layout').hidden = $('gallery').hidden = false;
     document.querySelector('main').hidden = true;
-    $('browse').hidden = $('export').hidden = true;
+    $('share').hidden = $('browse').hidden = $('export').hidden = true;
     $('search').value = '';
     const list = $('projects');
     list.replaceChildren();
@@ -380,6 +385,7 @@ function start(storage) {
     $('new-room').hidden=true;
     $('paste-layout').hidden = $('gallery').hidden = true;
     document.querySelector('main').hidden = false;
+    $('share').hidden = !storage.share;
     $('browse').hidden = $('export').hidden = false;
     window.scrollTo(0,0);
     index = i;
@@ -707,7 +713,15 @@ function start(storage) {
 
   if (storage.workspace) ({racks,rackIds,rooms}=storage.workspace);
   document.body.classList.remove('loading');
-  designer=setupRooms({rooms,rackMap,save,openRack,changed:pages.changed,
+  if (storage.share) {
+    $('share').onclick=async()=>{
+      const room=designer.active();
+      const project=room?designer.currentRoom():rack();
+      const {shareDialog}=await import('./sharing.js');
+      shareDialog(project,room,storage.share);
+    };
+  }
+  designer=setupRooms({rooms,rackMap,save,openRack,changed:pages.changed,canShare:!!storage.share,
     // Register both bay projects with the same IDs used by the room.
     addBays(entries) {
       for (const [id,bay] of entries) {

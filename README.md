@@ -6,7 +6,7 @@ A standalone fork of [Vertex](https://github.com/leo-brown/vertex) for planning 
 
 Use PHP 8.2+ with PDO MySQL and MariaDB on an HTTPS host. Deploy the root HTML, CSS, JavaScript, `models/`, `render/`, `vendor/` and `workspace.php`. Keep configuration, backups and SQL outside the web root.
 
-1. Create a private database and load [schema.sql](schema.sql). Give the app SELECT and INSERT on `revisions`, plus SELECT, INSERT, UPDATE and DELETE on `browsers`. The default is a local Unix socket and a dedicated system and MariaDB user named `vertexrack` with socket authentication. Alternatively supply `RACK_DSN`, `RACK_USER` and `RACK_PASSWORD` to the PHP process and CLI outside the web root.
+1. Create a private database and load [schema.sql](schema.sql). Give the app SELECT and INSERT on `revisions`, SELECT, INSERT, UPDATE and DELETE on `browsers`, and SELECT, INSERT and DELETE on `view_links`. The default is a local Unix socket and a dedicated system and MariaDB user named `vertexrack` with socket authentication. Alternatively supply `RACK_DSN`, `RACK_USER` and `RACK_PASSWORD` to the PHP process and CLI outside the web root.
 2. Use a dedicated PHP-FPM pool and serve the endpoint from the same origin. Disable caching for the endpoint. Check that a direct unauthenticated request receives HTTP 403.
 3. Choose **Connect browser** in the browser holding the desired layouts. Approve only its pending ID by running `php workspace.php approve XXXX-XXXX-XXXX` as the app user. Browser IDs expire after ten minutes pending approval. A separate secure cookie grants access for 180 days.
 4. On an empty database, review the rack names, download a backup, then explicitly save the local workspace. This leaves the original local copy untouched. Once populated, the server is the sole project source. Other browser profiles never merge their old projects.
@@ -15,6 +15,14 @@ Use PHP 8.2+ with PDO MySQL and MariaDB on an HTTPS host. Deploy the root HTML, 
 The application saves a complete JSON document per SQL revision, preserving rack IDs and room references together. Check for changes on focus and every 15 seconds while idle. If another browser wins a simultaneous save, download your unsaved copy before reloading. Keep independent database backups and monitor disk usage as revision history grows.
 
 As the app user, `php workspace.php export` outputs the current revision and workspace. To restore a trusted full workspace download, run `php workspace.php restore CURRENT_REVISION < workspace.json`. Use the bare workspace object, extracting the `workspace` field first for a CLI export. This appends a revision only if the expected version still matches. The rack and room import buttons are for individual layouts.
+
+### View-only links
+
+Open a rack or data room and choose **Share → Create link → Copy link**. Anyone who has that URL can load the latest saved design without an approved browser. A rack link includes its devices and local cables. A room link includes its placements, linked racks, ODF bays and connections. Guests can explore the 3D views, open racks and trace cables. They cannot save changes or browse the workspace.
+
+Choose **Share → Revoke link** to stop future loads. Existing copies and already loaded views remain visible. Creating a fresh link generates a different random GUID. Treat the full URL as private. The viewer sends the fragment in a POST body without browser credentials. Project IDs alone confer no access.
+
+For installations predating sharing, back up the database, apply [migrate-sharing.sql](migrate-sharing.sql) once as the database owner, grant the app the table permissions above, deploy the updated files and run `php workspace.php identify` as the app user. The command adds missing GUIDs to the current designs in a new revision and leaves older revision documents intact. Reload open editors after upgrading. Existing projects start private.
 
 ### Browser-only mode
 

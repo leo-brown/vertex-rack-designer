@@ -1,8 +1,9 @@
 import {roomRoutes} from './routes.js';
-import {showConnections,preference,cablePlan,cableInspector} from './connection-editor.js';
+import {showConnections,preference,cableInspector} from './connection-editor.js';
 import {frameSpec,managerFor} from './catalog.js';
 import {$,mm,number,quantity,svg} from './ui.js';
-import {setupRunway,runwayPlan} from './runway-editor.js';
+import {floorPlan} from './floor-plan.js';
+import {setupRunway} from './runway-editor.js';
 import {fragment} from './navigation.js';
 import {graphics} from './graphics.js';
 import {newBay,isBay,displayName} from './rack.js';
@@ -18,7 +19,7 @@ function summary(r) {
 }
 
 // Share a single room selection between the plan, inspector and 3D scene.
-export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
+export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare}) {
   const plan=$('plan'), canvas=$('room-scene');
   let links=[];
   const routes=preference('room-routes',paint);
@@ -91,6 +92,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     racks=rackMap();
     $('gallery').hidden=$('new-room').hidden=$('paste-layout').hidden=true;
     $('new').hidden=$('import').hidden=$('back-room').hidden=true;
+    $('share').hidden=!canShare;
     $('browse').hidden=$('export').hidden=$('room-editor').hidden=false;
     document.querySelector('main').hidden=true;
     window.scrollTo(0,0);
@@ -442,25 +444,10 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
   $('reserve').onclick=()=>settings('reserve');
   $('room-cancel').onclick=()=>$('room-dialog').close();
 
-  // Fit the entire floor into the available panel without stretching it.
-  function resizePlan() {
-    if (!active() || !isPlan()) return;
-    const area=$('floor'),r=room();
-    const scale=Math.min(area.clientWidth/r.width,area.clientHeight/r.depth);
-    const step=Math.max(r.width,r.depth)>20000?1000:250;
-    Object.assign(plan.style,{width:r.width*scale+'px',height:r.depth*scale+'px',backgroundSize:step*scale+'px '+step*scale+'px'});
-  }
-  new ResizeObserver(resizePlan).observe($('floor'));
-  // Update selection in place to preserve double-click targets.
-  function highlight() {
-    plan.querySelectorAll('button').forEach((el,i)=>el.setAttribute('aria-pressed',i===selected));
-  }
-
-  // Map wall offsets to percentages so positions survive resizing.
-  function locate(el,p) {
-    el.style.left=p.x/room().width*100+'%';
-    el.style.top=p.z/room().depth*100+'%';
-  }
+  const {draw:drawPlan,highlight,locate}=floorPlan({
+    room,active:()=>active() && isPlan(),map:()=>racks,selection:()=>selected,
+    links:()=>links,runway,select,openProject,startDrag,trace
+  });
 
   // Keep the button in place through both clicks. Only commit a drag once
   // the pointer has travelled far enough to distinguish it from a click.
@@ -496,67 +483,8 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     };
   }
 
-  // Mark the open leaf from the left post towards the aisle in plan view.
-  function doorPlan(r) {
-    const layer=svg('svg',{class:'runway','aria-hidden':true,viewBox:[0,0,r.width,r.depth].join(' ')});
-    for (const p of r.places) {
-      if (!p.manager || !p.doorOpen) continue;
-      const b=footprint(p,racks);
-      const transform='translate('+(p.x+b.width/2)+' '+(p.z+b.depth/2)+') rotate('+(-90*p.turn)+')';
-      const x=5-p.width/2,y=p.depth/2;
-      layer.append(svg('line',{x1:x,x2:x,y1:y,y2:y+p.width-10,transform,
-        stroke:'#16375d','stroke-width':3,'vector-effect':'non-scaling-stroke'}));
-    }
-    return layer;
-  }
-
-  // A thin fibre can cross the centre of a rack on small screens. Keep
-  // double-click available on the footprint directly underneath that fibre.
-  plan.addEventListener('dblclick',event=>{
-    if (!event.target.closest('.cable-route')) return;
-    const rack=document.elementsFromPoint(event.clientX,event.clientY)
-      .find(el=>el.parentElement===plan && el.dataset.rack);
-    if (rack) openProject(rack.dataset.rack);
-  });
-
-  // Draw selectable footprints and the optional runway overlay.
-  function drawPlan() {
-    const r=room();
-    plan.classList.toggle('lines',grid.checked);
-    plan.dataset.width=mm(r.width);
-    plan.dataset.depth=mm(r.depth);
-    resizePlan();
-    plan.replaceChildren(...r.places.map((p,i)=>{
-      const b=footprint(p,racks),el=document.createElement('button');
-      el.textContent=labels.checked?(p.manager?managerSize(p.width):b.name):'';
-      if (p.manager) el.className='manager';
-      el.title=b.name+' · '+b.width+' × '+mm(b.depth);
-      el.setAttribute('aria-label',b.name);
-      el.dataset.turn=p.turn;
-      if (p.space) el.className='space';
-      if (p.odf) el.className='odf';
-      el.style.width=b.width/r.width*100+'%';
-      el.style.height=b.depth/r.depth*100+'%';
-      locate(el,p);
-      // Handle keyboard activation separately from pointer selection.
-      el.onclick=e=>{if (e.detail===0) select(i);};
-      if (p.id) {
-        el.dataset.rack=p.id;
-        el.title+=' · Double-click to open';
-        // Open the linked rack from its footprint.
-        el.ondblclick=()=>openProject(p.id);
-      }
-      // Capture the initial placement before starting a drag.
-      el.onpointerdown=e=>startDrag(e,el,p,i);
-      return el;
-    }));
-    if (r.places.some(p=>p.doorOpen)) plan.append(doorPlan(r));
-    if (r.runway && runway.visible) plan.append(runwayPlan(r));
-    if (routes.checked && links.length) plan.append(cablePlan(r,links,trace.show));
-    highlight();
-  }
   return {
-    gallery,active,close,open,
+    gallery,active,close,open,currentRoom:room,
     // Store one-based room and placement numbers in the URL.
     hash:()=>fragment('room',current+1,mode,{
       place:selected<0?null:selected+1,grid:grid.checked?null:0,labels:labels.checked?null:0

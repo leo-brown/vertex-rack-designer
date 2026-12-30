@@ -363,3 +363,26 @@ dialog.sheet { width:min(1260px,96vw); padding:20px; max-height:95dvh }
   #cable-table td button+button { margin:5px 0 0 }
   #cable-table th:last-child { right:0; z-index:2 }
 }
+
+/* Link management and the independent, view-only canvas. */
+#sharing { width:min(440px,94vw); padding:24px }
+#sharing h2 { margin:0; overflow-wrap:anywhere }
+#sharing-address { display:grid; gap:6px; margin-top:18px; font-weight:600 }
+#sharing-url { width:100%; font-weight:400 }
+#sharing-status { color:var(--muted); font-size:13px }
+#sharing .actions { justify-content:flex-end; flex-wrap:wrap }
+#sharing-stop { margin-right:auto }
+body.viewer { display:flex; flex-direction:column; height:100dvh }
+.viewer header .actions { min-width:0; flex-wrap:nowrap }
+.viewer header .actions span { color:#9bead7; white-space:nowrap }
+.viewer header :is(strong,select) { max-width:min(55vw,450px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.viewer main,.viewer #room-editor { display:block; flex:1; min-height:0 }
+.viewer main .workspace,.viewer #room-stage { height:100%; min-height:0 }
+.viewer #plan button { cursor:default }
+.viewer #plan [data-rack] { cursor:pointer }
+@media(max-width:750px) {
+  .viewer header { gap:6px; min-height:auto }
+  .viewer header .actions { justify-content:space-between }
+  .viewer #floor { inset:170px 30px 60px }
+}
+.viewer #notice:not(:empty) { color:#193956 }
