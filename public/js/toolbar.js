@@ -1,3 +1,4 @@
+import {setupCableFilter} from './cable-filter.js';
 import {svg,pressed,setPressed} from './ui.js';
 
 // Shared 24-unit line icons keep the rack, room and read-only views consistent.
@@ -29,6 +30,7 @@ export function setupToolbars() {
     const label=document.createElement('span');
     label.textContent=button.title=button.textContent;
     button.replaceChildren(image,label);
+    if (key==='cables') setupCableFilter(button);
     // Toggle before the editor or viewer reads the new state on click.
     if (button.hasAttribute('data-toggle'))
       button.addEventListener('click',()=>setPressed(button,!pressed(button)));

@@ -1,7 +1,7 @@
 import * as T from '../../vendor/three.module.js';
 import {batteryPair} from '../core/mounting.js';
 import {devices} from '../core/catalog.js';
-import {cableSpec,fibre} from '../core/cables.js';
+import {cableSpec,fibre,cableFamily} from '../core/cables.js';
 
 // Model the installed termination along the actual face normal, including rear ports.
 function plug(group,port,spec) {
@@ -89,9 +89,23 @@ export function cableMeshes(routes) {
       group.add(new T.Mesh(new T.TubeGeometry(strand,segments,radius,8,false),material));
     }
     for (const part of group.children.slice(start))
-      part.traverse(mesh=>{if (mesh.isMesh) mesh.userData.link=link;});
+      part.traverse(mesh=>{mesh.userData.link=link;});
   }
   return group;
+}
+
+// Hide complete runs and both plugs without rebuilding paths or changing
+// the installed feed inventory. Raycasters also need an explicit filter.
+export function filterCables(group,types,leads=[],sockets) {
+  if (group) {
+    group.visible=types.size>0;
+    const visible=group.userData.visibleLinks=new Set(
+      group.userData.links.filter(link=>types.has(cableFamily(link))));
+    for (const part of group.children) part.visible=visible.has(part.userData.link);
+  }
+  const power=types.has('Power');
+  for (const mesh of leads) mesh.visible=power;
+  sockets?.showLoosePlugs(power);
 }
 
 // Cable meshes own their materials and geometry, independently of the equipment cache.
@@ -111,19 +125,19 @@ export function tagBatteryLead(object,rack,item) {
     title:[rack.name,part.label || devices[part.type].name,'U'+part.u,'Battery port'].join(' · ')
   }));
   const link={battery:pair.link,batteryItem:pair.battery,ports};
-  for (const mesh of object.children) if (mesh.userData.batteryLead) mesh.userData.link=link;
+  for (const mesh of object.children) if (mesh.userData.powerLead) mesh.userData.link=link;
 }
 
 // Select actual boots and jackets first. The extra screen-space tolerance
 // keeps a millimetre-scale strand tappable even at whole-room zoom.
 export function pickCable(ray,group,camera,height,pixels,limit=Infinity) {
   if (!group?.visible) return;
-  const direct=ray.intersectObject(group,true)[0];
+  const direct=ray.intersectObjects(group.children.filter(part=>part.visible),true)[0];
   if (direct && direct.distance<=limit) return direct.object.userData.link;
   const scale=2*Math.tan(camera.fov*Math.PI/360)/height;
   const a=new T.Vector3(),b=new T.Vector3(),closest=new T.Vector3();
   let best=pixels,found;
-  for (const link of group.userData.links) {
+  for (const link of group.userData.visibleLinks ?? group.userData.links) {
     if (!link.points?.length) continue;
     a.fromArray(link.points[0]);
     for (let i=1;i<link.points.length;i++) {

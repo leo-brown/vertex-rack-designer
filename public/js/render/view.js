@@ -1,7 +1,8 @@
+import {cableFamilies} from '../core/cables.js';
 import {pickRail,stripZ} from './frames.js';
 import {portPicking} from './port-picking.js';
 import {callouts,labelAnchors} from './callouts.js';
-import {cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
+import {filterCables,cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
 import {scheduleRender,tuneNavigation} from './graphics.js';
 import {cameraMemory} from '../navigation.js';
 import * as THREE from '../../vendor/three.module.js';
@@ -181,23 +182,26 @@ export function createView(canvas,select,inspectCable,selectUnit,linker) {
     render();
   }
   const labels=callouts(canvas,camera);
-  let showNames=true,showRoutes=true,anchors=[],cables;
+  let showNames=true,types=new Set(cableFamilies),anchors=[],cables;
+  const leads=[];
   // Keep overlays independent of the active shading mode.
   function overlays(names,routes) {
     showNames=names;
-    showRoutes=routes;
+    types=routes;
+    filterCables(cables,types,leads,sockets);
     render();
   }
   // Rebuild only when the layout or its connections change.
   function connections(links) {
     if (cables) disposeCables(cables);
     cables=cableMeshes(links);
+    filterCables(cables,types);
     scene.add(cables);
     render();
   }
   const render=scheduleRender(()=>{
     if (rack && canvas.clientWidth) {
-      if (cables) cables.visible=showRoutes && structure.visible;
+      if (cables) cables.visible=types.size>0 && structure.visible;
       sockets?.sync();
       renderer.render(scene,camera);
       labels(anchors,showNames && structure.visible,selected);
@@ -335,11 +339,13 @@ export function createView(canvas,select,inspectCable,selectUnit,linker) {
       }
       object.children.forEach(mesh=>{if (mesh.isInstancedMesh) mesh.dispose();});
     }
+    leads.length=0;
     objects = rack.items.map(item=>{
       const mesh = equipment(item.type,item,cables?.userData.feeds.has(item)).clone();
       placeModel(mesh,rack,item);
       mesh.userData.item=item;
       tagBatteryLead(mesh,rack,item);
+      for (const part of mesh.children) if (part.userData.powerLead) leads.push(part);
       if (item.modules) moduleLabels(mesh,item.modules,devices[item.type].module);
       if (item.trayLabels?.some(Boolean)) trayLabels(mesh,item.trayLabels,devices[item.type]);
       if (devices[item.type].status) {
@@ -349,6 +355,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker) {
       scene.add(mesh);
       return mesh;
     });
+    filterCables(cables,types,leads,sockets);
     sockets?.clear();
     sockets?.add(rack,undefined,null,new Map(objects.map(obj=>[obj.userData.item,obj])));
     if (flashing.length) {
@@ -440,8 +447,8 @@ export function createView(canvas,select,inspectCable,selectUnit,linker) {
     const rect=canvas.getBoundingClientRect();
     const ray=pointerRay(event,rect);
     if (sockets?.pick(ray)) return;
-    const hit=ray.intersectObjects(objects.filter(obj=>obj.visible),true)[0];
-    const link=hit?.object.userData.link || (showRoutes && structure.visible &&
+    const hit=ray.intersectObjects(objects.filter(obj=>obj.visible),true).find(hit=>hit.object.visible);
+    const link=hit?.object.userData.link || (structure.visible &&
       pickCable(ray,cables,camera,rect.height,event.pointerType==='touch'?13:6,hit?.distance));
     if (link) {
       linker?.cancel();

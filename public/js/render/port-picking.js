@@ -41,7 +41,7 @@ export function portPicking(canvas,scene,camera,orbit,controller,render,obstacle
   tip.className='rail-tip port-tip';
   tip.hidden=true;
   canvas.after(tip);
-  let hover;
+  let hover,looseVisible=true;
 
   // A populated ODF has thousands of sockets. Batch all visible rims
   // into a single draw call and allocate the buffer only on first use.
@@ -57,6 +57,7 @@ export function portPicking(canvas,scene,camera,orbit,controller,render,obstacle
     for (const {owner,targets} of groups) {
       if (owner?.visible===false) continue;
       for (const target of targets) {
+        if (!looseVisible && target.userData.loose) continue;
         const {port}=target.userData;
         const state=hover===port?'hover':controller.active && controller.state(port);
         if (!colours[state]) continue;
@@ -83,11 +84,11 @@ export function portPicking(canvas,scene,camera,orbit,controller,render,obstacle
       if (port.captive) {
         const [x,y,z]=port.point;
         register(port,[x,y,z+port.sign*port.bootLength]);
-        if (controller.state(port)!=='occupied') register(port,port.loose);
+        if (controller.state(port)!=='occupied') register(port,port.loose,true);
       } else register(port);
     }
     // Both ends of a loose cord refer to the same logical input.
-    function register(port,point) {
+    function register(port,point,loose=false) {
       if (!devices.has(port.item)) {
         const group={bounds:new T.Box3(),targets:[],owner:owners?.get(port.item)};
         groups.push(group);
@@ -98,6 +99,7 @@ export function portPicking(canvas,scene,camera,orbit,controller,render,obstacle
       // Place the pick surface just above the plastic to avoid z-fighting.
       target.translateZ(2);
       target.updateMatrixWorld();
+      target.userData.loose=loose;
       group.bounds.expandByObject(target);
       group.targets.push(target);
       count++;
@@ -110,11 +112,11 @@ export function portPicking(canvas,scene,camera,orbit,controller,render,obstacle
     let hit;
     for (const {owner,bounds,targets} of groups) {
       if (owner?.visible===false || !ray.ray.intersectsBox(bounds)) continue;
-      const candidate=ray.intersectObjects(targets,false)[0];
+      const candidate=ray.intersectObjects(targets,false).find(hit=>looseVisible || !hit.object.userData.loose);
       if (candidate && (!hit || candidate.distance<hit.distance)) hit=candidate;
     }
     if (!hit) return;
-    const blocker=ray.intersectObjects(obstacles(),true)[0];
+    const blocker=ray.intersectObjects(obstacles(),true).find(hit=>hit.object.visible);
     if (!blocker || blocker.distance>=hit.distance-9) return hit.object.userData.port;
   }
 
@@ -167,5 +169,9 @@ export function portPicking(canvas,scene,camera,orbit,controller,render,obstacle
       outlines=null;
     }
   }
-  return {add,clear,sync,pick};
+  // The fixed gland remains selectable when the loose end is hidden.
+  function showLoosePlugs(visible) {
+    looseVisible=visible;
+  }
+  return {add,clear,sync,pick,showLoosePlugs};
 }

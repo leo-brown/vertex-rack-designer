@@ -1,3 +1,4 @@
+import {visibleTypes,showCableControl} from './cable-filter.js';
 import {$,pressed,setupFullscreen} from './ui.js';
 import {graphics} from './render/graphics.js';
 import {validateWorkspace} from './workspace.js';
@@ -72,12 +73,12 @@ function showDesign({racks,rackIds,rooms}) {
   }
   // Reuse the room scene across view switches.
   function overlays() {
-    if (!pressed($('room-routes'))) trace.close();
+    const types=visibleTypes($('room-routes'),trace);
     if (mode==='plan') plan.draw();
-    else roomScene?.options(pressed($('room-grid')),pressed($('room-labels')),true,pressed($('room-routes')));
+    else roomScene?.options(pressed($('room-grid')),pressed($('room-labels')),true,types);
   }
   for (const id of ['room-grid','room-labels','room-routes']) $(id).onclick=overlays;
-  $('room-routes').hidden=!links.length;
+  showCableControl($('room-routes'),links,racks);
   $('room-fit').onclick=()=>roomScene?.fit();
   for (const b of document.querySelectorAll('[data-room]')) b.onclick=()=>openRoom(b.dataset.room);
   // Show only the room received from the link, including on WebGL fallback.
@@ -124,8 +125,8 @@ function showDesign({racks,rackIds,rooms}) {
   $('fit-view').onclick=()=>rackScene?.fit();
   $('grid').onclick=()=>rackScene?.setGrid(pressed($('grid')));
   $('rack-labels').onclick=$('rack-routes').onclick=()=>{
-    if (!pressed($('rack-routes'))) localTrace.close();
-    rackScene?.overlays(pressed($('rack-labels')),pressed($('rack-routes')));
+    const types=visibleTypes($('rack-routes'),localTrace);
+    rackScene?.overlays(pressed($('rack-labels')),types);
   };
   // Clicking a chassis shows its label and mounting position.
   function inspect(item) {
@@ -150,7 +151,7 @@ function showDesign({racks,rackIds,rooms}) {
       if (active!==id) return;
       rackScene??=createView($('scene'),inspect,localTrace.show);
       const cables=rackRoutes(id,map,rooms);
-      $('rack-routes').hidden=!cables.length;
+      showCableControl($('rack-routes'),cables,[rack]);
       rackScene.setProject('shared/'+rack.guid);
       rackScene.connections(cables);
       rackScene.update(rack);

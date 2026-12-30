@@ -1,5 +1,7 @@
+import {linkedIds} from '../core/room.js';
+import {revealCable,showCableControl} from '../cable-filter.js';
 import {$,pressed,setPressed,button,svg} from '../ui.js';
-import {cableSpec,powerLead} from '../core/cables.js';
+import {cableSpec,powerLead,cableFamily} from '../core/cables.js';
 import {bindTable} from './connection-table.js';
 import {editCable} from './cable-form.js';
 
@@ -134,11 +136,11 @@ export function editTrace(context,cable) {
 }
 
 // A transparent hit stroke is wider than the visible line on touch screens.
-export function cablePlan(room,links,select) {
+export function cablePlan(room,links,select,types) {
   const layer=svg('svg',{class:'runway cable-plan','aria-hidden':true,viewBox:[0,0,room.width,room.depth].join(' ')});
   for (const [index,link] of links.entries()) {
     const {points}=link;
-    if (!points?.length) continue;
+    if (!points?.length || !types.has(cableFamily(link))) continue;
     const path=points.map(([x,,z])=>x+','+z).join(' ');
     const route=svg('g',{class:'cable-route','data-index':index});
     route.onclick=()=>select(link);
@@ -160,7 +162,7 @@ export function showConnections(context) {
   // Explicitly tracing a hidden route should reveal it in the current view.
   const inspect=link=>{
     const toggle=$(scope+'-routes');
-    if (!pressed(toggle) && !link.error) toggle.click();
+    if (!link.error) revealCable(toggle,link);
     context.linker?.cancel();
     context.inspect(link);
   };
@@ -175,7 +177,8 @@ export function showConnections(context) {
   $(scope+'-link-count').textContent=links.length
     ? links.length+(links.length===1?' cable':' cables')+' · Select a cable to trace it'
     : room?'Link ports in different racks':'Link ports in this rack';
-  $(scope+'-routes').hidden=!links.length;
+  const ids=room?room.places.flatMap(linkedIds):[context.id];
+  showCableControl($(scope+'-routes'),links,ids.map(id=>context.racks.get(id)));
   $(scope+'-connect').onclick=()=>edit();
   for (const link of links) {
     const editable=room?!!link.room:!link.room;

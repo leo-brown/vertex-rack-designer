@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import {newRack,newBay,readLayout} from '../public/js/core/rack.js';
 import {newRoom,readRoom,roomFile,checkRoom} from '../public/js/core/room.js';
 import {connectionPorts,forMode} from '../public/js/core/ports.js';
-import {cableSpec,readCables,portKey} from '../public/js/core/cables.js';
+import {cableFamily,cableSpec,readCables,portKey} from '../public/js/core/cables.js';
 import {rackRoutes,roomRoutes} from '../public/js/core/routes.js';
-import {cableMeshes,highlightCable,disposeCables} from '../public/js/render/connections.js';
+import {filterCables,cableMeshes,highlightCable,disposeCables} from '../public/js/render/connections.js';
 
 const odf=frameById('cdr1500');
 
@@ -290,4 +290,23 @@ test('power between racks bypasses the fibre runway and occupies both sockets',(
   a.items.push(item('router',6));
   a.cables=[{...lead,ends:[{device:'pduC13',bank:'C13',port:4},{device:'router',bank:'C14',port:2}]}];
   assert.throws(()=>checkRoom(room,racks),/already has a cable/);
+});
+
+test('filtering groups trunks with fibre, Ethernet with copper and fixed leads with power',()=>{
+  const links=['fibre','bundle','ethernet','power'].map((type,i)=>({
+    cable:{type,diameter:4,jacket:'#445566'},ports:[],points:[[0,0,i],[100,0,i]]
+  }));
+  assert.deepEqual(links.map(cableFamily),['Fibre','Fibre','Copper','Power']);
+  assert.equal(cableFamily({battery:{}}),'Power');
+  const group=cableMeshes(links),lead={visible:true};
+  filterCables(group,new Set(['Fibre','Copper']),[lead]);
+  assert.equal(lead.visible,false);
+  assert.deepEqual(group.children.map(m=>m.visible),[true,true,true,true,false]);
+  filterCables(group,new Set(['Power']),[lead]);
+  assert.equal(lead.visible,true);
+  assert.deepEqual(group.children.map(m=>m.visible),[false,false,false,false,true]);
+  filterCables(group,new Set(),[lead]);
+  assert.equal(group.visible,false);
+  assert.equal(group.userData.links.length,4);
+  disposeCables(group);
 });

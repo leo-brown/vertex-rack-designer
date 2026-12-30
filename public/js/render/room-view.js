@@ -1,6 +1,7 @@
+import {cableFamilies} from '../core/cables.js';
 import {portPicking} from './port-picking.js';
 import {callouts,labelAnchors} from './callouts.js';
-import {cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
+import {filterCables,cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
 import {fibreRunway,disposeRunway} from './runway.js';
 import {scheduleRender,tuneNavigation} from './graphics.js';
 import {cameraMemory} from '../navigation.js';
@@ -22,7 +23,7 @@ export function roomEquipment(rack,feeds) {
     const model=equipment(item.type,item,feeds?.has(item));
     const obj=placeModel(new T.Group(),rack,item);
     for (const mesh of model.children) {
-      if (!mesh.isInstancedMesh) {
+      if (!mesh.isInstancedMesh || mesh.userData.powerLead) {
         obj.add(mesh.clone());
         continue;
       }
@@ -177,13 +178,12 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   }
 
   // Rebuild the room from current rack dimensions and visibility settings.
-  function draw(next,racks,selected,showGrid,showLabels,showRunway=true,links=[],showRoutes=true) {
+  function draw(next,racks,selected,showGrid,showLabels,showRunway=true,links=[],types=new Set(cableFamilies)) {
     clear();
     room=next;
     frameRoom(false);
     names=showLabels;
     cables=cableMeshes(links);
-    cables.visible=showRoutes;
     root.add(cables);
     cleanup.push(()=>disposeCables(cables));
     if (room.runway) {
@@ -252,7 +252,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
         const contents=roomEquipment(r,cables.userData.feeds);
         g.add(contents);
         equipmentGroups.push(contents);
-        contents.traverse(mesh=>{if (mesh.userData.link) leads.push(mesh);});
+        contents.traverse(mesh=>{if (mesh.userData.powerLead) leads.push(mesh);});
         cleanup.push(()=>contents.traverse(mesh=>{
           if (mesh.isInstancedMesh) mesh.dispose();
           if (mesh.name==='Module labels') {
@@ -286,6 +286,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
         label.visible=showLabels;
       });
     });
+    filterCables(cables,types,leads,sockets);
     scaleTags();
     select(selected);
   }
@@ -344,9 +345,9 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     // Trace the cable on a single click. Still keep the underlying bay
     // available to the double-click gesture in densely wired frames.
     let link=pickCable(ray,cables,camera,rect.height,e.pointerType==='touch'?13:6);
-    if (!link) {
+    if (!link && leads[0]?.visible) {
       const lead=ray.intersectObjects(leads,false)[0];
-      if (lead && ray.intersectObjects(equipmentGroups,true)[0]?.object===lead.object)
+      if (lead?.object.userData.link && ray.intersectObjects(equipmentGroups,true)[0]?.object===lead.object)
         link=lead.object.userData.link;
     }
     if (link) {
@@ -375,9 +376,9 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     // Clear the manual pose before returning to the preset.
     fit() { memory.reset(); frameRoom(true); },
     // Change layer visibility without rebuilding the room.
-    options(showGrid,showLabels,showRunway=true,showRoutes=true) {
+    options(showGrid,showLabels,showRunway=true,types=new Set(cableFamilies)) {
       names=showLabels;
-      cables.visible=showRoutes;
+      filterCables(cables,types,leads,sockets);
       grid.visible=showGrid;
       if (runway) runway.visible=showRunway;
       for (const tag of tags) tag.visible=showLabels;

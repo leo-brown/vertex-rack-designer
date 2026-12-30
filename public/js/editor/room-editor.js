@@ -1,3 +1,4 @@
+import {visibleTypes} from '../cable-filter.js';
 import {portLinker} from './port-link.js';
 import {roomRoutes} from '../core/routes.js';
 import {showConnections,preference,cableInspector} from './connection-editor.js';
@@ -138,13 +139,14 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
 
   // Rebuild geometry only when the room has changed.
   function paint() {
-    if (!pressed(routes) || isPlan()) trace.close();
+    const types=visibleTypes(routes,trace);
+    if (isPlan()) trace.close();
     if (isPlan()) drawPlan();
     else if (!view) return;
     else if (dirty) {
-      view.draw(room(),racks,selected,pressed(grid),pressed(labels),runway.visible,links,pressed(routes));
+      view.draw(room(),racks,selected,pressed(grid),pressed(labels),runway.visible,links,types);
       dirty=false;
-    } else view.options(pressed(grid),pressed(labels),runway.visible,pressed(routes));
+    } else view.options(pressed(grid),pressed(labels),runway.visible,types);
   }
   for (const b of document.querySelectorAll('[data-room]')) b.onclick=()=>changeView(b.dataset.room);
   grid.onclick=labels.onclick=()=>{paint();changed();};

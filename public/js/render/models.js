@@ -4,7 +4,7 @@ import {cassette} from './fibre.js';
 import {network} from './network.js';
 import {panel,modular} from './panels.js';
 import {powerUnit,batteryCable} from './power.js';
-import {pdu} from './pdu.js';
+import {pdu,captiveLead} from './pdu.js';
 import {storage} from './storage.js';
 
 export {frame,disposeFrame,cableManager} from './frames.js';
@@ -28,9 +28,19 @@ export function equipment(type,{modules,secondPsu,cassettes,batteryLead}={},conn
   const draw=renderers.get(device.geometry.kind);
   if (!draw) throw Error('Unknown geometry for '+type);
   const b=builder();
-  draw(b,device,device.geometry.lead?{connected}:modules ?? cassettes);
-  if (batteryLead) batteryCable(b,device);
+  draw(b,device,modules ?? cassettes);
   const model=b.finish();
+  // Batch fixed power accessories separately from their chassis. Once a
+  // PDU is plugged in, the routed cable supplies the lead and plug.
+  if (batteryLead || (device.geometry.lead && !connected)) {
+    const lead=builder();
+    if (batteryLead) batteryCable(lead,device);
+    else captiveLead(lead,device);
+    for (const part of [...lead.finish().children]) {
+      part.userData.powerLead=true;
+      model.add(part);
+    }
+  }
   models.set(key,model);
   return model;
 }

@@ -98,7 +98,9 @@ Select a cable in 3D, the plan or **Connections** to see its endpoints, length, 
 
 Incoming-to-Outgoing patches bend around a central ODF spool. Inter-rack fibre follows the shortest route between nearby runway exits. Ethernet and new links without a runway use an estimated direct overhead span. Estimates exclude storage loops and routing obstacles outside the runway. Moving equipment or changing the runway recalculates the path. Missing devices stay disconnected until you repair or remove the link.
 
-**Cables** hides the cables independently of the runway. **Labels** controls floating device names and room badges. The browser remembers this setting across racks and rooms. Select a rack or zoom in to see names that would overlap in a wider view. The rack editor shows only the local part of a room link and names the other end in the sidebar.
+Click **Cables** to hide or restore your selection. Open the arrow beside it to show any combination of **Fibre** (including 24F bundles), **Copper** (Ethernet) and **Power** (including battery jumpers). **Show all** restores all three. The browser remembers separate choices for rack and room views. Hidden connections still occupy their ports. Tracing one reveals its type.
+
+The runway has a separate visibility control. **Labels** controls floating device names and room badges. The browser remembers this setting across racks and rooms. Select a rack or zoom in to see names that would overlap in a wider view. The rack editor shows only the local part of a room link and names the other end in the sidebar.
 
 Rack exports include local cords and device IDs. Export the room as well as its linked racks to preserve inter-rack connections. When importing, add the racks first so room references can resolve by project name.
 

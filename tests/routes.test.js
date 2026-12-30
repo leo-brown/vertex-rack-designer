@@ -6,7 +6,7 @@ import {rackRoutes,roomRoutes,pathLength} from '../public/js/core/routes.js';
 import {newRack,readLayout,move,frameHeight,baseHeight,removeDevice} from '../public/js/core/rack.js';
 import {newRoom,roomFile,readRoom,checkRoom} from '../public/js/core/room.js';
 import {PerspectiveCamera,Raycaster,Vector3} from '../public/vendor/three.module.js';
-import {cableMeshes,disposeCables,pickCable} from '../public/js/render/connections.js';
+import {filterCables,cableMeshes,disposeCables,pickCable} from '../public/js/render/connections.js';
 import {labelAnchors} from '../public/js/render/callouts.js';
 
 // Two independently named projects with a fibre crossbar and both side arms.
@@ -119,6 +119,13 @@ test('pick a strand, its connector or nearby pixels and ignore hidden or blocked
   assert.equal(pickCable(near,group,camera,800,7),link);
   assert.equal(pickCable(near,group,camera,800,7,100),undefined);
   assert.equal(pickCable(pick(-100),group,camera,800,7),undefined);
+  filterCables(group,new Set(['Copper','Power']));
+  assert.equal(group.visible,true);
+  assert.equal(group.children.some(m=>m.visible),false);
+  assert.equal(pickCable(pick(3),group,camera,800,0),undefined);
+  assert.equal(pickCable(near,group,camera,800,7),undefined);
+  filterCables(group,new Set(['Fibre']));
+  assert.equal(pickCable(near,group,camera,800,7),link);
   group.visible=false;
   assert.equal(pickCable(pick(3),group,camera,800,7),undefined);
   disposeCables(group);

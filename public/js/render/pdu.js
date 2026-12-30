@@ -35,13 +35,10 @@ function rectangular({box},x,input=false,z=0,sign=1) {
 
 // The bend is illustrative. The end face and the clearance calculation
 // share the same projection from the back of the case.
-function captiveLead(b,device,connected) {
-  const {exitX,projection,relief}=device.geometry.lead;
+export function captiveLead(b,device) {
+  const {exitX,projection}=device.geometry.lead;
   const [x]=device.sockets, rear=-device.depth, end=rear-projection;
   const {box,disk,group}=b;
-  disk(exitX,0,rear-3,10,6,black);
-  disk(exitX,0,rear-relief/2,7,relief,dark);
-  if (connected) return; // The route owns the jacket and plug from here on.
   const plan=new T.CubicBezierCurve3(
     new T.Vector3(exitX,0,rear-12),new T.Vector3(exitX,0,rear-80),
     new T.Vector3(x,0,end+110),new T.Vector3(x,0,end+50));
@@ -75,7 +72,7 @@ function rocker({box,group},x) {
 }
 
 // Keep the separately inspected supply connector out of the outlet count.
-export function pdu(b,device,{connected=false}={}) {
+export function pdu(b,device) {
   const {width,height,depth,geometry}=device;
   const {finish,switchX,outlets,lead}=geometry;
   const {box,group}=b;
@@ -87,8 +84,11 @@ export function pdu(b,device,{connected=false}={}) {
     box(0,side*(height/2-.5),-depth+2,width,1,3,dark);
   }
   if (switchX!==undefined) rocker(b,switchX);
-  if (lead) captiveLead(b,device,connected);
-  else rectangular(b,device.sockets[0],true);
+  // The gland stays on the equipment when its cord is hidden or connected.
+  if (lead) {
+    b.disk(lead.exitX,0,-depth-3,10,6,black);
+    b.disk(lead.exitX,0,-depth-lead.relief/2,7,lead.relief,dark);
+  } else rectangular(b,device.sockets[0],true);
   for (const x of outlets.x) {
     if (outlets.kind==='C13') c13(b,x);
     else rectangular(b,x);

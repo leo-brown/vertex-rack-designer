@@ -1,3 +1,4 @@
+import {visibleTypes} from './cable-filter.js';
 import {setupToolbars} from './toolbar.js';
 import {portLinker} from './editor/port-link.js';
 import {rackRoutes} from './core/routes.js';
@@ -48,8 +49,8 @@ function start(storage,initial) {
 
   // Apply the two display choices without rebuilding the rack.
   function overlays() {
-    if (!pressed(routes)) trace.close();
-    view?.overlays(pressed(labels),pressed(routes));
+    const types=visibleTypes(routes,trace);
+    view?.overlays(pressed(labels),types);
   }
 
   // Show complete rack links and only the local end of each room connection.

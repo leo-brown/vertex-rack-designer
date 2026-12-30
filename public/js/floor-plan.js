@@ -1,3 +1,4 @@
+import {visibleTypes} from './cable-filter.js';
 import {$,pressed,mm,svg} from './ui.js';
 import {footprint,managerSize,projectAt} from './core/room.js';
 import {frameById} from './core/catalog.js';
@@ -90,7 +91,7 @@ export function floorPlan({room,active,map,selection,links,runway,select,openPro
     }));
     if (r.places.some(p=>p.doorOpen)) plan.append(doorPlan(r));
     if (r.runway && runway.visible) plan.append(runwayPlan(r));
-    if (pressed(routes) && links().length) plan.append(cablePlan(r,links(),trace.show));
+    if (pressed(routes) && links().length) plan.append(cablePlan(r,links(),trace.show,visibleTypes(routes)));
     highlight();
   }
   return {draw:drawPlan,highlight,locate};

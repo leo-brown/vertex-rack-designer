@@ -114,7 +114,6 @@ export function batteryCable({box,disk,group},device) {
     const mesh=new T.Mesh(new T.TubeGeometry(curve,48,r,20,false),
       new T.MeshStandardMaterial({color,roughness:.37}));
     mesh.name=name;
-    mesh.userData.batteryLead=true;
     group.add(mesh);
   }
   tube(path,radius,jacket,link.name);

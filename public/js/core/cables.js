@@ -3,6 +3,13 @@ import {copperBanks,opticalBanks,powerBanks} from './ports.js';
 
 export const fibre=frameSpec.fibre;
 export {terminations};
+// Toolbar categories group connector variants and bare fibre trunks together.
+export const cableFamilies=['Fibre','Copper','Power'];
+export function cableFamily(link) {
+  if (link.battery || link.cable.type==='power') return 'Power';
+  return link.cable.type==='ethernet'?'Copper':'Fibre';
+}
+
 export const defaults={
   fibre:{mode:'duplex',diameter:3.2,jacket:fibre.jacket},
   power:{diameter:8,jacket:'#23262c',length:3000},
