@@ -114,7 +114,7 @@ const overlapsU=(a,b)=>a.u<b.top && b.u<a.top;
 // Devices sharing a U on different rails must be separated in depth.
 const intersects=(a,b)=>overlapsU(a,b) && (a.side===b.side || (a.min<b.max && b.min<a.max));
 // Build the collision volume for the fitted hardware and its accessories.
-const chassis=(rack,item)=>envelope(rack,item,span(item.type),installedDepth(rack,item));
+export const chassis=(rack,item)=>envelope(rack,item,span(item.type),installedDepth(rack,item));
 
 // Check rail availability, accessory pairing, depth and mutual clearance.
 export function validateMounts(rack) {

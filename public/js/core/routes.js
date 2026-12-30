@@ -1,7 +1,7 @@
 import {fibre,cableSpec,portKey} from './cables.js';
 import {connectionPorts,forMode} from './ports.js';
 import {frameById,managerFor} from './catalog.js';
-import {postOffset,mountZ,facing,installedDepth,span} from './mounting.js';
+import {postOffset,span,chassis} from './mounting.js';
 import {pitch,baseHeight,frameHeight,displayName} from './rack.js';
 import {outletRadius,profile,radius} from './runway.js';
 
@@ -37,7 +37,7 @@ function transform(rack,place,index) {
     world:([a,b,d])=>[x+c*a+s*d,y+b,z-s*a+c*d],
     // Undo the room rotation for a cable cropped to a single rack.
     local:([a,b,d])=>[c*(a-x)-s*(d-z),b-y,s*(a-x)+c*(d-z)],
-    odf:place?.odf?place:null,model:frame,index,dx,dz,
+    odf:place?.odf?place:null,model:frame,rack,index,dx,dz,
     base:y,width:rack.width,normal:[s,c],top:y+frameHeight(rack)-baseHeight(rack)
   };
 }
@@ -346,10 +346,72 @@ function aroundSide(a,b) {
   return tail(a).concat(tail(b).reverse());
 }
 
+// Approximate a suspended lead with a shallow parabola in the vertical
+// plane. Use horizontal travel along the route so vertical drops stay straight
+// and the jacket retains the planned path around the rack in plan view.
+function hangingSpan(points,budget,clearance) {
+  if (budget<=pathLength(points)) return points;
+  const samples=[points[0]],runs=[0];
+  let run=0;
+  for (let i=1;i<points.length;i++) {
+    const a=points[i-1],b=points[i];
+    const width=Math.hypot(b[0]-a[0],b[2]-a[2]);
+    // Some bends are separated by just two points, even across a whole rack.
+    const steps=Math.max(1,Math.min(64,Math.ceil(width/20)));
+    for (let j=1;j<=steps;j++) {
+      samples.push(j===steps?b:a.map((v,k)=>v+(b[k]-v)*j/steps));
+      runs.push(run+width*(j/steps));
+    }
+    run+=width;
+  }
+  if (!run) return points;
+
+  // Ease to zero slope at the strain reliefs. Limit the entire curve together
+  // to avoid flattened sections where it approaches a chassis or the floor.
+  let drop=Math.min(110,run*.13);
+  const weights=runs.map((s,i)=>{
+    const t=s/run,arc=4*t*(1-t);
+    const weight=arc*arc*1.4/(arc+.4);
+    if (weight>0) drop=Math.min(drop,clearance(samples[i])/weight);
+    return weight;
+  });
+  if (drop<=0) return points;
+  const hang=amount=>samples.map(([x,y,z],i)=>[x,y-amount*weights[i],z]);
+  const full=hang(drop);
+  if (pathLength(full)<=budget) return full;
+
+  // Tighten the curve until it fits the stock lead. The sampled length
+  // is convex in the drop, so the feasible values form one interval.
+  let low=0,high=drop;
+  for (let i=0;i<12;i++) {
+    const mid=(low+high)/2;
+    if (pathLength(hang(mid))<=budget) low=mid;
+    else high=mid;
+  }
+  return hang(low);
+}
+
+// Keep drooping tails above the base and equipment below a recessed inlet.
+// Compare depth in rack coordinates, including when the room turns the rack.
+function rackClearance(frame,boxes,margin) {
+  return point=>{
+    const [x,y,z]=frame.local(point);
+    let floor=0;
+    if (Math.abs(x)<frame.width/2+margin) {
+      for (const box of boxes) {
+        const top=(box.top-1)*pitch;
+        if (top<=y && z>=box.min-margin && z<=box.max+margin) floor=Math.max(floor,top);
+      }
+    }
+    return y-floor-margin;
+  };
+}
+
 // A direct overhead span is an estimate where no dedicated tray is modelled.
-function overhead(a,b,room) {
+function overhead(a,b,room,power) {
   const y=Math.min(room.height-20,Math.max(a.frame.top,b.frame.top)+80);
-  function rise(p) {
+  const support=p=>offset(p.boot,p.normal,80,y-p.boot[1]);
+  function rise(p,drop=0) {
     if (p.guide) {
       const high=p.frame.world([p.guide.x,0,p.guide.z]);
       high[1]=y;
@@ -359,37 +421,71 @@ function overhead(a,b,room) {
       const [m]=availableChannels(p);
       return managedRise(p,p.frame.world([m.x,y-p.frame.base,m.z+m.depth/2]));
     }
-    const end=offset(p.boot,p.normal,80,y-p.boot[1]);
+    const end=offset(support(p),p.normal,0,-drop);
     return curve(p.boot,offset(p.boot,p.normal,100),offset(end,p.normal,0,-60),end);
+  }
+  if (power) {
+    // Roll over each support before the unsupported centre span drops.
+    const width=distance(support(a),support(b));
+    const radius=Math.min(50,width/4,Math.max(0,y-Math.max(a.boot[1],b.boot[1]))/2);
+    const start=rise(a,radius),stop=rise(b,radius);
+    const left=start.at(-1),right=stop.at(-1);
+    // A quarter-circle cubic keeps the climb and the hanging run tangent.
+    function turn(from,to) {
+      const direction=[(to[0]-from[0])/width,(to[2]-from[2])/width];
+      return curve(from,offset(from,direction,0,.55*radius),
+        offset(from,direction,.45*radius,radius),offset(from,direction,radius,radius),10).slice(1);
+    }
+    if (!radius) return start.concat(stop.reverse());
+    start.push(...turn(left,right));
+    stop.push(...turn(right,left));
+    const floor=Math.max(a.frame.top,b.frame.top)+power.diameter/2+5;
+    const budget=power.length-a.bootLength-b.bootLength-pathLength(start)-pathLength(stop);
+    const bridge=hangingSpan([start.at(-1),stop.at(-1)],budget,p=>p[1]-floor);
+    return start.concat(bridge.slice(1,-1),stop.reverse());
   }
   const start=rise(a),stop=rise(b);
   const left=start.at(-1),right=stop.at(-1);
-  return start.concat(curve(left,offset(left,a.normal,0,25),offset(right,b.normal,0,25),right).slice(1,-1),stop.reverse());
+  const bridge=curve(left,offset(left,a.normal,0,25),offset(right,b.normal,0,25),right);
+  return start.concat(bridge.slice(1,-1),stop.reverse());
 }
 
 // Carry a power lead outside the deepest chassis between the two ends.
 // Use rack-local depth even when the entire assembly turns in a room.
-function powerPatch(a,b) {
-  if (a.sign!==b.sign) return aroundSide(a,b);
-  const {frame,sign}=a,rack=frame.model;
+function powerPatch(a,b,spec) {
+  const {frame,sign}=a,rack=frame.rack;
+  const boxes=rack.items.map(item=>chassis(rack,item));
+  const margin=spec.diameter/2+4;
+  const clearance=rackClearance(frame,boxes,margin);
+  const budget=spec.length-a.bootLength-b.bootLength;
+  if (a.sign!==b.sign) return hangingSpan(aroundSide(a,b),budget,clearance);
+
   const low=Math.min(a.item.u,b.item.u);
   const high=Math.max(a.item.u+span(a.item.type),b.item.u+span(b.item.type));
-  let reach=Math.max(sign*frame.local(a.boot)[2],sign*frame.local(b.boot)[2]);
-  for (const item of rack.items) {
-    if (item.u>=high || item.u+span(item.type)<=low) continue;
-    const face=sign*mountZ(rack,item);
-    reach=Math.max(reach,face+(facing(item)===sign?0:installedDepth(rack,item)));
+  let barrier=-Infinity;
+  for (const [i,box] of boxes.entries()) {
+    if (box.u>=high || box.top<=low || rack.items[i]===a.item || rack.items[i]===b.item) continue;
+    barrier=Math.max(barrier,sign>0?box.max:-box.min);
   }
-  // Bend away from each plug before turning towards the other end.
-  const atDepth=p=>offset(p.boot,p.normal,reach+65-sign*frame.local(p.boot)[2]);
+  // Lead straight out past intervening equipment before bending across it.
+  const depthOf=p=>sign*frame.local(p.boot)[2];
+  const reach=Math.max(barrier+margin,depthOf(a),depthOf(b))+65;
+  const atDepth=p=>offset(p.boot,p.normal,reach-depthOf(p));
   const start=atDepth(a),end=atDepth(b);
-  const turn=Math.min(.45,65/Math.max(1,distance(start,end)));
+  const spanLength=Math.max(1,distance(start,end));
   function bend(p,from,to) {
+    // A recessed inlet needs a wider, more gradual turn back to the socket.
+    const straight=Math.max(0,barrier+margin-depthOf(p));
+    const exit=offset(p.boot,p.normal,straight);
+    const depth=distance(exit,from);
+    const turn=Math.min(.48,(65+(depth-65)*.36)/spanLength);
     const along=t=>from.map((v,i)=>v+turn*t*(to[i]-v));
-    const tangent=offset(from,p.normal,-45);
-    return curve(p.boot,tangent,along(.35),along(1));
+    const tangent=offset(exit,p.normal,Math.min(80,depth*.32));
+    const arc=curve(exit,tangent,along(.35),along(1));
+    if (straight) arc.unshift(p.boot);
+    return arc;
   }
-  return bend(a,start,end).concat(bend(b,end,start).reverse());
+  return hangingSpan(bend(a,start,end).concat(bend(b,end,start).reverse()),budget,clearance);
 }
 
 // A local patch cord hangs in front of its equipment and never visits the ceiling.
@@ -455,11 +551,11 @@ function route(cable,lookup,room,localName) {
   const direct=room && (spec.type==='power' || spec.type==='ethernet' || (!room.runway && cable.type!==fibre.id));
   let points,via;
   if (!room && spec.type==='power') {
-    points=powerPatch(a,b);
+    points=powerPatch(a,b,spec);
     via=a.sign!==b.sign?'rack side':a.sign<0?'rear of rack':'front of rack';
   } else if (!room) points=patch(a,b);
   else if (internal) { points=spoolPatch(a,b); via='ODF spools'; }
-  else if (direct) { points=overhead(a,b,room); via='direct overhead'; }
+  else if (direct) { points=overhead(a,b,room,spec.type==='power'?spec:null); via='direct overhead'; }
   else { points=room.runway && shortestRunway(room.runway,a,b); via='overhead runway'; }
   if (!points) return {...result,error:'Fit a runway with at least two exits'};
   const used=Math.round(pathLength(points)+a.bootLength+b.bootLength);

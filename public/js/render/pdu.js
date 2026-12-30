@@ -32,9 +32,14 @@ function captiveLead(b,device) {
   const {box,disk,group}=b;
   disk(exitX,0,rear-3,10,6,black);
   disk(exitX,0,rear-10,7,10,dark);
-  const path=new T.CubicBezierCurve3(
+  const plan=new T.CubicBezierCurve3(
     new T.Vector3(exitX,0,rear-12),new T.Vector3(exitX,0,rear-80),
     new T.Vector3(x,0,end+110),new T.Vector3(x,0,end+50));
+  // Keep this short captive tail inside its own U and tangent to both boots.
+  const path=new T.CatmullRomCurve3(plan.getPoints(32).map((p,i)=>{
+    p.y=-12*Math.sin(Math.PI*i/32)**2;
+    return p;
+  }));
   const cable=new T.Mesh(new T.TubeGeometry(path,40,4.5,12,false),material(0x191b20));
   cable.name='Captive lead';
   group.add(cable);
