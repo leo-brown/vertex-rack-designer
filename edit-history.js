@@ -1,0 +1,38 @@
+// Local undo affects one rack only. Always validate the candidate against the
+// current rooms before moving it between stacks, even after changing projects.
+export function rackHistory(limit=50) {
+  const histories=new Map();
+  function stack(id) {
+    if (!histories.has(id)) histories.set(id,{undo:[],redo:[],group:null});
+    return histories.get(id);
+  }
+  function record(id,snapshot,group=null) {
+    const h=stack(id);
+    if (!group || h.group!==group) {
+      h.undo.push(structuredClone(snapshot));
+      if (h.undo.length>limit) h.undo.shift();
+    }
+    h.group=group;
+    h.redo.length=0;
+  }
+  function step(id,action,current,check) {
+    const h=stack(id);
+    const source=h[action],target=action==='undo'?h.redo:h.undo;
+    const next=source.at(-1);
+    if (!next) return;
+    check(next.rack);
+    target.push(structuredClone(current));
+    h.group=null;
+    return source.pop();
+  }
+  return {record,step,can:(id,action)=>!!stack(id)[action].length};
+}
+
+export function rackShortcut(event) {
+  if (event.defaultPrevented || event.isComposing || event.altKey ||
+      event.target.isContentEditable || event.target.closest('input,textarea,select,[role="textbox"]')) return;
+  if (event.ctrlKey || event.metaKey) {
+    if (event.key.toLowerCase()==='z') return event.shiftKey?'redo':'undo';
+    if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase()==='y') return 'redo';
+  } else if (!event.shiftKey && (event.key==='Backspace' || event.key==='Delete')) return 'remove';
+}

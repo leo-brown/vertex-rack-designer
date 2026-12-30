@@ -307,7 +307,10 @@ export function createView(canvas, select) {
     ray.setFromCamera(new THREE.Vector2(
       2*(event.clientX-rect.left)/rect.width-1,1-2*(event.clientY-rect.top)/rect.height), camera);
     const hit = ray.intersectObjects(objects.filter(obj=>obj.visible),true)[0];
-    if (hit) select(hit.object.parent.userData.u);
+    if (hit) {
+      canvas.focus({preventScroll:true});
+      select(hit.object.parent.userData.u);
+    }
   });
   function fit() {
     memory.reset();

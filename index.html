@@ -85,7 +85,7 @@
       </section>
     </aside>
     <section class="workspace" aria-label="3D rack">
-      <canvas id="scene" aria-label="Interactive 3D rack. Drag to orbit, scroll to zoom, click to select a device."></canvas>
+      <canvas id="scene" tabindex="-1" aria-label="Interactive 3D rack. Drag to orbit, scroll to zoom, click to select a device."></canvas>
       <div class="toolbar">
         <div class="modes">
           <button data-view="iso" aria-pressed="true">3D</button>
@@ -103,6 +103,10 @@
       </div>
       <div class="hint">
         <span>Drag to orbit · Scroll to zoom · Click to select</span>
+        <div id="rack-history" class="modes">
+          <button id="undo" title="Undo (⌘Z or Ctrl+Z)" aria-keyshortcuts="Meta+z Control+z" disabled>Undo</button>
+          <button id="redo" title="Redo (⇧⌘Z or Ctrl+Shift+Z)" aria-keyshortcuts="Meta+Shift+z Control+Shift+z Control+y" disabled>Redo</button>
+        </div>
         <select id="camera" aria-label="Camera view">
           <option value="iso">Perspective</option>
           <option value="front">Front</option>
@@ -153,7 +157,7 @@
           <button class="link" id="fit-all-psus"></button>
         </div>
         <div id="power"></div>
-        <div class="heading"><a target="_blank" rel="noopener" id="spec">Specifications ↗</a><button class="link danger" id="remove">Remove</button></div>
+        <div class="heading"><a target="_blank" rel="noopener" id="spec">Specifications ↗</a><button class="link danger" id="remove" title="Remove selected device (Backspace or Delete)" aria-keyshortcuts="Backspace Delete">Remove</button></div>
       </section>
     </aside>
   </main>

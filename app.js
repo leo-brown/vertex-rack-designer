@@ -1,3 +1,4 @@
+import {rackHistory,rackShortcut} from './edit-history.js';
 import {fragment,navigation,initialPage} from './navigation.js';
 import {linkedIds,odf} from './room.js';
 import {setupRooms} from './room-editor.js';
@@ -30,6 +31,29 @@ function rackMap() {
 }
 const rack = () => racks[index];
 const current = () => rack().items.find(item=>item.u===selected);
+
+const edits=rackHistory();
+const snapshot=()=>({rack:rack(),selected,socket,mode:view?.mode || pendingMode});
+function historyButtons() {
+  for (const action of ['undo','redo']) $(action).disabled=!edits.can(rackIds[index],action);
+}
+function remember(group) {
+  edits.record(rackIds[index],snapshot(),group);
+  historyButtons();
+}
+function restoreEdit(action) {
+  const id=rackIds[index];
+  try {
+    const state=edits.step(id,action,snapshot(),next=>designer.checkRack(id,validate(next)));
+    if (!state) return;
+    racks[index]=state.rack;
+    selected=state.selected;
+    socket=state.socket;
+    save();
+    render();
+    if (state.mode!==(view?.mode || pendingMode)) orient(state.mode);
+  } catch (error) { notify(error.message); }
+}
 
 function notify(message='') {
   $('notice').textContent = $('gallery-status').textContent = message;
@@ -117,8 +141,12 @@ function showBays(device) {
     label.append(fitted,position);
     bay.append(label,text);
     $('bays').append(bay);
+    let typing;
+    text.onfocus=()=>{typing=Symbol();};
     function updateModule(event) {
-      racks[index] = setModule(rack(),selected,i,fitted.checked ? text.value : null);
+      const next=setModule(rack(),selected,i,fitted.checked ? text.value : null);
+      remember(event?.target===text?typing:null);
+      racks[index]=next;
       save();
       moduleTotal();
       if (event?.target===text) view?.updateLabels(current());
@@ -135,6 +163,7 @@ function showBays(device) {
 }
 
 function render() {
+  historyButtons();
   const r = rack();
   const item = current();
   $('rack-title').textContent = r.name;
@@ -246,6 +275,7 @@ function render() {
 }
 
 function apply(next,u = null) {
+  remember();
   racks[index] = next;
   save();
   select(u);
@@ -552,6 +582,11 @@ $('device-label').onchange = event=>{
   const item = current();
   if (!item) return;
   const label = event.target.value.trim();
+  if (label===(item.label || '')) {
+    event.target.value=label;
+    return;
+  }
+  remember();
   if (label) item.label = label;
   else delete item.label;
   const row = $('contents').querySelector('[aria-pressed=true]');
@@ -560,13 +595,29 @@ $('device-label').onchange = event=>{
   save();
 };
 $('status-led').onchange = event=>{
+  remember();
   current().statusLed = event.target.value;
   save();
   view?.update(rack(),selected,socket);
 };
 $('second-psu').onchange = event=>apply(setSecondPsu(rack(),selected,event.target.checked),selected);
 $('fit-all-psus').onclick = ()=>apply(setSecondPsu(rack(),null,true,current().type),selected);
-$('remove').onclick = ()=>apply({...rack(),items:rack().items.filter(item=>item.u!==selected)});
+function removeSelected() {
+  const item=current();
+  if (!item) return;
+  apply({...rack(),items:rack().items.filter(part=>part!==item)});
+}
+$('remove').onclick=removeSelected;
+for (const action of ['undo','redo']) $(action).onclick=()=>restoreEdit(action);
+document.addEventListener('keydown',event=>{
+  if (document.querySelector('main').hidden || document.querySelector('dialog[open]')) return;
+  const action=rackShortcut(event);
+  if (!action) return;
+  event.preventDefault();
+  if (event.repeat) return;
+  if (action==='remove') removeSelected();
+  else restoreEdit(action);
+});
 for (const [id,mode] of [['inspect','detail'],['face','face']]) {
   $(id).onclick = ()=>{
     socket = null;
