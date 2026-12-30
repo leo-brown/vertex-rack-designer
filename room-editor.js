@@ -362,8 +362,12 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     between.value=existing?(row.slice(1,-1).find(p=>p.manager)?.width??0):rowDefaults.between;
     end.value=existing?(row.at(-1).width??0):rowDefaults.end;
     depth.value=existing?.depth??rowDefaults.depth;
+    const projection=$('row-projection');
+    projection.disabled=projection.parentElement.hidden=racks.get(currentPlace().id).style==='two-post';
+    projection.value=layout.projection;
     // Read one set of measurements for both preview and submission.
-    const rowSettings=()=>({start:+start.value,between:+between.value,end:+end.value,depth:depth.valueAsNumber});
+    const rowSettings=()=>({start:+start.value,between:+between.value,end:+end.value,depth:depth.valueAsNumber,
+      projection:projection.valueAsNumber});
     // Preview the resulting length and flag invalid placements before saving.
     form.oninput=()=>{
       const preview=[];

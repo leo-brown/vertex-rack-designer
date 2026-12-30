@@ -125,3 +125,20 @@ test('door state belongs to one manager and clears on conversion to an open chan
   fitted.places[1].doorOpen='false';
   assert.throws(()=>checkRoom(fitted,racks));
 });
+
+test('projecting managers stay attached when refitting a four-post row in any orientation',()=>{
+  const map=new Map(['a','b'].map(id=>[id,{...newRack(id),depth:350,inset:0}]));
+  const options={start:120,between:200,end:120,depth:300};
+  for (const turn of [0,1,2,3]) {
+    const [along,cross]=turn%2?['z','x']:['x','z'];
+    const places=['a','b'].map((id,i)=>({id,turn,[along]:600*i,[cross]:400}));
+    const row=fitManagers({...newRoom('Lab'),places},map,0,{...options,projection:75});
+    const restored=readRoom(roomFile(row,map),map);
+    assert.equal(rackRow(restored,map,1).projection,75);
+    assert.deepEqual(fitManagers(restored,map,1,options),row);
+    const managers=row.places.filter(p=>p.manager);
+    assert.deepEqual(managers.map(m=>m[cross]),Array(3).fill(turn<2?525:325));
+    assert.deepEqual(managers.map(m=>managerMounts(row,map,m).length),[1,2,1]);
+    assert.throws(()=>fitManagers(row,map,0,{...options,projection:300}),/projection/);
+  }
+});

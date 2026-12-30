@@ -169,11 +169,10 @@ export function readRoom(data,racks,stored=false) {
 export const managerSize=width=>managerFor(width)?.name;
 
 // A row runs from the left wall or far wall towards increasing plan coordinates.
-// Centre on two-post uprights, or line up with the fronts of four-post frames.
-function managerOffset(p,r,depth) {
-  const across=p.turn%2;
-  const offset=isComms(r) ? (r.depth-depth)/2 : p.turn<2 ? r.depth-depth : 0;
-  return (across?p.x:p.z)+Math.round(offset);
+// Centre on two-post uprights. Measure four-post projection towards the aisle.
+function managerOffset(p,r,depth,projection=0) {
+  const offset=isComms(r) ? (r.depth-depth)/2 : p.turn<2 ? r.depth-depth+projection : -projection;
+  return (p.turn%2?p.x:p.z)+Math.round(offset);
 }
 
 // Return mounting positions in the manager's own coordinates. Only show
@@ -200,9 +199,12 @@ export function rackRow(room,racks,index) {
   const anchor=room.places[index], rack=racks.get(anchor?.id);
   if (!rack) throw Error('Select a rack to fit cable managers.');
   const [axis,cross]=anchor.turn%2 ? ['z','x'] : ['x','z'];
+  // Derive the projection from plan coordinates so existing flush rows and
+  // imported layouts need no extra field to stay attached when refitted.
+  const proud=p=>(p[cross]-managerOffset(anchor,rack,p.depth))*(anchor.turn<2?1:-1);
   const candidates=room.places.filter(p=>{
     if (p.turn!==anchor.turn) return false;
-    if (p.manager) return p[cross]===managerOffset(anchor,rack,p.depth);
+    if (p.manager) return proud(p)===0 || (!isComms(rack) && proud(p)>0 && proud(p)<p.depth);
     const r=racks.get(p.id);
     return r && r.style===rack.style && r.depth===rack.depth && p[cross]===anchor[cross];
   }).sort((a,b)=>a[axis]-b[axis]);
@@ -214,12 +216,17 @@ export function rackRow(room,racks,index) {
   const row=candidates.slice(lo,hi+1);
   if (row.some((p,i)=>p.manager && row[i-1]?.manager))
     throw Error('Separate adjacent managers before fitting this row.');
-  return {row,axis,cross};
+  const manager=row.find(p=>p.manager);
+  return {row,axis,cross,projection:manager?proud(manager):0};
 }
 
 // Rebuild one row from its starting edge and reject new clearance conflicts.
-export function fitManagers(room,racks,index,{start,between,end,depth}) {
-  const {row,axis,cross}=rackRow(room,racks,index);
+export function fitManagers(room,racks,index,{start,between,end,depth,projection}) {
+  const layout=rackRow(room,racks,index);
+  const {row,axis,cross}=layout;
+  projection??=layout.projection;
+  if ((start||between||end) && (!Number.isInteger(projection) || projection<0 || projection>=depth))
+    throw Error('Front projection must be at least zero and less than the channel depth.');
   const frames=row.filter(p=>p.id);
   const old=row.filter(p=>p.manager);
   const places=room.places.filter(p=>!old.includes(p));
@@ -231,7 +238,7 @@ export function fitManagers(room,racks,index,{start,between,end,depth}) {
     const manager={...previous};
     if (!managerFor(width)?.covered) delete manager.doorOpen;
     places.push({...manager,manager:true,width,depth,height:Math.round(frameHeight(r)),
-      turn:p.turn,[axis]:pos,[cross]:managerOffset(p,r,depth)});
+      turn:p.turn,[axis]:pos,[cross]:managerOffset(p,r,depth,projection)});
     pos+=width;
   }
   // Look up the original neighbour before replacing the row.
