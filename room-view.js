@@ -47,7 +47,33 @@ export function roomEquipment(rack) {
   return group;
 }
 
-export function roomView(canvas,onSelect) {
+// All racks share one canvas, so a native double-click can straddle two
+// racks. Only open when both clicks landed on the same linked project.
+export function bindRoomPicking(canvas,pick,onSelect,onOpen) {
+  let start,previous,candidate;
+  canvas.addEventListener('pointerdown',e=>{
+    start=e.isPrimary && e.button===0 ? e : null;
+  });
+  canvas.addEventListener('pointerup',e=>{
+    const down=start;
+    start=null;
+    candidate=null;
+    if (!down || down.pointerId!==e.pointerId || Math.hypot(e.clientX-down.clientX,e.clientY-down.clientY)>5) {
+      previous=null;
+      return;
+    }
+    const hit=pick(e);
+    if (hit) onSelect(hit.index);
+    if (hit?.id && hit.id===previous) candidate=hit.id;
+    previous=hit?.id;
+  });
+  canvas.addEventListener('dblclick',()=>{
+    if (candidate) onOpen(candidate);
+    previous=candidate=null;
+  });
+}
+
+export function roomView(canvas,onSelect,onOpen) {
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
   renderer.setPixelRatio(Math.min(2,devicePixelRatio));
   const scene=new T.Scene();
@@ -240,16 +266,15 @@ export function roomView(canvas,onSelect) {
   }
   new ResizeObserver(resize).observe(canvas);
   resize();
-  let start;
-  canvas.addEventListener('pointerdown',e=>{start=[e.clientX,e.clientY];});
-  canvas.addEventListener('pointerup',e=>{
-    if (!start || Math.hypot(e.clientX-start[0],e.clientY-start[1])>5 || e.button!==0) return;
+  bindRoomPicking(canvas,e=>{
     const rect=canvas.getBoundingClientRect();
     const ray=new T.Raycaster();
     ray.setFromCamera(new T.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),camera);
     const hit=ray.intersectObjects(tags.filter(t=>t.visible),false)[0] || ray.intersectObjects(targets,false)[0];
-    if (hit) onSelect(hit.object.userData.index);
-  });
+    if (!hit) return;
+    const {index}=hit.object.userData;
+    return {index,id:room.places[index].id};
+  },onSelect,onOpen);
   return {draw,select,clear,
     open(id,preset) {
       mode=preset;

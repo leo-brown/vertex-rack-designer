@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Matrix4} from '../vendor/three.module.js';
 import {newRack,mountingPlane,centreY} from '../rack.js';
 import {equipment} from '../models.js';
-import {roomEquipment} from '../room-view.js';
+import {roomEquipment,bindRoomPicking} from '../room-view.js';
 import {scheduleRender} from '../graphics.js';
 
 test('multiple changes draw the latest state once per animation frame',t=>{
@@ -52,4 +52,28 @@ test('room batches keep every device transform without modifying the shared mode
     mesh.dispose();
   }
   original.forEach((m,i)=>assert.deepEqual(m.instanceMatrix.array,buffers[i]));
+});
+
+test('3D double-click opens only two matching rack picks and ignores orbit drags',()=>{
+  const canvas=new EventTarget(),selected=[],opened=[];
+  bindRoomPicking(canvas,e=>e.hit,i=>selected.push(i),id=>opened.push(id));
+  function click(hit,dx=0) {
+    const pointer={pointerId:1,button:0,isPrimary:true,clientX:0,clientY:0};
+    canvas.dispatchEvent(Object.assign(new Event('pointerdown'),pointer));
+    canvas.dispatchEvent(Object.assign(new Event('pointerup'),pointer,{hit,clientX:dx}));
+  }
+  const double=()=>canvas.dispatchEvent(new Event('dblclick'));
+  const rack={index:0,id:'demo'},other={index:1,id:'second'},space={index:2};
+  click(rack);
+  assert.deepEqual(selected,[0]);
+  assert.deepEqual(opened,[]);
+  click(rack);
+  double();
+  assert.deepEqual(opened,['demo']);
+  click(rack); click(other); double();
+  click(space); click(space); double();
+  click(rack); click(undefined); double();
+  click(rack); click(rack,30); double();
+  assert.deepEqual(opened,['demo']);
+  assert.deepEqual(selected,[0,0,0,1,2,2,0,0]);
 });

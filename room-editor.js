@@ -82,13 +82,13 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     $('floor').hidden=!isPlan();
     $('room-fit').hidden=isPlan();
     for (const b of document.querySelectorAll('[data-room]')) b.setAttribute('aria-pressed',b.dataset.room===mode);
-    $('room-hint').textContent=isPlan()?'Double-click a rack to open · Drag to move (10 mm) · Teal edge faces front':'Drag to orbit · Scroll to zoom · Select a rack · Move racks in Plan';
+    $('room-hint').textContent=isPlan()?'Double-click a rack to open · Drag to move (10 mm) · Teal edge faces front':'Double-click a rack to open · Drag to orbit · Scroll to zoom';
     if (!isPlan() && !view) {
       $('room-fit').disabled=true;
       $('room-hint').textContent='Loading 3D room…';
       loading??=graphics('room').then(({roomView})=>{
         if (!active() || isPlan()) return;
-        view=roomView(canvas,select);
+        view=roomView(canvas,select,openProject);
         $('room-fit').disabled=false;
         changeView(mode);
       }).catch(()=>{
