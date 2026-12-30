@@ -2,7 +2,7 @@ import {$,download} from './ui.js';
 import {newRack,readLayout} from './core/rack.js';
 import {readRoom} from './core/room.js';
 
-const legacyKey='vertex-rack-designer-v1';
+const localKey='vertex-rack-designer-v1';
 // Group the browser approval code into readable blocks.
 const formatId=id=>id.match(/.{4}/g).join('-');
 
@@ -39,9 +39,9 @@ export function identifyWorkspace(workspace) {
   return workspace;
 }
 
-// Supply missing legacy fields before checking the browser copy.
+// Check the browser copy before opening a standalone workspace.
 function localWorkspace() {
-  const saved=JSON.parse(localStorage.getItem(legacyKey));
+  const saved=JSON.parse(localStorage.getItem(localKey));
   if (!saved) return null;
   saved.rackIds??=saved.racks.map(()=>crypto.randomUUID());
   saved.rooms??=[];
@@ -108,7 +108,7 @@ function gate(message,label,action) {
   $('connect-action').onclick=async()=>{
     $('connect-action').disabled=true;
     try { await action(); }
-    catch { gate('Could not connect to the server. Your browser copy is unchanged.','Try again',()=>location.reload()); }
+    catch { gate('Could not connect to the server.','Try again',()=>location.reload()); }
     finally { $('connect-action').disabled=false; }
   };
 }
@@ -224,27 +224,18 @@ export async function openWorkspace() {
       return {
         workspace:localWorkspace(),
         // The standalone editor stores its workspace only in this browser.
-        save:data=>localStorage.setItem(legacyKey,JSON.stringify(data))
+        save:data=>localStorage.setItem(localKey,JSON.stringify(data))
       };
     }
     const session=await api();
     if (session.pending) { requestAccess(session.pending); return null; }
     if (session.revision===0 && session.workspace===null) {
-      // No implicit upload. A populated server never even reads the old local key.
-      const local=localWorkspace();
-      const workspace=local || {racks:[newRack()],rackIds:[crypto.randomUUID()],rooms:[]};
-      if (local) {
-        $('local-backup').hidden=false;
-        $('local-backup').onclick=()=>download(JSON.stringify(workspace),'vertex-browser-backup');
-      }
-      const summary=workspace.racks.map(r=>r.name).join(', ');
-      gate(local?'Empty server workspace. This browser has '+workspace.racks.length+' racks and '+
-        workspace.rooms.length+(workspace.rooms.length===1?' room. ':' rooms. ')+summary+'. Your browser copy will be kept.':'The server workspace is empty.',
-        local?'Save this browser’s designs to server':'Start new workspace',async()=>{
-          const result=await api({action:'save',revision:0,workspace});
-          if (result.revision!==1) throw Error('Save not confirmed.');
-          location.reload();
-        });
+      const workspace={racks:[newRack()],rackIds:[crypto.randomUUID()],rooms:[]};
+      gate('The server workspace is empty.','Start new workspace',async()=>{
+        const result=await api({action:'save',revision:0,workspace});
+        if (result.revision!==1) throw Error('Save not confirmed.');
+        location.reload();
+      });
       return null;
     }
     return syncServer(session,validateWorkspace(session.workspace));

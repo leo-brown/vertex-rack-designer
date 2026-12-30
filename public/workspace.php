@@ -231,18 +231,6 @@ function handleRequest(): never {
 if (PHP_SAPI==='cli') {
     if (realpath($_SERVER['SCRIPT_FILENAME']) !== __FILE__) return;
     if (($argv[1] ?? '')==='approve' && approve(database(),$argv[2] ?? '')) exit("Browser approved.\n");
-    if (($argv[1] ?? '')==='identify') {
-        $db = database();
-        $current = latest($db);
-        $workspace = $current['workspace'];
-        if (!$workspace) exit("No designs.\n");
-        $before = json_encode($workspace,JSON_THROW_ON_ERROR);
-        identifyWorkspace($workspace);
-        if ($before===json_encode($workspace,JSON_THROW_ON_ERROR)) exit("All designs already identified.\n");
-        $revision = appendRevision($db,$current['revision'],$workspace);
-        if (!$revision) { fwrite(STDERR,"Workspace changed. Retry.\n"); exit(1); }
-        exit("Identified designs in revision $revision.\n");
-    }
     if (($argv[1] ?? '')==='export') {
         echo json_encode(latest(database()), JSON_THROW_ON_ERROR), "\n";
         exit;
@@ -254,7 +242,7 @@ if (PHP_SAPI==='cli') {
         fwrite(STDERR,"Workspace has changed. Nothing saved.\n");
         exit(1);
     }
-    fwrite(STDERR,"Use approve ID, identify, export or restore CURRENT_REVISION.\n");
+    fwrite(STDERR,"Use approve ID, export or restore CURRENT_REVISION.\n");
     exit(1);
 }
 
