@@ -93,7 +93,7 @@ function editTrays(item,device,slots,index,onChange) {
     const fit=document.createElement('select');
     fit.add(new Option('Empty',''));
     for (const name of Object.keys(device.geometry.labels))
-      fit.add(new Option(name==='green'?'LC/APC':name==='white'?'LC/UPC':name,name));
+      fit.add(new Option(name===device.geometry.paired?'2 × 24F LC/APC':name==='green'?'LC/APC':name==='white'?'LC/UPC':name,name));
     fit.value=fitted??'';
     const [code,service,colour]=Array.from({length:3},()=>document.createElement('input'));
     code.maxLength=16;

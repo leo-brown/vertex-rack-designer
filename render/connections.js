@@ -47,7 +47,7 @@ function plug(group,port,spec) {
   const tail=spec.type==='bundle'?16:spec.type==='ethernet'?44:port.end.bank==='panel'?29:43;
   for (const sign of spec.mode==='duplex'?[-1,1]:[0]) {
     const x=sign*(port.termination?.startsWith('SC')?6.2:3.2);
-    const line=new T.LineCurve3(new T.Vector3(x,0,tail),new T.Vector3(sign*radius,0,fibre.bootLength+1));
+    const line=new T.LineCurve3(new T.Vector3(x,0,tail),new T.Vector3(sign*radius,0,(port.bootLength??fibre.bootLength)+1));
     const mesh=new T.Mesh(new T.TubeGeometry(line,2,radius,8,false),new T.MeshStandardMaterial({color:spec.jacket}));
     body.add(mesh);
   }

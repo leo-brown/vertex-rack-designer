@@ -1,8 +1,8 @@
 import {fibre,cableSpec,portKey} from './cables.js';
 import {connectionPorts,forMode} from './ports.js';
-import {frameSpec} from './catalog.js';
-import {baseHeight,frameHeight,displayName} from './rack.js';
-import {profile,radius} from './runway.js';
+import {frameSpec,managerFor} from './catalog.js';
+import {pitch,baseHeight,frameHeight,displayName} from './rack.js';
+import {outletRadius,profile,radius} from './runway.js';
 
 // Keep all path calculations in millimetres, independent of the display renderer.
 const distance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
@@ -37,16 +37,17 @@ function transform(rack,place,index) {
     // Undo the room rotation for a cable cropped to a single rack.
     local:([a,b,d])=>[c*(a-x)-s*(d-z),b-y,s*(a-x)+c*(d-z)],
     odf:place?.odf?place:null,index,dx,dz,
-    width:rack.width,normal:[s,c],top:y+frameHeight(rack)-baseHeight(rack)
+    base:y,width:rack.width,normal:[s,c],top:y+frameHeight(rack)-baseHeight(rack)
   };
 }
 
 // Resolve each end afresh on every layout change. Never retarget a replacement at the same U.
 function endpoint(port,frame,termination) {
   if (!port) return null;
-  const normal=frame.normal.map(v=>v*port.sign);
-  const point=frame.world(port.point);
-  return {...port,termination,frame,point,normal,boot:offset(point,normal,fibre.bootLength)};
+  const [s,c]=frame.normal;
+  const normal=(port.lateral?[c,-s]:frame.normal).map(v=>v*port.sign);
+  const point=frame.world(port.point),bootLength=port.bootLength??fibre.bootLength;
+  return {...port,termination,frame,point,normal,bootLength,boot:offset(point,normal,bootLength)};
 }
 
 // Unroll the U from the left arm through two quarter circles to the right arm.
@@ -74,10 +75,114 @@ function runwayPath(r) {
   return {point,exits,reach,half:r.width/2};
 }
 
+// Assign occupied Outgoing feeds from bottom to top. The lowest tray
+// takes the outside lane so its vertical run clears all the higher tails.
+function assignGuides(cables,lookup) {
+  const bays=new Map();
+  for (const cable of cables) {
+    if (cable.type!=='bundle') continue;
+    for (const end of cable.ends) {
+      const port=lookup.get(portKey(end))?.port;
+      if (!port?.lateral) continue;
+      if (!bays.has(end.rack)) bays.set(end.rack,[]);
+      bays.get(end.rack).push({port,diameter:cable.diameter});
+    }
+  }
+  const g=frameSpec.odf.bundleGuide;
+  for (const rows of bays.values()) {
+    rows.sort((a,b)=>a.port.point[1]-b.port.point[1]);
+    const pitch=Math.max(g.pitch,...rows.map(r=>r.diameter*.9));
+    const perLayer=1+Math.floor((g.outer-g.inner)/pitch);
+    rows.forEach(({port},i)=>{
+      const x=g.outer-(i%perLayer)*pitch;
+      const z=g.front-(i%2)*g.stagger-Math.floor(i/perLayer)*(pitch+g.stagger+2);
+      port.guide={x,z,track:(i%perLayer)-(Math.min(perLayer,rows.length)-1)/2};
+    });
+  }
+}
+
+// Sweep from the side of the tray into the vertical lane and turn inwards
+// below the top crossbar. All lane coordinates are relative to the bay.
+function guidedRise(port,mouth) {
+  const {frame,boot,guide}=port;
+  const [x,y]=frame.local(boot),end=frame.local(mouth);
+  const radius=Math.max(1,Math.min(guide.x-x,48,(end[1]-y)*.25));
+  const low=frame.world([guide.x,y+radius,guide.z]);
+  const high=frame.world([guide.x,Math.max(y+radius+1,end[1]-165),guide.z]);
+  const turn=Math.min(78,Math.max(1,(mouth[1]-high[1])*.45));
+  return [
+    ...curve(boot,offset(boot,port.normal,radius*.6),offset(low,port.normal,0,-radius*.55),low,10),
+    ...curve(high,offset(high,port.normal,0,turn),offset(mouth,port.normal,0,-turn),mouth)
+  ];
+}
+
+// Find the channels bolted to this rack in its own coordinate system.
+// A rear splice exits via the perforations of an open manager where fitted.
+function channels(room,place,rack,frame) {
+  const along=place.turn%2?'z':'x';
+  const result=[];
+  for (const m of room.places) {
+    if (!m.manager || m.turn!==place.turn ||
+        (m[along]+m.width!==place[along] && place[along]+rack.width!==m[along])) continue;
+    const [x,,z]=frame.local([m.x+(place.turn%2?m.depth:m.width)/2,0,
+      m.z+(place.turn%2?m.width:m.depth)/2]);
+    if (Math.abs(z)>=(m.depth+rack.depth)/2) continue;
+    result.push({x,z,width:m.width,height:m.height,depth:m.depth,covered:managerFor(m.width).covered});
+  }
+  return result;
+}
+
+// Only open managers have a perforated backplate for rear splice feeds.
+function availableChannels(port) {
+  const all=port.frame.channels;
+  const open=all.filter(m=>!m.covered);
+  return port.type==='bundle' && open.length?open:all;
+}
+
+// Follow the nearest side channel between a front waterfall and a port.
+// Use the near column of oval openings for a rear IANOS splice. Front
+// patches turn out through the fingers at the height of their faceplate.
+function managedRise(port,mouth) {
+  const {boot,frame}=port;
+  const rear=port.type==='bundle';
+  const options=availableChannels(port);
+  const [bx,by]=frame.local(boot);
+  const score=m=>distance(frame.world([m.x,by,m.z]),mouth)+Math.abs(bx-m.x);
+  const m=options.reduce((a,b)=>score(a)<score(b)?a:b);
+  const side=Math.sign(m.x),columns=Math.max(1,Math.floor(m.width/80));
+  const column=side*(columns-1)*(m.width-8)/(2*columns);
+  const spread=rear?((port.end.port-1)%6-2.5)*6:0;
+  const x=m.x-column+spread,front=m.z+m.depth/2-42;
+  const lane=front-(port.end.port%3)*8;
+  const top=m.height-frame.base-65;
+  const parts=[];
+  if (rear) {
+    const step=m.height/Math.max(1,Math.round(m.height/(3*pitch)));
+    const y=(Math.floor(port.point[1]/step)+.5)*step-frame.base;
+    const back=m.z-m.depth/2;
+    const hole=frame.world([x,y,back]);
+    const entry=frame.world([x,y,back-55]);
+    const low=frame.world([x,y+70,lane]);
+    parts.push(...curve(boot,offset(boot,port.normal,78),offset(entry,frame.normal,-75),entry),
+      hole,...curve(hole,offset(hole,frame.normal,55),offset(low,frame.normal,0,-65),low).slice(1));
+  } else {
+    const low=frame.world([x,by+45,lane]);
+    parts.push(...curve(boot,offset(boot,port.normal,85),offset(low,frame.normal,0,-75),low));
+  }
+  const high=frame.world([x,top,lane]);
+  // Come in under the top cap through the front of the channel.
+  const lip=frame.world([x,top+28,m.covered?lane:m.z+m.depth/2+32]);
+  return [...parts,...curve(high,offset(high,frame.normal,0,25),offset(lip,frame.normal,0,-40),lip,10),
+    ...curve(lip,offset(lip,frame.normal,0,90),offset(mouth,frame.normal,0,-85),mouth).slice(1)];
+}
+
 // Rear splices rise behind the frame before turning towards a front drop.
 // A single diagonal from a low cassette would pass through the other trays.
 function rise(port,mouth,normal,bend) {
+  if (port.guide) return guidedRise(port,mouth);
   const {boot,frame}=port;
+  if (frame.channels?.length && (port.type==='bundle' || (port.type==='fibre' && port.sign>0)))
+    return managedRise(port,mouth);
   const top=frame.top;
   const clearance=mouth[1]-top;
   if (port.type!=='bundle' || clearance<20 || top-boot[1]<bend*2)
@@ -110,11 +215,46 @@ function feeder(port,exit,path,dir) {
 // Keep the vertical tails local. A low-mounted device would otherwise appear
 // to save cable by running diagonally through other racks to a distant drop.
 function nearby(port,exits) {
-  const [x,,z]=port.point;
-  const ranked=exits.map(exit=>({exit,gap:Math.hypot(exit.mouth[0]-x,exit.mouth[2]-z)}))
+  const targets=port.type==='bundle' && port.frame.channels?.length
+    ? availableChannels(port).map(m=>port.frame.world([m.x,0,m.z+m.depth/2])):[port.point];
+  const gap=exit=>Math.min(...targets.map(([x,,z])=>Math.hypot(exit.mouth[0]-x,exit.mouth[2]-z)));
+  const ranked=exits.map(exit=>({exit,gap:gap(exit)}))
     .sort((a,b)=>a.gap-b.gap);
   const local=new Set(ranked.filter(d=>d.gap<=ranked[0].gap+port.frame.width/2).map(d=>d.exit));
-  return {local,alternate:ranked[1].exit};
+  return {local,alternate:ranked[1]?.exit};
+}
+
+// The paired ODF waterfall is a break in the cross-run. Enter it from
+// the same arm as the rack drop and follow its actual quarter-circle.
+function odfRun(runway,path,tray,rack) {
+  const {centre,base,back}=runway;
+  const drops=nearby(rack,path.exits).local;
+  const station=centre-runway.left-radius(runway);
+  const r=profile.waterfall+profile.height*.48;
+  let best;
+  for (const exit of drops) {
+    const sign=Math.sign(exit.s-station);
+    const start=station+sign*outletRadius;
+    const stop=exit.s-sign*fibre.bend;
+    if (sign*(stop-start)<0) continue;
+    const track=tray.guide.track*6;
+    const elbow=Array.from({length:17},(_,i)=>{
+      const angle=i*Math.PI/32;
+      return [centre+sign*(outletRadius-r*Math.cos(angle)),
+        base-profile.waterfall+r*Math.sin(angle),back+track];
+    });
+    const points=guidedRise(tray,elbow[0]).concat(elbow.slice(1));
+    const steps=Math.ceil(Math.abs(stop-start)/20);
+    for (let i=1;i<steps;i++) {
+      const point=path.point(start+(stop-start)*i/steps);
+      point[2]+=track*Math.max(0,1-i*20/160);
+      points.push(point);
+    }
+    points.push(...feeder(rack,exit,path,-sign).reverse());
+    const length=pathLength(points);
+    if (!best || length<best.length) best={points,length};
+  }
+  return best?.points;
 }
 
 // Scan the ordered exits in each direction. Once a start is behind us its
@@ -122,6 +262,14 @@ function nearby(port,exits) {
 // Keep only the cheapest such start, avoiding a quadratic search through drops.
 export function shortestRunway(runway,a,b) {
   const path=runwayPath(runway);
+  if (path.exits.length && runway.centre!=null && (a.guide||b.guide)) {
+    const tray=a.guide?a:b,rack=tray===a?b:a;
+    const inlet=tray.frame.local([runway.centre,runway.base,runway.back]);
+    if (Math.abs(inlet[0])<=tray.frame.width/2 && Math.abs(inlet[2])<=frameSpec.odf.depth/2) {
+      const route=odfRun(runway,path,tray,rack);
+      if (route) return tray===a?route:route.reverse();
+    }
+  }
   if (path.exits.length<2) return null;
   const source=nearby(a,path.exits),target=nearby(b,path.exits);
   if (new Set([...source.local,...target.local]).size===1) {
@@ -169,6 +317,11 @@ function aroundSide(a,b) {
 function overhead(a,b,room) {
   const y=Math.min(room.height-20,Math.max(a.frame.top,b.frame.top)+80);
   function rise(p) {
+    if (p.guide) {
+      const high=p.frame.world([p.guide.x,0,p.guide.z]);
+      high[1]=y;
+      return guidedRise(p,high);
+    }
     const end=offset(p.boot,p.normal,80,y-p.boot[1]);
     return curve(p.boot,offset(p.boot,p.normal,100),offset(end,p.normal,0,-60),end);
   }
@@ -201,7 +354,14 @@ function spoolPatch(a,b) {
   });
   // Approach the outside of the drum tangentially and turn back down.
   function lead(p,end) {
-    return curve(p.boot,offset(p.boot,p.normal,100),offset(end,p.normal,0,-75),end);
+    // Pass through the open inner edge of this bay before reaching the drum.
+    const sign=p.frame.index===0?1:-1;
+    const h=frameSpec.odf.baseHeight;
+    const gap=p.frame.world([sign*p.frame.width/2,
+      Math.max(18,Math.min(p.frame.top-h-50,(p.point[1]+end[1])/2-h-40)),96]);
+    const inward=[p.normal[1]*sign,-p.normal[0]*sign];
+    return curve(p.boot,offset(p.boot,p.normal,100),offset(gap,inward,-65),gap)
+      .concat(curve(gap,offset(gap,inward,55),offset(end,p.normal,0,-75),end).slice(1));
   }
   return lead(a,arc[0]).concat(arc.slice(1,-1),lead(b,arc.at(-1)).reverse());
 }
@@ -233,7 +393,7 @@ function route(cable,lookup,room,localName) {
   else if (direct) { points=overhead(a,b,room); via='direct overhead'; }
   else { points=room.runway && shortestRunway(room.runway,a,b); via='overhead runway'; }
   if (!points) return {...result,error:'Fit a runway with at least two exits'};
-  const used=Math.round(pathLength(points)+2*fibre.bootLength);
+  const used=Math.round(pathLength(points)+a.bootLength+b.bootLength);
   return {...result,via,points,used,spare:cable.length-used};
 }
 
@@ -288,10 +448,12 @@ export function roomRoutes(room,racks) {
     ids.forEach((id,index)=>{
       const rack=racks.get(id),frame=transform(rack,place,index);
       frame.rackId=id;
+      if (!place.odf) frame.channels=channels(room,place,rack,frame);
       routes.push(...localRoutes(rack,frame));
       if (linked.has(id)) indexPorts(lookup,rack,frame,id);
     });
   }
+  assignGuides(room.cables??[],lookup);
   for (const cable of room.cables??[]) routes.push(route(cable,lookup,room));
   traceSplices(routes);
   return routes;

@@ -65,13 +65,15 @@ export function cassette({box,add,disk},device,cassettes=[]) {
     box(sign*2,y,-137,290,step-4,198,0x444c55);
     box(sign*4,y,-25,302,step-2,22,black);
     box(sign*94,y,-13,130,step-3,3,device.geometry.labels[fitted]);
-    for (let j=0;j<device.geometry.pairs;j++) {
-      const x=pairCentre(device.geometry,-sign*52,j);
-      box(x,y,-8.5,13.2,8,6,fitted==='green'?0x227954:0x24559b);
-      for (const dx of [-3.2,3.2]) box(x+dx,y,-5,5.2,5,1,black);
+    const paired=fitted===device.geometry.paired;
+    for (const dy of paired?[-4.5,4.5]:[0]) {
+      for (let j=0;j<device.geometry.pairs;j++) {
+        const x=pairCentre(device.geometry,-sign*52,j);
+        box(x,y+dy,-8.5,13.2,8,6,paired||fitted==='green'?0x227954:0x24559b);
+        for (const dx of [-3.2,3.2]) box(x+dx,y+dy,-5,5.2,5,1,black);
+      }
     }
     disk(sign*155,y,-11,2,1.5,0x5880a9);
-
   });
   for (const x of [-28,4,154]) box(sign*x,0,back+depth*.44,3,height-6,depth*.84,finish);
   // Service loop and alternating guide fingers on the handed end.
@@ -126,6 +128,12 @@ export function distributionFrame(odf,doors) {
     box(0,y,rear+28,middle,36,32,finish);
   }
   for (const side of [-1,1]) {
+    // Only the outside edges have full panels. Both inner edges open
+    // directly onto the vertical spools so cross-bay patches can pass.
+    const outside=side*(width/2-5);
+    box(outside,h/2,rear+bay.depth/2,10,h,bay.depth,finish);
+    for (let i=1;i<=5;i++)
+      box(outside-side*3,i*h/6,rear+bay.depth/2,9,29,bay.depth-36,rail);
     const x=side*(middle/2-10);
     box(x,h/2,rear+22,20,h,20,rail);
     for (const y of [18,h-18]) box(x,y,rear+bay.depth/2,20,35,bay.depth,rail);

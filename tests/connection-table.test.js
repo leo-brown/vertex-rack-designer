@@ -45,7 +45,7 @@ test('multi-row edits keep legacy links, original order and addresses intact',()
   assert.equal(cables[0].length,3000);
 });
 
-test('a rear tray feed clears its frame before turning towards the runway',async()=>{
+test('bare fibres feed the ODF from the side and fall back to the rear on unmanaged racks',async()=>{
   const {roomRoutes}=await import('../routes.js');
   const {newRoom,odf}=await import('../room.js');
   const {newRack}=await import('../rack.js');
@@ -68,6 +68,10 @@ test('a rear tray feed clears its frame before turning towards the runway',async
     const path=i?[...link.points].reverse():link.points;
     const above=path.findIndex(v=>v[1]>=p.frame.top);
     assert.ok(above>0);
-    assert.ok(path.slice(0,above).every(v=>v[2]<p.point[2]));
+    if (i) assert.ok(path.slice(0,above).every(v=>v[2]<p.point[2]));
+    else {
+      assert.equal(p.normal[0],1);
+      assert.ok(path.some(v=>v[0]>p.point[0]+55 && v[1]<p.frame.top));
+    }
   }
 });

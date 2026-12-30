@@ -112,3 +112,45 @@ test('unmodified legacy 100G leads retain their saved shape',()=>{
   assert.equal(cableSpec(old).mode,'duplex');
   assert.equal(cableSpec(old).ends[1].termination,'LC/UPC');
 });
+
+test('a paired APC cassette preserves tray A and gives B an independent 24F splice and 12 pairs',()=>{
+  const bay={...newBay('Outgoing'),items:[item('lisaRight7',1,{cassettes:['green',...Array(14).fill(null)]})]};
+  const original=connectionPorts(bay).map(p=>portKey(p.end));
+  bay.items[0].cassettes[0]='pairedApc';
+  const ports=connectionPorts(readLayout({version:1,rack:bay}));
+  assert.deepEqual(ports.slice(0,25).map(p=>portKey(p.end)),original);
+  assert.equal(new Set(ports.map(p=>portKey(p.end))).size,50);
+  for (const name of ['Tray A','Tray B']) {
+    const tray=ports.filter(p=>p.label.includes(name));
+    assert.equal(tray.filter(p=>p.type==='bundle').length,1);
+    const fibres=tray.filter(p=>p.type==='fibre');
+    assert.equal(fibres.length,24);
+    assert.equal(fibres.filter(p=>forMode(p,'duplex')).length,12);
+    assert.ok(fibres.every(p=>p.fixed==='LC/APC'));
+  }
+});
+
+test('both tray feeds use the paired waterfall, rack front and manager backplate in either direction',()=>{
+  const racks=new Map([
+    ['a',newBay('Incoming')],
+    ['b',{...newBay('Outgoing'),items:[item('lisaRight7',1,{cassettes:['pairedApc',...Array(14).fill(null)]})]}],
+    ['c',{...rackWith(item('ianos',10)),depth:350,inset:0}]
+  ]);
+  const room={...newRoom('Lab'),places:[
+    {odf:odf.id,x:600,z:400,turn:0,bays:['a','b'],doors:[false,false,false]},
+    {id:'c',x:3100,z:400,turn:0},{manager:true,width:200,height:2000,depth:300,x:2900,z:525,turn:0}],
+    runway:{width:240,left:400,right:4600,back:550,end:3600,base:2350,centre:1900,
+      crossDrops:[3050],sideDrops:[],supports:false},
+    cables:[1,16].map((port,i)=>({type:'bundle',diameter:6,length:10000,jacket:'#ffa012',ends:[
+      {rack:'b',device:'lisaRight7',bank:'trunk',port},{rack:'c',device:'ianos',bank:'trunk',port:i+1}]}))};
+  const links=roomRoutes(room,racks);
+  assert.notEqual(links[0].ports[0].guide.x,links[1].ports[0].guide.x);
+  for (const {points,ports} of links) {
+    assert.ok(points.some(([x,y])=>x>1900 && x<2000 && y===2295));
+    assert.ok(points.some(([x,y,z])=>x===3050 && y===2350 && z>750));
+    assert.ok(points.some(([x,,z])=>x>2900 && x<3100 && z===525));
+    assert.equal(ports[1].normal[1],-1);
+  }
+  room.cables.forEach(c=>c.ends.reverse());
+  assert.deepEqual(roomRoutes(room,racks).map(l=>l.used),links.map(l=>l.used));
+});

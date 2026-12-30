@@ -42,18 +42,23 @@ function networkPorts(g,add) {
 // Leave stable gaps for empty bays so removing one cannot shift another.
 function panelPorts(model,item,add) {
   const g=model.geometry;
-  function row(index,title,x,y,z,defaultEnd=g.termination) {
-    const tag=item.trayLabels?.[index];
-    // Rear trunks and front patch sockets are separate termination points.
-    if (g.pairs===12 && ['cassette','modular'].includes(g.kind))
+  function row(index,title,x,y,z,defaultEnd=g.termination,fixed=g.termination) {
+    const tag=item.trayLabels?.[index%g.levels];
+    // A side feed and the front patch sockets belong to the same tray.
+    // Rack splice modules still take their trunk through the rear panel.
+    if (g.pairs===12 && g.kind==='cassette' && g.spliceEntry) {
+      const {x:edge,z:inset,relief}=g.spliceEntry;
+      add('trunk',index+1,title+' · 24F',edge,y,inset,{role:g.kind,tag,lateral:true,bootLength:relief});
+    } else if (g.pairs===12 && g.kind==='modular') {
       add('trunk',index+1,title+' · 24F',x,y,-model.depth,{rear:true,role:g.kind,tag});
+    }
     const dx=g.kind==='patch'?3.4:3.2;
     for (let i=0;i<g.pairs;i++) {
       const centre=pairCentre(g,x,i);
       for (let side=0;side<2;side++) {
         const n=2*i+side+1;
         add('panel',index*g.pairs*2+n,title+' · '+n,centre+(side?dx:-dx),y,z,
-          {fixed:g.termination,defaultEnd,pairX:centre,number:n,tag});
+          {fixed,defaultEnd,pairX:centre,number:n,tag});
       }
     }
   }
@@ -74,8 +79,13 @@ function panelPorts(model,item,add) {
       if (!fitted) return;
       const tag=item.trayLabels?.[i];
       const title=['Cassette '+(i+1),tag?.code,tag?.service].filter(Boolean).join(' · ');
-      row(i,title,g.hand==='right'?-52:52,
-        5-model.height/2+(i+.5)*step,-5,fitted==='green'?'LC/APC':'LC/UPC');
+      const x=g.hand==='right'?-52:52,y=5-model.height/2+(i+.5)*step;
+      // Tray A retains the original socket addresses. B occupies a second
+      // bank beyond every slot so empty positions never renumber a patch.
+      if (fitted===g.paired) {
+        row(i,title+' · Tray A',x,y-4.5,-5,'LC/APC','LC/APC');
+        row(i+g.levels,title+' · Tray B',x,y+4.5,-5,'LC/APC','LC/APC');
+      } else row(i,title,x,y,-5,fitted==='green'?'LC/APC':'LC/UPC');
     });
   }
 }

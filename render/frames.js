@@ -62,14 +62,12 @@ export function frame(rack) {
     const y=odf.height/2-odf.baseHeight;
     box(0,y,4-depth/2,width-2,odf.height,8,odf.finish);
     for (const side of [-1,1]) {
-      box(side*(width/2-5),y,0,10,odf.height,depth,odf.finish);
       box(side*246,y,16-depth/2,12,odf.height,14,odf.rail);
       for (const offset of [-1,1]) {
         const edge=y+offset*(odf.height/2-17);
         box(side*(width/2-23),edge,0,36,34,depth,odf.rail);
         box(0,edge,side*(depth/2-12),width-8,34,24,odf.finish);
       }
-      for (let i=1;i<=5;i++) box(side*(width/2-8),i*odf.height/6-odf.baseHeight,0,9,29,depth-36,odf.rail);
     }
     box(0,14-odf.baseHeight,0,width-4,28,depth-4,odf.finish);
   }

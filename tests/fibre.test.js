@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Box3} from '../vendor/three.module.js';
+import {Box3,Raycaster,Vector3} from '../vendor/three.module.js';
 import {newBay,newRack,validate,insert,readLayout,frameHeight,clearance} from '../rack.js';
 import {odf,newRoom,footprint,checkRoom,roomFile,readRoom,linkedIds} from '../room.js';
 import {equipment,frame,disposeFrame} from '../models.js';
@@ -70,10 +70,18 @@ test('distribution frame rails, spools and independent doors stay inside the enc
   const bay=frame(newBay('Bay'));
   const bounds=new Box3().setFromObject(bay);
   assert.ok(Math.abs(bounds.max.y-bounds.min.y-odf.height)<0.01);
+  // A patch through the middle of each bay must not meet an internal wall.
+  const opening=new Raycaster(new Vector3(-320,500,50),new Vector3(1,0,0),0,640);
+  assert.equal(opening.intersectObject(bay,true).length,0);
   disposeFrame(bay);
   for (const doors of [[false,false,false],[true,false,false],[false,true,false],[false,false,true],[true,true,true]]) {
     const assembly=distributionFrame(odf,doors);
     const box=new Box3().setFromObject(assembly);
+    for (const sign of [-1,1]) {
+      const ray=new Raycaster(new Vector3(sign*300,500,50),new Vector3(sign,0,0));
+      const hit=ray.intersectObject(assembly,true)[0];
+      assert.ok(hit && Math.abs(hit.point.x)>odf.width/2-15);
+    }
     assert.ok(box.min.x>=-odf.width/2 && box.max.x<=odf.width/2);
     assert.ok(box.min.z>=-odf.depth/2 && box.max.z<=odf.depth/2);
     assert.equal(box.max.z>odf.bay.depth-odf.depth/2,doors.some(Boolean));

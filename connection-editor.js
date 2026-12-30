@@ -137,10 +137,16 @@ export function cablePlan(room,links,select) {
 
 // Build an editor for either local patch cords or links between placed racks.
 export function showConnections(context) {
-  const {room,links,inspect}=context;
+  const {room,links}=context;
   const scope=room?'room':'rack';
+  // Explicitly tracing a hidden route should reveal it in the current view.
+  const inspect=link=>{
+    const toggle=$(scope+'-routes');
+    if (!toggle.checked && !link.error) toggle.click();
+    context.inspect(link);
+  };
   const edit=original=>editCable(context,original,estimate);
-  bindTable(context,edit,description);
+  bindTable({...context,inspect},edit,description);
   const list=$(scope+'-connections');
   list.replaceChildren();
   $(scope+'-link-count').textContent=links.length

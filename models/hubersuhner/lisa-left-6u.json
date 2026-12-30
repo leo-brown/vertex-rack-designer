@@ -13,11 +13,13 @@
   "geometry": {
     "kind": "cassette",
     "pairs": 12,
+    "spliceEntry": {"x": 155, "z": -25, "relief": 17},
     "hand": "left",
     "levels": 12,
     "guideLevels": 24,
     "finish": "#292b30",
-    "labels": {"white": "#eff1f0", "green": "#a1d6a6"},
+    "labels": {"white": "#eff1f0", "green": "#a1d6a6", "pairedApc": "#a1d6a6"},
+    "paired": "pairedApc",
     "clip": "#34428b"
   }
 }
