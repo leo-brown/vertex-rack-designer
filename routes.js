@@ -1,6 +1,7 @@
 import {fibre,cableSpec,portKey} from './cables.js';
 import {connectionPorts,forMode} from './ports.js';
 import {frameSpec,managerFor} from './catalog.js';
+import {postOffset} from './mounting.js';
 import {pitch,baseHeight,frameHeight,displayName} from './rack.js';
 import {outletRadius,profile,radius} from './runway.js';
 
@@ -27,7 +28,7 @@ function transform(rack,place,index) {
   // Match the bay offsets inside a rotated optical distribution frame.
   const frame=place?.odf?frameSpec.odf:rack;
   const dx=place?.odf?(index-.5)*(frame.width-rack.width):0;
-  const dz=place?.odf?(rack.depth-frame.depth)/2:0;
+  const dz=place?.odf?(rack.depth-frame.depth)/2:postOffset(rack);
   const x=place?place.x+(s?frame.depth:frame.width)/2+c*dx+s*dz:0;
   const z=place?place.z+(s?frame.width:frame.depth)/2-s*dx+c*dz:0;
   const y=place?baseHeight(rack):0;
@@ -137,7 +138,7 @@ function channels(room,place,rack,frame) {
         (m[along]+m.width!==place[along] && place[along]+rack.width!==m[along])) continue;
     const [x,,z]=frame.local([m.x+(place.turn%2?m.depth:m.width)/2,0,
       m.z+(place.turn%2?m.width:m.depth)/2]);
-    if (Math.abs(z)>=(m.depth+rack.depth)/2) continue;
+    if (Math.abs(z+postOffset(rack))>=(m.depth+rack.depth)/2) continue;
     result.push({x,z,width:m.width,height:m.height,depth:m.depth,covered:managerFor(m.width).covered});
   }
   return result;

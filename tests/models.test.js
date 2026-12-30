@@ -226,3 +226,11 @@ test('small door opens at the left post and closes flush with the wider channel'
     assert.ok(bounds(mesh).max.x<0);
   for (const channel of [closed,open,medium]) channel.children.forEach(mesh=>mesh.dispose());
 });
+
+test('independent foot lengths keep the posts and header on the mounting origin',()=>{
+  const model=testFrame({...newRack(),style:'two-post',units:3,depth:750,rearFoot:450});
+  model.updateMatrixWorld(true);
+  const hits=z=>new Raycaster(new Vector3(0,10,z),new Vector3(0,-1,0)).intersectObject(model).length>0;
+  assert.deepEqual([-451,-449,299,301].map(hits),[false,true,true,false]);
+  disposeFrame(model);
+});

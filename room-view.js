@@ -9,7 +9,7 @@ import {distributionFrame} from './render/fibre.js';
 import {footprint,managerMounts,odf} from './room.js';
 import {devices} from './catalog.js';
 import {baseHeight} from './rack.js';
-import {placeModel} from './mounting.js';
+import {placeModel,postOffset} from './mounting.js';
 import {cableManager,frame,equipment,disposeFrame,setStatusLight,trayLabels,moduleLabels} from './models.js';
 
 // Room selection uses rack footprints. Merge fixed parts per rack instead of
@@ -259,7 +259,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable) {
         placement.position.set(x,0,z);
         placement.rotation.y=p.turn*Math.PI/2;
         root.add(placement);
-        if (r) mount(placement,r,0,0);
+        if (r) mount(placement,r,0,postOffset(r));
         else {
           cleanup.push(()=>placement.children.forEach(mesh=>{ if (mesh.isInstancedMesh) mesh.dispose(); }));
           p.bays.forEach((id,index)=>mount(placement,racks.get(id),

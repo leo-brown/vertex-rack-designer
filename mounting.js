@@ -6,6 +6,9 @@ export const {width:commsWidth,postDepth}=frameSpec.twoPost;
 export const isBay=rack=>rack.style==='odf';
 // Two-post frames use the post centreline as their depth reference.
 export const isComms=rack=>rack.style==='two-post';
+// Local Z is zero at the uprights. In a plan the origin is the centre
+// of the whole base, so unequal feet shift the posts towards the shorter end.
+export const postOffset=rack=>isComms(rack) && rack.rearFoot!==undefined ? rack.rearFoot-rack.depth/2 : 0;
 // Return the catalogue height in usable rack units.
 export const span=type=>devices[type].units;
 // Convert a one-based bottom U to a centre height above U1 in millimetres.
@@ -63,7 +66,7 @@ export function placeModel(object,rack,item) {
 // Measure from the mounting face to the opposite outer rail.
 export const railDepth=(rack,item)=>mountingPlane(rack)+Math.abs(mountZ(rack,item));
 // Negative clearance means the device projects beyond the footprint.
-export const footMargin=(rack,device,item)=>rack.depth/2+Math.abs(mountZ(rack,item))-device.depth;
+export const footMargin=(rack,device,item)=>rack.depth/2+postOffset(rack)+Math.abs(mountZ(rack,item))-device.depth;
 // Allow overhang on open frames and check the rail depth otherwise.
 const fitsDepth=(rack,item,depth)=>isComms(rack) || rack.openRear || depth<=railDepth(rack,item);
 

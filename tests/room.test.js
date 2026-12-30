@@ -142,3 +142,16 @@ test('projecting managers stay attached when refitting a four-post row in any or
     assert.throws(()=>fitManagers(row,map,0,{...options,projection:300}),/projection/);
   }
 });
+
+test('unequal feet keep cable managers centred on the uprights in every orientation',()=>{
+  const map=new Map([['a',{...newRack(),style:'two-post',width:500,depth:735,rearFoot:435}]]);
+  for (const turn of [0,1,2,3]) {
+    const room={...newRoom('Lab'),places:[{id:'a',turn,x:0,z:0}]};
+    const next=fitManagers(room,map,0,{start:120,between:0,end:120,depth:300});
+    assert.equal(rackRow(next,map,0).row.length,3);
+    for (const m of next.places.slice(1)) {
+      assert.equal(m[turn%2?'x':'z'],turn<2?285:150);
+      assert.equal(managerMounts(next,map,m)[0].z,0);
+    }
+  }
+});

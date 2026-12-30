@@ -1,6 +1,6 @@
 import {readCables,reserve} from './cables.js';
 import {readRunway,checkRunway} from './runway.js';
-import {projections} from './mounting.js';
+import {postOffset,projections} from './mounting.js';
 import {frameSpec,managerFor} from './catalog.js';
 import {isBay,frameHeight,isComms,commsWidth,mountingPlane} from './rack.js';
 
@@ -171,7 +171,7 @@ export const managerSize=width=>managerFor(width)?.name;
 // A row runs from the left wall or far wall towards increasing plan coordinates.
 // Centre on two-post uprights. Measure four-post projection towards the aisle.
 function managerOffset(p,r,depth,projection=0) {
-  const offset=isComms(r) ? (r.depth-depth)/2 : p.turn<2 ? r.depth-depth+projection : -projection;
+  const offset=isComms(r) ? (r.depth-depth)/2+(p.turn<2?1:-1)*postOffset(r) : p.turn<2 ? r.depth-depth+projection : -projection;
   return (p.turn%2?p.x:p.z)+Math.round(offset);
 }
 
@@ -187,7 +187,7 @@ export function managerMounts(room,racks,manager) {
     if (!before && p[along]!==manager[along]+manager.width) continue;
     const side=(before?-1:1)*([1,2].includes(p.turn)?-1:1);
     const centre=p[cross]+rack.depth/2-manager[cross]-manager.depth/2;
-    const z=(p.turn<2?centre:-centre)+(isComms(rack)?0:mountingPlane(rack)-13);
+    const z=(p.turn<2?centre:-centre)+(isComms(rack)?postOffset(rack):mountingPlane(rack)-13);
     if (Math.abs(z)+9<=manager.depth/2)
       mounts.push({side,z,height:Math.min(manager.height,frameHeight(rack))});
   }
@@ -206,7 +206,7 @@ export function rackRow(room,racks,index) {
     if (p.turn!==anchor.turn) return false;
     if (p.manager) return proud(p)===0 || (!isComms(rack) && proud(p)>0 && proud(p)<p.depth);
     const r=racks.get(p.id);
-    return r && r.style===rack.style && r.depth===rack.depth && p[cross]===anchor[cross];
+    return r && r.style===rack.style && r.depth===rack.depth && postOffset(r)===postOffset(rack) && p[cross]===anchor[cross];
   }).sort((a,b)=>a[axis]-b[axis]);
   // Project the far edge of a rack or manager onto the row axis.
   const end=p=>p[axis]+(racks.get(p.id)??p).width;

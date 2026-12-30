@@ -1,4 +1,4 @@
-import {innerOffset} from '../mounting.js';
+import {innerOffset,postOffset} from '../mounting.js';
 import * as THREE from '../vendor/three.module.js';
 import {isBay,pitch,position,mountingPlane,isComms,commsWidth,postDepth} from '../rack.js';
 import {frameSpec,managerFor} from '../catalog.js';
@@ -25,27 +25,25 @@ function railNumbers(units) {
   return new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false});
 }
 
-// Each pair meets at the centre of the frame. The top ears have a fixed
-// projection from the posts, independent of the adjustable foot depth.
-function commsPlates(group,steel,width,half,y,thickness) {
+// Each plate starts at the post centreline. Keep the bolt holes a
+// fixed distance from the outer edge even when the feet differ in depth.
+function commsPlate(group,steel,width,reach,y,thickness,end) {
   const w = width/2;
   const plate = new THREE.Shape();
   plate.moveTo(-w,0);
-  for (const [x,y] of [[-w,half-8],[8-w,half],[w-8,half],[w,half-8],[w,0]]) plate.lineTo(x,y);
+  for (const [x,y] of [[-w,reach-8],[8-w,reach],[w-8,reach],[w,reach-8],[w,0]]) plate.lineTo(x,y);
   plate.closePath();
   for (const side of [-1,1]) {
     const hole = new THREE.Path();
-    hole.absarc(side*(w-35),half-28,8,0,Math.PI*2,true);
+    hole.absarc(side*(w-35),reach-28,8,0,Math.PI*2,true);
     plate.holes.push(hole);
   }
   const geometry = new THREE.ExtrudeGeometry(plate,{depth:thickness,bevelEnabled:false});
   geometry.rotateX(-Math.PI/2);
-  for (const end of [-1,1]) {
-    const mesh = new THREE.Mesh(geometry,material(steel));
-    mesh.position.y = y;
-    if (end>0) mesh.rotation.y = Math.PI;
-    group.add(mesh);
-  }
+  const mesh = new THREE.Mesh(geometry,material(steel));
+  mesh.position.y = y;
+  if (end>0) mesh.rotation.y = Math.PI;
+  group.add(mesh);
 }
 
 // Build the rack around its usable mounting origin.
@@ -74,8 +72,10 @@ export function frame(rack) {
   const steel = comms ? 0x242b35 : 0x333e4b;
   if (comms) {
     const {earProjection,earThickness,footThickness}=frameSpec.twoPost;
-    commsPlates(group,steel,width,depth/2,-2*pitch,footThickness);
-    commsPlates(group,steel,width,postDepth/2+earProjection,h+pitch-earThickness,earThickness);
+    for (const end of [-1,1]) {
+      commsPlate(group,steel,width,depth/2-end*postOffset(rack),-2*pitch,footThickness,end);
+      commsPlate(group,steel,width,postDepth/2+earProjection,h+pitch-earThickness,earThickness,end);
+    }
     // Allow for the plates within the fixed 2U base and 1U header.
     const header=pitch-earThickness;
     for (const [y,height] of [[footThickness/2-pitch,2*pitch-footThickness],[h+header/2,header]]) {

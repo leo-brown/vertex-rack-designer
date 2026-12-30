@@ -123,3 +123,18 @@ test('pick a strand, its connector or nearby pixels and ignore hidden or blocked
   assert.equal(pickCable(pick(3),group,camera,800,7),undefined);
   disposeCables(group);
 });
+
+test('extending a foot behind a stationary post leaves the fibre in place',()=>{
+  const {room,racks}=sample();
+  const rack=racks.get('alpha');
+  rack.style='two-post';
+  const [p]=room.places;
+  p.z=100;
+  const [before]=roomRoutes(room,racks);
+  rack.depth+=100;
+  rack.rearFoot=500;
+  p.z-=100;
+  const [after]=roomRoutes(room,racks);
+  assert.ok(!before.error && !after.error);
+  assert.deepEqual(after.points,before.points);
+});

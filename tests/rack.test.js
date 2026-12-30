@@ -139,3 +139,11 @@ test('open rear allows overhang without bypassing occupancy or height checks',()
   assert.throws(()=>insert(rack,'olt',2),/occupied/);
   assert.throws(()=>validate({...rack,units:1}),/U1/);
 });
+
+test('rear foot sets the actual clearance and both feet must span the post',()=>{
+  const rack={...newRack(),style:'two-post',depth:700,rearFoot:420};
+  assert.deepEqual(readLayout({version:1,rack}),rack);
+  assert.equal(footMargin(rack,devices.router),420+38-devices.router.depth);
+  for (const rearFoot of [null,10,690,300.2,'400']) assert.throws(()=>validate({...rack,rearFoot}),/foot/);
+  assert.throws(()=>validate({...rack,style:'four-post'}),/foot/);
+});

@@ -446,12 +446,13 @@ function start(storage) {
       form.width.value=form.width.dataset[comms?'two':'four'] ?? (comms?commsWidth:newRack().width);
     }
     $('width-label').textContent = comms ? 'Base width (mm)' : 'Width (mm)';
-    $('depth-label').textContent = comms ? 'Foot depth (mm)' : 'Depth (mm)';
+    $('depth-label').textContent = comms ? 'Total foot depth (mm)' : 'Depth (mm)';
     $('plates-field').hidden = $('open-field').hidden = comms;
     $('inner-field').hidden=form.innerOffset.disabled=comms || (!creating && isBay(rack()));
+    $('foot-field').hidden = form.rearFoot.disabled = !comms;
     $('inset-field').hidden = form.inset.disabled = comms;
     $('style-hint').textContent = comms
-      ? 'A '+commsWidth+' mm base sits flush with the posts for side cable managers. The fixed 2U base and 1U header are outside the usable height.'
+      ? 'Measure the rear foot from the centre of the posts to the back edge. Leave blank for equal feet. The 2U base and 1U header are outside the usable height.'
       : 'Outer inset is measured from each frame edge. Inner offset is measured from each outer rail. Enter 0 to omit inner rails.';
     $('error').textContent = '';
   }
@@ -464,6 +465,8 @@ function start(storage) {
     $('title').textContent = isNew ? 'New rack' : 'Edit rack';
     const inputs = $('configure').elements;
     inputs.name.value = values.name;
+    inputs.rearFoot.value=values.rearFoot??'';
+    inputs.rearFoot.min=postDepth/2;
     inputs.innerOffset.value=innerOffset(values);
     inputs.innerOffset.placeholder='Auto';
     delete inputs.width.dataset.two;
@@ -497,6 +500,8 @@ function start(storage) {
     event.preventDefault();
     const form = event.target.elements;
     const next = {...(creating ? newRack() : rack()),name:form.name.value.trim(),style:!creating && isBay(rack())?'odf':form.rackStyle.value};
+    if (isComms(next) && form.rearFoot.value!=='') next.rearFoot=form.rearFoot.valueAsNumber;
+    else delete next.rearFoot;
     if (!form.innerOffset.disabled && form.innerOffset.value!=='') next.innerOffset=form.innerOffset.valueAsNumber;
     else delete next.innerOffset;
     if (!isComms(next) && form.endPlates.checked) next.endPlates=true;

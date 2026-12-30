@@ -1,6 +1,6 @@
 import {readCables} from './cables.js';
 import {devices,frameSpec,fullChassis} from './catalog.js';
-import {isBay,isComms,span,pitch,clearance,address,itemAt,sameMount,sideOf,batteryPair,validateMounts} from './mounting.js';
+import {isBay,isComms,postDepth,span,pitch,clearance,address,itemAt,sameMount,sideOf,batteryPair,validateMounts} from './mounting.js';
 export {isBay,isComms,span,pitch,position,centreY,clearance,mountingPlane,footMargin,freeUnit,commsWidth,postDepth} from './mounting.js';
 export const {limits}=frameSpec;
 
@@ -104,6 +104,9 @@ export function validate(rack) {
       throw Error(`${key} must be between ${min} and ${max}.`);
   }
   if (!isComms(rack) && clearance(rack) < 100) throw Error('Leave at least 100 mm between the mounting rails.');
+  if (rack.rearFoot!==undefined && (!isComms(rack) || !Number.isInteger(rack.rearFoot) ||
+      Math.min(rack.rearFoot,rack.depth-rack.rearFoot)<postDepth/2))
+    throw Error('Each two-post foot must extend at least to the edge of the upright.');
   const ids=new Set();
   for (const item of rack.items) {
     validateItem(item,rack.units);
@@ -176,6 +179,7 @@ export function readLayout(data) {
   if (rack.cables!==undefined) layout.cables=readCables(rack.cables);
   if (rack.endPlates) layout.endPlates=true;
   if (rack.openRear) layout.openRear=true;
+  if (rack.rearFoot!==undefined) layout.rearFoot=rack.rearFoot;
   if (rack.innerOffset!==undefined) layout.innerOffset=rack.innerOffset;
   return layout;
 }

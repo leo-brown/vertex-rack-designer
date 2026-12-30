@@ -7,12 +7,12 @@ import {OrbitControls} from './vendor/OrbitControls.js';
 import {frame, equipment, disposeFrame, trayLabels,moduleLabels, setStatusLight} from './models.js';
 import {devices,deviceFor} from './catalog.js';
 import {frameHeight, baseHeight, pitch, centreY, span} from './rack.js';
-import {batteryPair,placeModel,projections,sameMount,sideOf,facing,mountZ} from './mounting.js';
+import {postOffset,batteryPair,placeModel,projections,sameMount,sideOf,facing,mountZ} from './mounting.js';
 
 // Include front and rear projections when centring the camera.
 function bounds(rack) {
   const {front,rear}=projections(rack,12);
-  return {depth:rack.depth+front+rear,centre:(front-rear)/2};
+  return {depth:rack.depth+front+rear,centre:(front-rear)/2-postOffset(rack)};
 }
 
 // Illuminate the enclosure and both faces from fixed scene positions.
