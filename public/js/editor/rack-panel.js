@@ -11,6 +11,29 @@ function railPicker(id,sides,value) {
   picker.value=sides.includes(value) ? value : 'front';
 }
 
+// Group by the model family so new catalogue entries appear automatically.
+export function groupCatalogue(picker) {
+  const groups=[
+    ['Spacers & cable management',['blank','brush']],
+    ['Network devices',['network']],
+    ['Patch panels & fibre',['coupler','modular','cassette','patch']],
+    ['Power',['power']],
+    ['Storage',['storage']],
+    ['Other',null]
+  ];
+  const remaining=new Map(Object.entries(devices));
+  for (const [name,kinds] of groups) {
+    const group=document.createElement('optgroup');
+    group.label=name;
+    for (const [id,device] of remaining) {
+      if (kinds && !kinds.includes(device.geometry.kind)) continue;
+      group.append(new Option(device.name+' · '+device.units+'U',id));
+      remaining.delete(id);
+    }
+    if (group.childElementCount) picker.append(group);
+  }
+}
+
 // Measure occupancy independently for each rail pair.
 function usageRow(rack,side) {
   const count=usedUnits(rack,side);
@@ -26,6 +49,7 @@ export function showContents(rack,item,select) {
   const sides=railSides(rack);
   railPicker('mount-side',sides,$('mount-side').value || sideOf(item));
   railPicker('move-side',sides,sideOf(item));
+  railPicker('slot-side',sides,$('mount-side').value);
   $('usage').textContent=quantity(rack.items.length,'device');
   $('bar').replaceChildren(...sides.map(side=>usageRow(rack,side)));
 

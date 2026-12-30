@@ -135,6 +135,20 @@
       <p id="notice" role="status"></p>
     </section>
     <aside class="right">
+      <section id="slot" hidden aria-labelledby="slot-title">
+        <div class="heading">
+          <h2 id="slot-title"></h2>
+          <button class="link" id="slot-close">Cancel</button>
+        </div>
+        <label class="rail-field">Mounting rails<select id="slot-side"></select></label>
+        <label class="device-label">Catalogue item
+          <select id="slot-item" aria-describedby="slot-fit">
+            <option value="" disabled selected>Choose an item…</option>
+          </select>
+        </label>
+        <p id="slot-fit" role="status"></p>
+        <button class="primary" id="slot-add" form="add" disabled>Add</button>
+      </section>
       <details name="rack-tools">
         <summary>Rack contents<small id="usage"></small></summary>
         <div id="bar"></div>

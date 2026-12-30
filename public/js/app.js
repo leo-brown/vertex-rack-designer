@@ -9,7 +9,7 @@ import {openWorkspace} from './workspace.js';
 import {devices,deviceFor,defaultDevice,variantsFor,bayModel} from './core/catalog.js';
 import {displayName,removeDevice,setBatteryLead,growRack,setSecondPsu,newRack,limits,setModule,validate,insert,move,readLayout} from './core/rack.js';
 import {batteryPair,address,itemAt,sideOf,facing,span,clearance,isComms,isBay,commsWidth,postDepth,freeUnit,innerOffset} from './core/mounting.js';
-import {showContents,showCassettes,showDevice,showPower} from './editor/rack-panel.js';
+import {groupCatalogue,showContents,showCassettes,showDevice,showPower} from './editor/rack-panel.js';
 import {graphics} from './render/graphics.js';
 
 // Start the private fetch in parallel with the requested 3D modules.
@@ -32,7 +32,11 @@ function start(storage,initial) {
   let creating = false, view, loadingView, stopCards, pendingMode='iso';
   let rackIds=[], rooms=[], designer, returnRoom;
   let appearance='colour',links=[],routedRack;
-  const trace=cableInspector($('scene').parentElement,link=>view?.highlight(link));
+  const workspace=$('scene').parentElement;
+  const trace=cableInspector(workspace,link=>{
+    if (link) closeSlot();
+    view?.highlight(link);
+  });
   // Honour older links on the first visit, then use the browser's choice.
   if (initial.labels===false || initial.roomLabels===false) $('rack-labels').checked=false;
   const labels=preference('rack-labels',overlays,'room-labels');
@@ -176,6 +180,54 @@ function start(storage,initial) {
     if (mode==='rear' && facing(location)>0) orient('front');
   }
 
+  // Keep the picker inside the visible workspace when the sidebar is off screen.
+  const sidebar=document.querySelector('main .right'),slot=$('slot');
+  const compact=matchMedia('(min-width:781px) and (max-width:1050px)');
+  function dockSlot() {
+    const floating=compact.matches || workspace.classList.contains('full-screen');
+    if (floating) workspace.append(slot);
+    else sidebar.prepend(slot);
+  }
+  compact.addEventListener('change',dockSlot);
+  groupCatalogue($('slot-item'));
+  workspace.querySelector('.hint span').textContent='Drag to orbit · Scroll to zoom · Click an empty U to add';
+  $('scene').setAttribute('aria-label',$('scene').getAttribute('aria-label')+' Click an empty rail number to add equipment.');
+
+  // Both pickers use the original placement form. Pin its bottom U until
+  // the user explicitly changes the position or leaves the selection.
+  function selectUnit(location) {
+    if (selected) select(null);
+    else trace.close();
+    for (const panel of sidebar.querySelectorAll('details')) panel.open=false;
+    dockSlot();
+    sidebar.scrollTop=0;
+    $('mount-side').value=sideOf(location);
+    $('unit').value=location.u;
+    delete $('unit').dataset.suggested;
+    $('slot-title').textContent='Add at U'+location.u;
+    $('slot-item').value='';
+    slot.hidden=false;
+    fit();
+    slot.scrollIntoView({block:'nearest'});
+  }
+
+  // A vacant slot is transient and never enters the saved device selection.
+  function closeSlot() {
+    if (slot.hidden) return;
+    slot.hidden=true;
+    view?.markUnit(null);
+  }
+  $('slot-close').onclick=()=>{
+    closeSlot();
+    chooseUnit();
+    $('scene').focus({preventScroll:true});
+  };
+  $('slot-side').onchange=()=>{
+    $('mount-side').value=$('slot-side').value;
+    fit();
+  };
+  $('slot-item').onchange=()=>chooseType($('slot-item').value);
+
   // Find a free span with enough depth on the chosen rail.
   function suggestedUnit() {
     return freeUnit(rack(),span(type),$('mount-side').value,devices[type].depth);
@@ -209,6 +261,18 @@ function start(storage,initial) {
     }
     $('fit').textContent = message;
     $('place').disabled = !!message;
+    if (slot.hidden) return;
+    const side=$('mount-side').value;
+    const chosen=!!$('slot-item').value;
+    const size=chosen ? span(type) : 1;
+    const range='U'+u+(size>1?'–U'+(u+size-1):'');
+    $('slot-side').value=side;
+    $('slot-add').disabled=!chosen || !!message;
+    $('slot-add').textContent='Add at '+range;
+    $('slot-fit').classList.toggle('invalid',chosen && !!message);
+    $('slot-fit').textContent=!chosen ? 'Multi-unit items extend upwards from U'+u+'.' :
+      message || devices[type].brand+' · '+devices[type].depth+' mm deep';
+    view?.markUnit(address(u,side),message ? 1 : size);
   }
 
   // Count fitted modules including those with empty labels.
@@ -294,6 +358,7 @@ function start(storage,initial) {
 
   // Synchronise the editor panels, scene and URL from one selection.
   function render() {
+    closeSlot();
     historyButtons();
     const r = rack();
     const item = current();
@@ -383,7 +448,7 @@ function start(storage,initial) {
     loadingView=graphics('rack').then(({createView,previews})=>{
       const canvas=$('scene');
       if (document.querySelector('main').hidden) return;
-      view=createView(canvas,select,trace.show);
+      view=createView(canvas,select,trace.show,selectUnit);
       view.connections(links);
       overlays();
       view.setProject(rackIds[index]);
@@ -456,7 +521,7 @@ function start(storage,initial) {
     const roomPage=page.kind==='room' && rooms[page.id-1];
     const rackPage=page.kind==='rack' && rackIds.includes(page.id);
     if (document.fullscreenElement && (!page.full ||
-        document.fullscreenElement!==(roomPage ? $('room-stage') : document.querySelector('main .workspace'))))
+        document.fullscreenElement!==(roomPage ? $('room-stage') : workspace)))
       document.exitFullscreen().catch(()=>{});
     roomFull(!!(roomPage && page.full));
     rackFull(!!(rackPage && page.full));
@@ -616,15 +681,18 @@ function start(storage,initial) {
     event.target.value = '';
   };
 
+  // Selecting a card or a grouped option updates the same device and fit checks.
+  function chooseType(id) {
+    const unit=$('unit');
+    type=id;
+    if (!slot.hidden) $('slot-item').value=id;
+    for (const card of $('catalog').children) card.setAttribute('aria-pressed',card.dataset.device===id);
+    chooseUnit(!unit.value || unit.dataset.suggested===unit.value);
+    pages.changed();
+  }
+
   for (const [id,device] of Object.entries(devices)) {
-    const el = button('',()=>{
-      const unit=$('unit');
-      const autoPlace=!unit.value || unit.dataset.suggested===unit.value;
-      type = id;
-      pages.changed();
-      for (const card of $('catalog').children) card.setAttribute('aria-pressed',card===el);
-      chooseUnit(autoPlace);
-    });
+    const el = button('',()=>chooseType(id));
     el.dataset.device = id;
     el.setAttribute('aria-pressed',id===type);
     el.innerHTML = '<canvas width="310" height="130" aria-hidden="true"></canvas><span><small></small><strong></strong><small></small></span>';
@@ -634,8 +702,11 @@ function start(storage,initial) {
     description.textContent=device.type;
     $('catalog').append(el);
   }
-  $('mount-side').onchange=()=>chooseUnit();
-  $('unit').oninput=fit;
+  $('mount-side').onchange=()=>chooseUnit(slot.hidden);
+  $('unit').oninput=()=>{
+    closeSlot();
+    fit();
+  };
   // Share validation and selection behaviour between adding and moving equipment.
   function place(event) {
     event.preventDefault();
@@ -752,6 +823,7 @@ function start(storage,initial) {
   }
   document.addEventListener('keydown',event=>{
     if ((!designer.active() && document.querySelector('main').hidden) || document.querySelector('dialog[open]')) return;
+    if (event.key==='Escape' && !slot.hidden && !designer.active()) $('slot-close').click();
     const action=rackShortcut(event);
     if (!action) return;
     event.preventDefault();
@@ -771,7 +843,10 @@ function start(storage,initial) {
   $('grid').onchange = event=>{view?.setGrid(event.target.checked);pages.changed();};
   $('fit-view').onclick = ()=>view?.fit();
   $('camera').onchange = event=>orient(event.target.value);
-  const rackFull=setupFullscreen(document.querySelector('main .workspace'),$('fullscreen'),pages.changed);
+  const rackFull=setupFullscreen(workspace,$('fullscreen'),()=>{
+    dockSlot();
+    pages.changed();
+  });
   const roomFull=setupFullscreen($('room-stage'),$('room-fullscreen'),pages.changed);
 
   if (storage.workspace) ({racks,rackIds,rooms}=storage.workspace);

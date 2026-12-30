@@ -74,6 +74,17 @@ main form { margin:16px 0; font-size:13px }
 .stepper input { width:100%; border:0; padding:9px 2px; background:none }
 form button { margin-left:auto }
 #paste-form textarea { width:100%; resize:vertical; border-radius:7px; border:1px solid #ced9e7; padding:10px }
+.rail-tip { position:absolute; pointer-events:none; padding:4px 9px; color:#174bb0; background:white;
+  font-size:12px; font-weight:650; border:1px solid #6599ee; border-radius:6px; box-shadow:0 2px 8px #14274126 }
+#slot { padding:16px 18px; background:#f1f6ff; border-bottom:1px solid #c9ddfa }
+#slot h2 { color:#174bb0 }
+#slot .device-label { margin:12px 0 0 }
+#slot select { width:100%; text-overflow:ellipsis; color:#1e3048 }
+#slot-fit { margin-top:8px; font-size:12px }
+#slot-fit.invalid { color:#ac3438 }
+#slot-add { width:100%; margin-top:12px }
+.workspace > #slot { position:absolute; right:14px; bottom:56px; z-index:4; width:min(290px,calc(100% - 28px));
+  max-height:calc(100% - 70px); overflow:auto; border-radius:12px; box-shadow:0 4px 24px #14274130 }
 #fit,#error,#layout-error { color:#ac3438 }
 .workspace { position:relative; min-height:0; background:radial-gradient(ellipse at 50% 40%,#f7faff,#dfe9f5); overflow:hidden }
 .workspace canvas { display:block; width:100%; height:100%; touch-action:none; cursor:grab }

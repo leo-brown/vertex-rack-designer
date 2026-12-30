@@ -1,4 +1,4 @@
-import {innerOffset,postOffset} from '../core/mounting.js';
+import {address,innerOffset,postOffset,mountZ,railSides,sideOf,facing,span} from '../core/mounting.js';
 import * as THREE from '../../vendor/three.module.js';
 import {isBay,pitch,position,mountingPlane,isComms,commsWidth,postDepth} from '../core/rack.js';
 import {frameSpec,managerFor,bayModel} from '../core/catalog.js';
@@ -6,6 +6,36 @@ import {builder,material,cylinder,drilledPlate,black} from './parts.js';
 
 const {fixingX,fixingY,fourPost:{stripThickness}}=frameSpec;
 const railFace = drilledPlate(25,pitch,stripThickness,fixingX-237.5,[-fixingY,0,fixingY],3.4);
+
+// Distribution bays have a single numbered channel at the back of the frame.
+export const stripZ=(rack,location)=>isBay(rack) ? -mountingPlane(rack) : mountZ(rack,location);
+
+// Hit the numbered strips, including the space between screw holes.
+// Use the nearest strip before checking occupancy so a full U never
+// falls through to a vacant inner rail. Distances are along a unit ray.
+export function pickRail(rack,ray,limit=Infinity) {
+  const dz=ray.direction.z;
+  if (Math.abs(dz)<1e-6) return;
+  let location;
+  for (const side of railSides(rack)) {
+    const sign=facing({side});
+    if (sign*dz>=0) continue;
+    const z=stripZ(rack,{side});
+    const distance=(z-ray.origin.z)/dz;
+    if (distance<0 || distance>=limit) continue;
+    const x=Math.abs(ray.origin.x+distance*ray.direction.x);
+    // Include the outer edge of the printed number on either upright.
+    if (x<225 || x>255) continue;
+    const u=1+Math.floor((ray.origin.y+distance*ray.direction.y)/pitch);
+    if (u<1 || u>rack.units) continue;
+    location=address(u,side);
+    limit=distance;
+  }
+  if (!location) return;
+  const item=rack.items.find(part=>sideOf(part)===sideOf(location) &&
+    part.u<=location.u && location.u<part.u+span(part.type));
+  return {location,item};
+}
 
 // Paint the unit numbers once for a rail of the requested height.
 function railNumbers(units) {
@@ -101,7 +131,7 @@ export function frame(rack) {
   for (const side of [-1,1]) {
     const x = side*(width/2-12);
     if (odf) {
-      const z=-mountingPlane(rack);
+      const z=stripZ(rack);
       const labels=new THREE.Mesh(strip,numbers);
       labels.position.set(side*246,h/2,z+2);
       group.add(labels);

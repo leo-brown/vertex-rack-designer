@@ -1,3 +1,4 @@
+import {pickRail,stripZ} from './frames.js';
 import {callouts,labelAnchors} from './callouts.js';
 import {cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
 import {scheduleRender} from './graphics.js';
@@ -7,7 +8,7 @@ import {OrbitControls} from '../../vendor/OrbitControls.js';
 import {frame, equipment, disposeFrame, trayLabels,moduleLabels, setStatusLight} from './models.js';
 import {devices,deviceFor} from '../core/catalog.js';
 import {frameHeight, baseHeight, pitch, centreY, span} from '../core/rack.js';
-import {postOffset,batteryPair,placeModel,projections,sameMount,sideOf,facing,mountZ} from '../core/mounting.js';
+import {position,railNames,postOffset,batteryPair,placeModel,projections,sameMount,sideOf,facing,mountZ} from '../core/mounting.js';
 
 // Include front and rear projections when centring the camera.
 function bounds(rack) {
@@ -127,7 +128,7 @@ export function previews(racks=Object.keys(devices),cards=[...document.querySele
 }
 
 // Bind rack rendering, device picking and camera controls to a canvas.
-export function createView(canvas,select,inspectCable) {
+export function createView(canvas,select,inspectCable,selectUnit) {
   const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
   const scene = new THREE.Scene();
@@ -146,6 +147,10 @@ export function createView(canvas,select,inspectCable) {
   const active = new THREE.Mesh(new THREE.BoxGeometry(1,1,1),
     new THREE.MeshBasicMaterial({color:0x2579f4,transparent:true,opacity:.18,depthWrite:false}));
   scene.add(active);
+  const band=new THREE.Mesh(new THREE.PlaneGeometry(510,pitch-1),
+    new THREE.MeshBasicMaterial({color:0x2075ff,side:THREE.DoubleSide,transparent:true,opacity:.34,depthWrite:false}));
+  band.visible=false;
+  scene.add(band);
   const marker = new THREE.Mesh(new THREE.RingGeometry(21,22,64),
     new THREE.MeshBasicMaterial({color:0x1475ff,side:THREE.DoubleSide}));
   scene.add(marker);
@@ -357,22 +362,68 @@ export function createView(canvas,select,inspectCable) {
     else render();
   }
 
-  let start;
-  canvas.addEventListener('pointerdown',event=>{start = [event.clientX,event.clientY];});
-  canvas.addEventListener('pointerup',event=>{
-    if (!start || event.button!==0 || Math.hypot(event.clientX-start[0],event.clientY-start[1])>5) return;
-    const rect = canvas.getBoundingClientRect();
-    const ray = new THREE.Raycaster();
+  // Keep the highlighted span on the selected rail while orbiting.
+  function markUnit(location,size=1) {
+    band.visible=!!location;
+    if (location) {
+      const z=stripZ(rack,location);
+      band.position.set(0,position(location.u,size),z+facing(location)*3);
+      band.scale.y=size;
+    }
+    render();
+  }
+
+  // Project the pointer from CSS pixels, independent of display density.
+  function pointerRay(event,rect) {
+    const ray=new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(
-      2*(event.clientX-rect.left)/rect.width-1,1-2*(event.clientY-rect.top)/rect.height), camera);
-    const hit = ray.intersectObjects(objects.filter(obj=>obj.visible),true)[0];
+      2*(event.clientX-rect.left)/rect.width-1,1-2*(event.clientY-rect.top)/rect.height),camera);
+    return ray;
+  }
+
+  let start;
+  // The printed U numbers can be tiny when the whole rack fits on screen.
+  if (selectUnit) {
+    const tip=document.createElement('span');
+    tip.className='rail-tip';
+    tip.hidden=true;
+    canvas.after(tip);
+    const hideTip=()=>{
+      tip.hidden=true;
+      canvas.style.cursor='';
+    };
+    canvas.addEventListener('pointerleave',hideTip);
+    canvas.addEventListener('pointerdown',hideTip);
+    orbit.addEventListener('change',hideTip);
+    canvas.addEventListener('pointermove',event=>{
+      if (event.pointerType==='touch' || event.buttons || !structure?.visible) return;
+      const rect=canvas.getBoundingClientRect();
+      const rail=pickRail(rack,pointerRay(event,rect).ray);
+      if (!rail || rail.item) return hideTip();
+      canvas.style.cursor='pointer';
+      tip.textContent='+ U'+rail.location.u+' · '+railNames[sideOf(rail.location)];
+      tip.style.left=Math.min(rect.width-145,event.clientX-rect.left+14)+'px';
+      tip.style.top=Math.max(4,event.clientY-rect.top-32)+'px';
+      tip.hidden=false;
+    });
+  }
+  canvas.addEventListener('pointerdown',event=>{start=event;});
+  canvas.addEventListener('pointercancel',()=>{start=null;});
+  canvas.addEventListener('pointerup',event=>{
+    if (start?.pointerId!==event.pointerId || !event.isPrimary || event.button!==0 ||
+        Math.hypot(event.clientX-start.clientX,event.clientY-start.clientY)>5) return;
+    start=null;
+    const rect=canvas.getBoundingClientRect();
+    const ray=pointerRay(event,rect);
+    const hit=ray.intersectObjects(objects.filter(obj=>obj.visible),true)[0];
     const link=hit?.object.userData.link || (showRoutes && structure.visible &&
       pickCable(ray,cables,camera,rect.height,event.pointerType==='touch'?13:6,hit?.distance));
     if (link) return inspectCable(link);
-    if (hit) {
-      canvas.focus({preventScroll:true});
-      select(hit.object.parent.userData.item);
-    }
+    const rail=selectUnit && structure.visible && pickRail(rack,ray.ray,hit?.distance);
+    if (!rail && !hit) return;
+    canvas.focus({preventScroll:true});
+    if (rail && !rail.item) selectUnit(rail.location);
+    else select(rail?.item || hit.object.parent.userData.item);
   });
   // Discard the manual pose and recompute the current preset.
   function fit() {
@@ -391,7 +442,7 @@ export function createView(canvas,select,inspectCable) {
     render();
   }
 
-  return {highlight,update,orient,style,setGrid,overlays,connections,fit,updateLabels,stopFlashing,
+  return {markUnit,highlight,update,orient,style,setGrid,overlays,connections,fit,updateLabels,stopFlashing,
     // Expose the active camera preset to navigation and undo.
     get mode(){return cameraMode;},
     // Switch the camera storage namespace before showing a different rack.
