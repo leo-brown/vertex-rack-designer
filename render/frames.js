@@ -1,0 +1,190 @@
+import * as THREE from '../vendor/three.module.js';
+import {pitch,position,mountingPlane,isComms,commsWidth,postDepth} from '../rack.js';
+import {frameSpec} from '../catalog.js';
+import {builder,material,cylinder,drilledPlate,black} from './parts.js';
+
+const {fixingX,fixingY}=frameSpec;
+const railFace = drilledPlate(25,pitch,4,fixingX-237.5,[-fixingY,0,fixingY],3.4);
+
+function railNumbers(units) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = units*128;
+  const ctx = canvas.getContext('2d');
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.scale(2,1);
+  ctx.font = 'bold 20px Arial';
+  ctx.fillStyle = 'white';
+  for (let u=1; u<=units; u++) ctx.fillText(String(u),16,(units-u+0.5)*128);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false});
+}
+
+// Each pair meets at the centre of the frame. The top ears have a fixed
+// projection from the posts, independent of the adjustable foot depth.
+function commsPlates(group,steel,width,half,y,thickness) {
+  const w = width/2;
+  const plate = new THREE.Shape();
+  plate.moveTo(-w,0);
+  for (const [x,y] of [[-w,half-8],[8-w,half],[w-8,half],[w,half-8],[w,0]]) plate.lineTo(x,y);
+  plate.closePath();
+  for (const side of [-1,1]) {
+    const hole = new THREE.Path();
+    hole.absarc(side*(w-35),half-28,8,0,Math.PI*2,true);
+    plate.holes.push(hole);
+  }
+  const geometry = new THREE.ExtrudeGeometry(plate,{depth:thickness,bevelEnabled:false});
+  geometry.rotateX(-Math.PI/2);
+  for (const end of [-1,1]) {
+    const mesh = new THREE.Mesh(geometry,material(steel));
+    mesh.position.y = y;
+    if (end>0) mesh.rotation.y = Math.PI;
+    group.add(mesh);
+  }
+}
+
+export function frame(rack) {
+  const {width,depth,units} = rack;
+  const h = pitch*units;
+  const {add,box,disk,finish,group} = builder();
+  const numbers = railNumbers(units);
+  const strip = new THREE.PlaneGeometry(11,h);
+  const comms = isComms(rack);
+  const steel = comms ? 0x242b35 : 0x333e4b;
+  if (comms) {
+    const {earProjection,earThickness,footThickness}=frameSpec.twoPost;
+    commsPlates(group,steel,width,depth/2,-2*pitch,footThickness);
+    commsPlates(group,steel,width,postDepth/2+earProjection,h+pitch-earThickness,earThickness);
+    // Allow for the plates within the fixed 2U base and 1U header.
+    const header=pitch-earThickness;
+    for (const [y,height] of [[footThickness/2-pitch,2*pitch-footThickness],[h+header/2,header]]) {
+      box(0,y,0,commsWidth,height,postDepth,steel);
+      for (const side of [-1,1]) for (const end of [-1,1]) {
+        for (const sign of [-1,1])
+          disk(side*233,y+sign*(height/2-9),end*(postDepth/2+1),5,2,0x65707a);
+      }
+    }
+  }
+  for (const side of [-1,1]) {
+    const x = side*(width/2-12);
+    // Each comms upright is a single channel with a flange on either face.
+    if (comms) box(side*(commsWidth/2-2),h/2,0,4,h,postDepth-8,steel);
+    for (const end of [-1,1]) {
+      const z = end*mountingPlane(rack);
+      if (!comms) {
+        const postWidth = Math.min(22,width/2-238);
+        box(side*(width/2-1-postWidth/2),h/2,z-end*13,postWidth,h,18,steel);
+        box(side*249,h/2,z-end*14,4,h,20,steel);
+        box(side*(width/2-2),h/2,z-end*11,2,h,22,0x485567);
+      }
+      const labels = new THREE.Mesh(strip,numbers);
+      labels.position.set(side*245.5,h/2,z+end*0.9);
+      if (end<0) labels.rotation.y = Math.PI;
+      group.add(labels);
+      for (let u=1;u<=units;u++) {
+        add(railFace,comms?0x38414e:0x5b6979,side*237.5,position(u),z-end*2,1,1,1,side<0?Math.PI:0);
+        box(side*245.5,u*pitch,z+end*0.6,9,1.1,0.5,0xf4f6fa);
+      }
+    }
+    if (comms) continue;
+    if (rack.endPlates) {
+      for (const [y,height] of [[-pitch,2*pitch],[h+pitch/2,pitch]]) {
+        box(0,y,side*(depth/2-12),width,height,24,steel);
+        for (const edge of [-1,1]) for (const sign of [-1,1])
+          disk(edge*232,y+sign*(height/2-9),side*(depth/2+1),5,2,0x65707a);
+        box(x,y,0,24,height,depth-48,steel);
+      }
+      continue;
+    }
+    for (const y of [-12,h+12]) {
+      box(x,y,0,24,24,depth,steel);
+      box(0,y,side*(depth/2-12),width-48,24,24,steel);
+      box(x,y+12,0,14,1,depth-45,0x475769);
+    }
+    for (const z of [-depth/2+30,depth/2-30]) box(x,-30,z,30,12,30,black);
+  }
+  return finish();
+}
+
+export function disposeFrame(group) {
+  const labels = group.children.find(mesh=>mesh.material.map);
+  labels.material.map.dispose();
+  labels.material.dispose();
+  const geometries = new Set();
+  for (const mesh of group.children) {
+    if (mesh.isInstancedMesh) mesh.dispose();
+    else geometries.add(mesh.geometry);
+  }
+  for (const geometry of geometries) geometry.dispose();
+}
+
+// Reuse a perforated section across the full channel. The openings pass
+// through the backplate so the room and cables can be seen from either side.
+function managerPanel() {
+  const panel=new THREE.Shape();
+  panel.moveTo(-98,-65);
+  panel.lineTo(98,-65);
+  panel.lineTo(98,65);
+  panel.lineTo(-98,65);
+  panel.closePath();
+  for (const x of [-48,48]) {
+    const hole=new THREE.Path();
+    hole.absarc(x,17,24,0,Math.PI,false);
+    hole.absarc(x,-17,24,Math.PI,Math.PI*2,false);
+    hole.closePath();
+    panel.holes.push(hole);
+  }
+  return new THREE.ExtrudeGeometry(panel,{depth:3,curveSegments:8,bevelEnabled:false});
+}
+const perforated=managerPanel();
+
+const sideFastener=cylinder.clone().rotateY(Math.PI/2);
+
+export function cableManager({width,depth,height:h},mounts=[]) {
+  const {add,box,disk,finish}=builder();
+  const steel=0x242933, edge=0x343a44, front=depth/2, back=-front;
+  // A folded side strip meets each adjacent post. Screw heads face into
+  // the channel and stay within the manager's floor footprint.
+  for (const {side,z,height} of mounts) {
+    const edgeX=side*width/2;
+    box(edgeX-side*4,height/2,z,8,height-32,18,steel);
+    for (const fraction of [.08,.36,.64,.92]) {
+      const y=height*fraction;
+      add(sideFastener,black,edgeX-side*9,y,z,2,15,15);
+      add(sideFastener,0x7e8790,edgeX-side*11,y,z,3,10,10);
+      box(edgeX-side*12.6,y,z,0.6,6,1.5,black);
+    }
+  }
+  const covered=width===120;
+  if (covered) {
+    box(0,h/2,back+2,width-4,h,4,steel);
+    box(0,h/2,front-10,width-10,h-32,9,black);
+    box(0,h/2,front-5,width-14,h-40,6,edge);
+    box(-32,h/2,front-1.6,23,68,1,0x636873);
+    box(-32,h/2,front-1,20,65,1,black);
+    box(-37,h/2,front-0.5,4,57,1,0x49515b);
+  } else {
+    const count=Math.max(1,Math.round(h/(3*pitch))), step=h/count;
+    for (let i=0;i<count;i++) {
+      const y=step*(i+.5);
+      add(perforated,steel,0,y,back,1,step/130,1);
+      disk(0,y,back+4,3,2,0x68717a);
+    }
+  }
+  for (const side of [-1,1]) {
+    const x=side*(width/2-4);
+    box(x,h/2,back+12,7,h,24,steel);
+    for (let y=30;y<h-25;y+=pitch) {
+      box(x,y,-7,6,13,depth-18,steel);
+      box(x-side*5,y,front-19,16,26,6,edge);
+      box(x-side*11,y,front-26,4,22,10,steel);
+    }
+    const y=side===1?h-8:8;
+    box(0,y,0,width,16,depth,steel);
+    for (const sign of [-1,1]) disk(sign*(width/2-11),y,front-1,3,2,0x66707c);
+  }
+  return finish();
+}

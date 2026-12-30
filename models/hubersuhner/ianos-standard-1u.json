@@ -1,0 +1,35 @@
+{
+  "brand": "HUBER+SUHNER",
+  "model": "IANOS Standard 1U",
+  "name": "IANOS 1U",
+  "type": "6 double bays · LC/APC",
+  "width": 482,
+  "depth": 328,
+  "height": 44,
+  "sockets": [],
+  "source": "https://www.hubersuhner.com/en/shop/product/fiber-cable-management/chassis/85102690/ianos-standard-chassis-1u",
+  "moduleSource": "https://www.hubersuhner.com/en/shop/product/fiber-cable-management/modules/85247274/ianos-double-ribbon-splice-module-12xsm-lcd-apc-g-657-a2-ns-tia-hs-inkl",
+  "units": 1,
+  "module": {
+    "name": "Double modules",
+    "type": "12 × LC/APC duplex",
+    "fibres": 24,
+    "labelLimit": 16,
+    "tagDepth": 38,
+    "bays": [
+      {"name": "Top left", "x": -108, "y": 13.6},
+      {"name": "Top right", "x": 108, "y": 13.6},
+      {"name": "Middle left", "x": -108, "y": 0},
+      {"name": "Middle right", "x": 108, "y": 0},
+      {"name": "Bottom left", "x": -108, "y": -13.6},
+      {"name": "Bottom right", "x": 108, "y": -13.6}
+    ]
+  },
+  "geometry": {
+    "kind": "modular",
+    "pairs": 12,
+    "spacing": 14.8,
+    "latch": "#17448d",
+    "adapter": "#21834a"
+  }
+}

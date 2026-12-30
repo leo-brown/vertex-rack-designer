@@ -1,0 +1,16 @@
+{
+  "brand": "Copper",
+  "model": "24-port coupling panel",
+  "name": "24-port coupler",
+  "type": "RJ45 feed-through",
+  "width": 443,
+  "depth": 35,
+  "height": 44,
+  "sockets": [],
+  "units": 1,
+  "geometry": {
+    "kind": "coupler",
+    "count": 24,
+    "spacing": 17.8
+  }
+}

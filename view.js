@@ -3,7 +3,8 @@ import {cameraMemory} from './navigation.js';
 import * as THREE from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
 import {frame, equipment, disposeFrame, moduleLabels, setStatusLight} from './models.js';
-import {devices, deviceFor, frameHeight, baseHeight, pitch, centreY, span, mountingPlane, isComms, footMargin} from './rack.js';
+import {devices,deviceFor} from './catalog.js';
+import {frameHeight, baseHeight, pitch, centreY, span, mountingPlane, isComms, footMargin} from './rack.js';
 
 function bounds(rack) {
   const overhang = isComms(rack) || rack.openRear ? rack.items.reduce((most, item)=>
@@ -61,7 +62,7 @@ function paintPreview(card,entry) {
     scene.add(structure);
     const objects = rack.items.map(item=>{
       const model = equipment(item.type,item).clone();
-      if (item.type==='olt') setStatusLight(model,item.statusLed);
+      if (devices[item.type].status) setStatusLight(model,item.statusLed);
       model.position.set(0,centreY(item),mountingPlane(rack));
       scene.add(model);
       return model;
@@ -256,8 +257,8 @@ export function createView(canvas, select) {
       const mesh = equipment(item.type,item).clone();
       mesh.position.set(0,centreY(item),front);
       mesh.userData.u = item.u;
-      if (item.modules) moduleLabels(mesh,item.modules);
-      if (item.type==='olt') {
+      if (item.modules) moduleLabels(mesh,item.modules,devices[item.type].module);
+      if (devices[item.type].status) {
         setStatusLight(mesh,item.statusLed);
         if (item.statusLed==='flashing') flashing.push(mesh);
       }

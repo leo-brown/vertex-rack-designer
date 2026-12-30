@@ -1,0 +1,39 @@
+{
+  "brand": "MikroTik",
+  "model": "CCR2216-1G-12XS-2XQ",
+  "name": "CCR2216",
+  "type": "Cloud Core Router",
+  "width": 443,
+  "depth": 367,
+  "height": 44,
+  "sockets": [173, 110],
+  "source": "https://mikrotik.com/product/ccr2216_1g_12xs_2xq",
+  "units": 1,
+  "geometry": {
+    "kind": "network",
+    "body": "#d9dce0",
+    "face": "#e6e7e9",
+    "ink": "#202936",
+    "cover": "slotted",
+    "ports": [
+      {"kind": "optic", "x": [-197, -171], "y": -9, "width": 20, "labels": [1, 2]},
+      {"kind": "stack", "x": [-144, -122.5, -101, -79.5, -58, -36.5], "y": 7, "width": 14},
+      {"kind": "RJ45", "x": [-9], "y": 7, "width": 15, "labels": ["Console"], "labelY": 16},
+      {"kind": "RJ45", "x": [-9], "y": -7, "width": 15, "labels": ["Mgmt"], "labelY": 16}
+    ],
+    "vents": "chevrons",
+    "reset": [5, -8],
+    "labels": [["$brand", 185, 6, 9, true], ["$model", 181, -3, 3.5]],
+    "rear": {"fans": "round-tray", "centres": [-29, 40, 108, 176], "supply": "perforated", "bail": true, "labelY": 17},
+    "ledColumn": {
+      "x": 12,
+      "y": 7,
+      "labelX": 22,
+      "font": 2.8,
+      "radius": 1.6,
+      "z": 0.7,
+      "colors": ["#4fa993", "#9b575a", "#536273", "#5b99c9"],
+      "labels": ["USER", "FAULT", "PWR 2", "PWR 1"]
+    }
+  }
+}

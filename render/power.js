@@ -1,0 +1,76 @@
+import {black,metal,ears,labels} from './parts.js';
+
+export function powerUnit(b,device) {
+  const {displayX,title,fans,outlets,batteryX,buttons,display}=device.geometry;
+  const ups=displayX!==undefined;
+  const {box,disk,group} = b;
+  const graphite = 0x28292c, bezel = 0x121317, z = -device.depth;
+  ears(b,device.height,graphite,device.units);
+  box(0,0,z/2,device.width,device.height,device.depth,graphite);
+  for (const side of [-1,1]) {
+    box(side*220,0,-9,4,85,18,graphite);
+    box(0,side*41,8,438,4,16,graphite);
+    box(side*217,0,8,4,78,16,graphite);
+  }
+  box(0,0,7,430,78,14,0x090b0f);
+  // Staggered slats and chevrons across the ventilated front cover.
+  for (let row=-6;row<=6;row++) {
+    const y = row*6;
+    for (let col=0;col<34;col++) {
+      const x = -208+col*12.4+(row%2)*3;
+      if (ups && Math.abs(x-displayX)<43) continue;
+      box(x,y,16,7,1.8,4,0x404147);
+      for (const side of [-1,1]) box(x+side*4.9,y+1.45,16,4.6,1.2,3.5,0x393b41,side*0.78);
+    }
+  }
+  box(-163,0,18,77,18,3,bezel);
+  labels(group,19.6,false,'#f0f2f4',text=>text(device.brand.toUpperCase(),-163,0,11,true));
+  if (ups) {
+    const x=displayX;
+    box(x,0,17,78,75,10,0x111115);
+    box(x,7,22,57,34,2,0x615e60);
+    box(x,7,23.2,54,31,1,0xd4dfff);
+    disk(x-23,29,22.3,1.6,0.8,0x33e355);
+    disk(x-10,29,22.3,1.6,0.8,0x265c32);
+    const buttonX=i=>x+(i-(buttons.length-1)/2)*13;
+    buttons.forEach((_,i)=>box(buttonX(i),-28,23,12,7,4,0x55555b));
+    labels(group,24,false,'#33477c',text=>{
+      for (const [label,y,size] of display) text(label,x,y,size,true);
+    });
+    labels(group,25.2,false,'#f1f3f7',text=>{
+      text(title,x,-17,7,true);
+      buttons.forEach((key,i)=>text(key,buttonX(i),-28,3.6,true));
+    },86);
+    for (const centre of fans) {
+      disk(centre,0,z-1,32,2,black);
+      for (let i=0;i<12;i++) {
+        const a = i*Math.PI/6;
+        box(centre+Math.cos(a)*18,Math.sin(a)*18,z-2.5,23,7,1,0x363940,a+0.45);
+      }
+      disk(centre,0,z-3.5,10,1,metal);
+      for (let i=-5;i<=5;i++) box(centre,i*5,z-5,2*Math.sqrt(32*32-25*i*i),1.1,2,metal);
+    }
+    const [input] = device.sockets;
+    box(input,0,z-2,35,27,4,black);
+    box(input,0,z-4,29,20,2,0x282932);
+    for (const side of [-1,0,1]) box(input+side*9,side===0?4:-3,z-7,5,1.5,5,metal);
+    for (const py of [17,-17]) for (const px of outlets) {
+      box(px,py,z-2,29,24,4,py>0?black:0xa02c34);
+      box(px,py,z-4,22,15,2,0x35363c);
+      for (const side of [-1,0,1]) box(px+side*7,py+(side===0?3:-2),z-5,2,6,1,black);
+    }
+    box(185,0,z-2,35,29,5,black);
+    for (const side of [-1,0,1]) box(185+side*9,side===0?5:-3,z-5,6,2,1,0x49494d);
+  } else {
+    box(155,0,18,90,16,3,bezel);
+    labels(group,19.6,false,'#e5e8ea',text=>text(title,155,0,7,true));
+    for (let i=0;i<36;i++) box(-191+7*i,0,z-0.5,3,47,1,black);
+  }
+  const link = batteryX ?? device.sockets[0];
+  box(link,0,z-3,30,28,6,black);
+  for (const side of [-1,1]) {
+    box(link+side*6,0,z-7,11,16,4,side<0 ? 0x983537 : 0x62656a);
+    disk(link+side*6,0,z-9,3.2,1,black);
+  }
+  labels(group,z-4.5,true,'#e5e8ea',text=>text('BATTERY',-link,18,3.8,true));
+}

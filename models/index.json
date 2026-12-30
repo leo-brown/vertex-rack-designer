@@ -1,0 +1,29 @@
+{
+  "frame": {
+    "filler": "blank",
+    "pitch": 44.45,
+    "fixingX": 232.55,
+    "fixingY": 15.875,
+    "twoPost": {"width": 500, "postDepth": 76, "earProjection": 75, "earThickness": 4, "footThickness": 8},
+    "defaults": {"style": "four-post", "units": 42, "width": 600, "depth": 800, "inset": 42},
+    "limits": {"units": [1, 60], "width": [500, 1200], "depth": [200, 1500], "inset": [0, 200]}
+  },
+  "devices": {
+    "olt": "ubiquiti/uf-olt.json",
+    "router": "mikrotik/ccr2216-1g-12xs-2xq.json",
+    "ccr2004": "mikrotik/ccr2004-16g-2s-plus.json",
+    "ccr2004Fibre": "mikrotik/ccr2004-1g-12s-plus-2xs.json",
+    "switch": "mikrotik/crs326-24s-plus-2q-plus-rm.json",
+    "crs518": "mikrotik/crs518-16xs-2xq-rm.json",
+    "copperSwitch": "mikrotik/crs326-24g-2s-plus-rm.json",
+    "rs822rp": "synology/rs822rp.json",
+    "ups": "salicru/slc-3000-twin-rt3.json",
+    "battery": "salicru/twin-rt3-ebm.json",
+    "coupler": "generic/copper-coupler.json",
+    "ianos": "hubersuhner/ianos-standard-1u.json",
+    "fibre": "generic/fibre-lc.json",
+    "fibreApc": "generic/fibre-lc-apc.json",
+    "brush": "generic/brush.json",
+    "blank": "generic/blank.json"
+  }
+}

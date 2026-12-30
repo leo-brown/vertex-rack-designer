@@ -1,0 +1,60 @@
+{
+  "brand": "MikroTik",
+  "model": "CCR2004-1G-12S+2XS",
+  "name": "CCR2004-1G-12S+2XS",
+  "type": "12 × SFP+ · 2 × SFP28",
+  "width": 443,
+  "depth": 224,
+  "height": 44,
+  "sockets": [190, 110],
+  "socketY": -2,
+  "source": "https://mikrotik.com/product/ccr2004_1g_12s_2xs",
+  "units": 1,
+  "variantGroup": "CCR2004",
+  "geometry": {
+    "kind": "network",
+    "body": "#d9dce0",
+    "face": "#e6e7e9",
+    "ink": "#202936",
+    "cover": "ribs",
+    "ports": [
+      {"kind": "optic", "x": [-201], "y": -7, "width": 14},
+      {"kind": "optic", "x": [-201], "y": 7, "width": 14},
+      {
+        "kind": "SFP+",
+        "x": [-181, -161.2, -141.4, -121.6, -101.8, -82, -62.2, -42.4, -22.6, -2.8, 17, 36.8],
+        "y": -9,
+        "width": 14,
+        "indicatorSize": 3,
+        "font": 2.6,
+        "indicatorFont": 2.2
+      },
+      {"kind": "RJ45", "x": [62], "y": 8, "width": 15},
+      {"kind": "RJ45", "x": [62], "y": -8, "width": 15}
+    ],
+    "reset": [75, -10, 1.8, 0.5],
+    "vents": "diagonal",
+    "labels": [
+      ["25G 1", -201, -16, 3],
+      ["25G 2", -201, 15, 3],
+      ["CONSOLE", 79, 10, 2.6],
+      ["MGMT / BOOT", 62, -18, 2.6],
+      ["RES", 75, -17, 2.4],
+      ["Cloud Core Router", 194, 14, 5.3, true],
+      ["$model", 200, 8, 3],
+      ["$brand", 201, -13, 7, true]
+    ],
+    "rear": {"fans": "hex", "centres": [-165, 52], "heatsink": true, "supply": "fixed", "bail": true, "labelY": 17},
+    "ledColumn": {
+      "x": 83,
+      "labelX": 91,
+      "colors": ["#678451", "#984f45", "#3478aa", "#3478aa"],
+      "y": 4,
+      "font": 2.5,
+      "radius": 1.55,
+      "z": 0.6,
+      "depth": 1.3,
+      "labels": ["USER", "FAULT", "PWR 2", "PWR 1"]
+    }
+  }
+}

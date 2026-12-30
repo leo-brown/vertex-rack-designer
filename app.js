@@ -1,7 +1,8 @@
 import {fragment,navigation,initialPage} from './navigation.js';
 import {setupRooms} from './room-editor.js';
 import {openWorkspace} from './workspace.js';
-import {devices, growRack, deviceFor, setOltPower, statusModes, defaultStatus, newRack, span, usedUnits, unitRange, limits, clearance, isComms, commsWidth, postDepth, footMargin, setModule, moduleLabelLimit, validate, freeUnit, insert, move, readLayout} from './rack.js';
+import {devices,deviceFor,defaultDevice,variantsFor} from './catalog.js';
+import {growRack, setSecondPsu, newRack, span, usedUnits, unitRange, limits, clearance, isComms, commsWidth, postDepth, footMargin, setModule, validate, freeUnit, insert, move, readLayout} from './rack.js';
 import {graphics} from './graphics.js';
 
 const $ = id => document.getElementById(id);
@@ -15,7 +16,7 @@ if (storage) start(storage);
 function start(storage) {
 const mm = n => n.toLocaleString('en-GB') + ' mm';
 const styleName = rack => isComms(rack) ? '2-post comms' : '4-post standard';
-let racks = [newRack()], index = 0, selected = null, socket = null, type = 'olt';
+let racks = [newRack()], index = 0, selected = null, socket = null, type = defaultDevice;
 let creating = false, view, loadingView, stopCards, pendingMode='iso';
 let rackIds=[], rooms=[], designer, returnRoom;
 let appearance='colour';
@@ -91,36 +92,45 @@ function fit() {
 
 function moduleTotal() {
   const count = current().modules.filter(label=>label!==null).length;
-  $('module-total').textContent = count+' / 6 · '+(count*24)+'F';
+  const {bays,fibres}=devices[current().type].module;
+  $('module-total').textContent = count+' / '+bays.length+' · '+(count*fibres)+'F';
 }
 
 // Keep the input nodes in place so typing and tabbing do not interrupt the camera or focus.
-for (const [i,position] of ['Top left','Top right','Middle left','Middle right','Bottom left','Bottom right'].entries()) {
-  const bay = document.createElement('div');
-  const label = document.createElement('label');
-  const fitted = document.createElement('input');
-  fitted.type = 'checkbox';
-  const text = document.createElement('input');
-  text.type = 'text';
-  text.maxLength = moduleLabelLimit;
-  text.setAttribute('aria-label',position+' module label');
-  label.append(fitted,position);
-  bay.append(label,text);
-  $('bays').append(bay);
-  function updateModule(event) {
-    racks[index] = setModule(rack(),selected,i,fitted.checked ? text.value : null);
-    save();
-    moduleTotal();
-    if (event?.target===text) view?.updateLabels(current());
-    else view?.update(rack(),selected,socket);
+function showBays(device) {
+  const bays=$('bays');
+  if (bays.dataset.model===current().type) return;
+  bays.dataset.model=current().type;
+  bays.replaceChildren();
+  $('module-title').textContent=device.module.name;
+  $('module-spec').textContent=device.module.type+' ↗';
+  for (const [i,{name:position}] of device.module.bays.entries()) {
+    const bay = document.createElement('div');
+    const label = document.createElement('label');
+    const fitted = document.createElement('input');
+    fitted.type = 'checkbox';
+    const text = document.createElement('input');
+    text.type = 'text';
+    text.maxLength = device.module.labelLimit;
+    text.setAttribute('aria-label',position+' module label');
+    label.append(fitted,position);
+    bay.append(label,text);
+    $('bays').append(bay);
+    function updateModule(event) {
+      racks[index] = setModule(rack(),selected,i,fitted.checked ? text.value : null);
+      save();
+      moduleTotal();
+      if (event?.target===text) view?.updateLabels(current());
+      else view?.update(rack(),selected,socket);
+    }
+    fitted.onchange = ()=>{
+      text.disabled = !fitted.checked;
+      text.placeholder = fitted.checked ? 'Label' : 'Empty';
+      if (!fitted.checked) text.value = '';
+      updateModule();
+    };
+    text.oninput = updateModule;
   }
-  fitted.onchange = ()=>{
-    text.disabled = !fitted.checked;
-    text.placeholder = fitted.checked ? 'Label' : 'Empty';
-    if (!fitted.checked) text.value = '';
-    updateModule();
-  };
-  text.oninput = updateModule;
 }
 
 function render() {
@@ -151,13 +161,22 @@ function render() {
   if (item) {
     const device = deviceFor(item);
     $('model').textContent = device.brand+' '+device.model;
-    $('variant-field').hidden = !variants.includes(item.type);
-    $('ccr-variant').value = item.type;
+    const variants=variantsFor(device);
+    $('variant-field').hidden = !variants.length;
+    if (variants.length) {
+      $('variant-name').textContent=device.variantGroup+' variant';
+      $('variant').replaceChildren(...variants.map(id=>new Option(devices[id].model,id)));
+      $('variant').value=item.type;
+    }
     $('device-label').value = item.label || '';
-    $('status-field').hidden = item.type!=='olt';
-    if (item.type==='olt') $('olt-status').value = item.statusLed ?? defaultStatus;
+    $('status-field').hidden = !device.status;
+    if (device.status) {
+      $('status-led').replaceChildren(...Object.entries(device.status.modes).map(([value,label])=>new Option(label,value)));
+      $('status-led').value=item.statusLed ?? device.status.default;
+    }
     $('module-editor').hidden = !item.modules;
     if (item.modules) {
+      showBays(device);
       $('module-spec').href = device.moduleSource;
       moduleTotal();
       item.modules.forEach((label,i)=>{
@@ -169,6 +188,7 @@ function render() {
       });
     }
     $('depth').textContent = mm(device.depth);
+    $('mount-warning').textContent = device.mountWarning ?? '';
     $('mount-warning').hidden = !device.fourPost || !isComms(r);
     const margin = isComms(r) || r.openRear ? footMargin(r,device) : clearance(r)-device.depth;
     $('clearance-label').textContent = isComms(r) ? (margin<0 ? 'Past rear of feet' : 'To rear of feet') :
@@ -181,14 +201,15 @@ function render() {
     if (device.source) $('spec').href = device.source;
     else $('spec').removeAttribute('href');
     $('power-title').hidden = $('power').hidden = !device.sockets.length;
-    $('olt-power').hidden = item.type!=='olt';
-    if (item.type==='olt') {
-      const olts = r.items.filter(part=>part.type==='olt');
-      const fitted = olts.filter(part=>part.secondPsu).length;
+    $('optional-power').hidden = device.optionalSocket===undefined;
+    if (device.optionalSocket!==undefined) {
+      const matching = r.items.filter(part=>part.type===item.type);
+      const fitted = matching.filter(part=>part.secondPsu).length;
       $('second-psu').checked = !!item.secondPsu;
-      $('fit-all-psus').hidden = olts.length<2 || fitted===olts.length;
-      $('psu-count').hidden = olts.length<2;
-      $('psu-count').textContent = fitted+' of '+olts.length+' OLT8s with dual AC power';
+      $('fit-all-psus').hidden = matching.length<2 || fitted===matching.length;
+      $('fit-all-psus').textContent = 'Fit second AC PSU to all '+device.name+' units';
+      $('psu-count').hidden = matching.length<2;
+      $('psu-count').textContent = fitted+' of '+matching.length+' with dual AC power';
     }
     $('power').replaceChildren(...device.sockets.map((x,i)=>{
       const el = button(device.inlet || 'PSU '+(i+1)+' · IEC C14',()=>{
@@ -311,7 +332,7 @@ function currentPage() {
   if (!$('gallery').hidden) return '#projects';
   return fragment('rack',rackIds[index],view?.mode || pendingMode,{
     u:selected, socket, style:appearance==='colour'?null:appearance, grid:$('grid').checked?null:0,
-    library:type==='olt'?null:type, room:returnRoom?.id,from:returnRoom?.mode,
+    library:type===defaultDevice?null:type, room:returnRoom?.id,from:returnRoom?.mode,
     roomGrid:returnRoom?.grid===false?0:null,roomLabels:returnRoom?.labels===false?0:null
   });
 }
@@ -328,7 +349,7 @@ function restorePage(page) {
   if (roomPage) {
     designer.open(page.id-1,page.place-1,page.mode,page);
   } else if (rackPage) {
-    openRack(rackIds.indexOf(page.id),{...page,library:page.library || 'olt'});
+    openRack(rackIds.indexOf(page.id),{...page,library:page.library || defaultDevice});
   } else showGallery();
 }
 
@@ -345,7 +366,7 @@ function showStyle(event) {
   $('plates-field').hidden = $('open-field').hidden = comms;
   $('inset-field').hidden = form.inset.disabled = comms;
   $('style-hint').textContent = comms
-    ? 'A 500 mm base sits flush with the posts for side cable managers. The fixed 2U base and 1U header are outside the usable height.'
+    ? 'A '+commsWidth+' mm base sits flush with the posts for side cable managers. The fixed 2U base and 1U header are outside the usable height.'
     : 'Front and rear rails are set in equally from the frame edges.';
   $('error').textContent = '';
 }
@@ -470,7 +491,11 @@ for (const [id,device] of Object.entries(devices)) {
   });
   el.dataset.device = id;
   el.setAttribute('aria-pressed',id===type);
-  el.innerHTML = `<canvas width="310" height="130" aria-hidden="true"></canvas><span><small>${device.brand}</small><strong>${device.name}</strong><small>${device.type}</small></span>`;
+  el.innerHTML = '<canvas width="310" height="130" aria-hidden="true"></canvas><span><small></small><strong></strong><small></small></span>';
+  const [brand,name,description]=el.lastChild.children;
+  brand.textContent=device.brand;
+  name.textContent=device.name;
+  description.textContent=device.type;
   $('catalog').append(el);
 }
 $('unit').oninput = fit;
@@ -485,11 +510,9 @@ $('move').onsubmit = event=>{
   try { apply(move(rack(),selected,u),u); }
   catch (error) { notify(error.message); }
 };
-const variants=['ccr2004','ccr2004Fibre'];
-for (const id of variants) $('ccr-variant').add(new Option(devices[id].model,id));
-$('ccr-variant').onchange = event=>{
+$('variant').onchange = event=>{
   const item=current(), type=event.target.value;
-  if (!variants.includes(item?.type) || !variants.includes(type)) return;
+  if (!item || !variantsFor(devices[item.type]).includes(type)) return;
   try {
     const items=rack().items.map(part=>part===item ? {...part,type} : part);
     apply(validate({...rack(),items}),selected);
@@ -509,15 +532,13 @@ $('device-label').onchange = event=>{
   event.target.value = label;
   save();
 };
-for (const [value,label] of Object.entries(statusModes))
-  $('olt-status').add(new Option(label,value));
-$('olt-status').onchange = event=>{
+$('status-led').onchange = event=>{
   current().statusLed = event.target.value;
   save();
   view?.update(rack(),selected,socket);
 };
-$('second-psu').onchange = event=>apply(setOltPower(rack(),selected,event.target.checked),selected);
-$('fit-all-psus').onclick = ()=>apply(setOltPower(rack(),null,true),selected);
+$('second-psu').onchange = event=>apply(setSecondPsu(rack(),selected,event.target.checked),selected);
+$('fit-all-psus').onclick = ()=>apply(setSecondPsu(rack(),null,true,current().type),selected);
 $('remove').onclick = ()=>apply({...rack(),items:rack().items.filter(item=>item.u!==selected)});
 for (const [id,mode] of [['inspect','detail'],['face','face']]) {
   $(id).onclick = ()=>{

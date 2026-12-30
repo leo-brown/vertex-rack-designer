@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="style.css">
   <link rel="modulepreload" href="workspace.js">
   <link rel="modulepreload" href="navigation.js">
+  <link rel="preload" href="models/index.json" as="fetch" crossorigin>
+  <link rel="modulepreload" href="catalog.js">
   <link rel="modulepreload" href="rack.js">
   <link rel="modulepreload" href="room.js">
   <link rel="modulepreload" href="room-editor.js">
@@ -122,28 +124,28 @@
       <section id="inspection" hidden>
         <h2>Selected device</h2>
         <h3 id="model"></h3>
-        <label class="device-label" id="variant-field" hidden>CCR2004 variant<select id="ccr-variant"></select></label>
+        <label class="device-label" id="variant-field" hidden><span id="variant-name"></span><select id="variant"></select></label>
         <label class="device-label">Device label<input id="device-label" maxlength="40" placeholder="Optional"></label>
         <div class="heading"><button class="link" id="face">View front</button><button class="link" id="inspect">View rear</button></div>
-        <label id="status-field" class="device-label" hidden>Status LED<select id="olt-status"></select></label>
+        <label id="status-field" class="device-label" hidden>Status LED<select id="status-led"></select></label>
         <div id="module-editor" hidden>
-          <div class="heading"><h3>Double modules</h3><span id="module-total"></span></div>
-          <a id="module-spec" target="_blank" rel="noopener">12 × LC/APC duplex ↗</a>
+          <div class="heading"><h3 id="module-title"></h3><span id="module-total"></span></div>
+          <a id="module-spec" target="_blank" rel="noopener"></a>
           <div id="bays"></div>
         </div>
         <div class="dimensions"><span>Chassis depth</span><strong id="depth"></strong></div>
         <div class="dimensions"><span id="clearance-label">Rear clearance</span><strong id="clearance"></strong></div>
-        <p id="mount-warning" hidden>Synology specifies a four-post rack for this NAS. Check the support hardware on this two-post frame.</p>
+        <p id="mount-warning" hidden></p>
         <form id="move">
           <label id="move-label" for="destination">Position</label>
           <div class="stepper">U<input id="destination" type="number" min="1" required></div>
           <button>Move</button>
         </form>
         <h3 id="power-title">Rear power</h3>
-        <div id="olt-power" hidden>
+        <div id="optional-power" hidden>
           <label><input type="checkbox" id="second-psu"> Second AC power supply</label>
           <p id="psu-count"></p>
-          <button class="link" id="fit-all-psus">Fit second AC PSU to all OLT8s</button>
+          <button class="link" id="fit-all-psus"></button>
         </div>
         <div id="power"></div>
         <div class="heading"><a target="_blank" rel="noopener" id="spec">Specifications ↗</a><button class="link danger" id="remove">Remove</button></div>

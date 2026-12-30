@@ -1,0 +1,42 @@
+{
+  "brand": "MikroTik",
+  "model": "CRS326-24G-2S+RM",
+  "name": "CRS326-24G",
+  "type": "24 × RJ45 · 2 × SFP+",
+  "width": 443,
+  "depth": 144,
+  "height": 44,
+  "sockets": [-202],
+  "inlet": "DC jack",
+  "source": "https://mikrotik.com/product/CRS326-24G-2SplusRM",
+  "units": 1,
+  "geometry": {
+    "kind": "network",
+    "body": "#d9dce0",
+    "face": "#e6e7e9",
+    "ink": "#202936",
+    "cover": "slotted",
+    "ports": [
+      {
+        "kind": "RJ45-pair",
+        "x": [-200, -182.4, -164.8, -147.2, -124.6, -107, -89.4, -71.8, -49.2, -31.6, -14, 3.6],
+        "y": 7.6,
+        "width": 15
+      },
+      {"kind": "stack", "x": [32], "y": 7, "width": 14},
+      {"kind": "RJ45", "x": [72], "y": 0, "width": 15, "labels": ["Console"]}
+    ],
+    "reset": [108, 0, 1.8, 0.8],
+    "powerLight": [98, 0],
+    "labels": [
+      ["PoE in", -214, 0, 3],
+      ["SFP+", 48, 0, 4],
+      ["PWR", 98, -6, 3],
+      ["RES", 108, -6, 3],
+      ["$brand", 166, 8, 10, true],
+      ["Cloud Router Switch", 166, -3, 5.4, true],
+      ["$model", 166, -12, 4.6]
+    ],
+    "rear": {"supply": "barrel", "vents": [-145, 96]}
+  }
+}

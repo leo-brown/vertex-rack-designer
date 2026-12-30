@@ -1,4 +1,5 @@
-import {frameHeight,footMargin,devices,isComms,commsWidth,mountingPlane} from './rack.js';
+import {devices} from './catalog.js';
+import {frameHeight,footMargin,isComms,commsWidth,mountingPlane} from './rack.js';
 
 export const faces = ['Towards entrance','Right','Towards far wall','Left'];
 export const newRoom = name=>({name,width:5000,depth:4000,height:2700,places:[]});

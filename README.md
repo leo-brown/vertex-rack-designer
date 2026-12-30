@@ -4,7 +4,7 @@ A standalone fork of [Vertex](https://github.com/leo-brown/vertex) for planning 
 
 ## Run a shared workspace
 
-Use PHP 8.2+ with PDO MySQL and MariaDB on an HTTPS host. Deploy the root HTML, CSS, JavaScript, `vendor/` and `workspace.php`. Keep configuration, backups and SQL outside the web root.
+Use PHP 8.2+ with PDO MySQL and MariaDB on an HTTPS host. Deploy the root HTML, CSS, JavaScript, `models/`, `render/`, `vendor/` and `workspace.php`. Keep configuration, backups and SQL outside the web root.
 
 1. Create a private database and load [schema.sql](schema.sql). Give the app SELECT and INSERT on `revisions`, plus SELECT, INSERT, UPDATE and DELETE on `browsers`. The default is a local Unix socket and a dedicated system and MariaDB user named `vertexrack` with socket authentication. Alternatively supply `RACK_DSN`, `RACK_USER` and `RACK_PASSWORD` to the PHP process and CLI outside the web root.
 2. Use a dedicated PHP-FPM pool and serve the endpoint from the same origin. Disable caching for the endpoint. Check that a direct unauthenticated request receives HTTP 403.
@@ -49,6 +49,30 @@ Choose **New room** in Projects and enter the floor dimensions and ceiling heigh
 - Overlapping footprints, out-of-bounds placements and frames taller than the ceiling are rejected. Rear chassis projections produce warnings. These checks exclude service clearance, connectors and cable bends.
 - Export the room and each linked rack separately for backup. A room file references racks by project name. When restoring individual files to an empty workspace, import the racks first, making sure each referenced name occurs exactly once, then import the room.
 
+## Maintaining the equipment library
+
+Each device has a JSON file under [models/](models/). The [index](models/index.json) maps saved device IDs to those files in library order and defines the shared rack dimensions. Keep those IDs stable when moving files or correcting model names. Rack layouts store an ID and instance options such as a label or fitted modules. Keep site names, actual installations and layout backups outside the public library.
+
+To add equipment that uses an existing shape, copy a similar model into its manufacturer's folder, edit the JSON and register a new ID in the index. Run `node --test tests/*.test.js` with Node.js 22 or later. No dependency installation is required. The tests build every model and round-trip it through a rack layout.
+
+| Where to edit | What it controls |
+| --- | --- |
+| [Device file](models/ubiquiti/uf-olt.json) | Name, dimensions in mm, occupied units, sources, power sockets, optional hardware and geometry |
+| [Network example](models/mikrotik/ccr2004-16g-2s-plus.json) | Port banks, legends, indicators, fan layout, PSU style and variant group |
+| [Modular example](models/hubersuhner/ianos-standard-1u.json) | Bay coordinates, label limit and fibre count per module |
+| [Catalogue loader](catalog.js) | Reads definitions and resolves fitted options |
+| [Rack logic](rack.js) | Validates and positions equipment |
+| [Renderer dispatch](models.js) and [render/](render/) | Cache geometry and draw shared components. Add a renderer for a new kind of shape. |
+
+The origin is the centre of the front mounting plane. Looking at the front, positive X points right and positive Y points up. The chassis extends towards negative Z. Socket positions are X coordinates in that same frame. Network port banks list their X coordinates from the front. Printed labels use `[text, x, y, fontSize, bold, colour]`, with the final two fields optional.
+
+The source tree runs as served. To reduce HTTP requests in production, create a packed index in a **separate deployment directory**. In that directory this single file can replace the entire source catalogue. Rebuild it after editing any model.
+
+```sh
+mkdir -p dist/models
+node scripts/pack-models.js > dist/models/index.json
+```
+
 ## Equipment
 
 | Device | Chassis W × D × H (mm) | Rear power |
@@ -65,7 +89,7 @@ The [Synology RS822RP+ hardware guide](https://global.download.synology.com/down
 
 The OLT8’s left status LED is independent of its eight PON and two SFP+ indicators. Select **Off**, **Blue · Registered** (default), **Flashing blue** or **White** in the device inspector. These are simulated display settings.
 
-Select an OLT8 and use **Rear power** to fit or remove its second AC module. **Fit second AC PSU to all OLT8s** fills the spare bays in the current rack. Each fitted inlet has a separate rear view. New devices and older layouts start with one module.
+Select an OLT8 and use **Rear power** to fit or remove its second AC module. **Fit second AC PSU to all UFiber OLT8 units** fills the spare bays in the current rack. Each fitted inlet has a separate rear view. New devices and older layouts start with one module.
 
 The [Salicru SLC-3000-TWIN RT3 and 6B4BT000004 extended battery](https://www.salicru.com/catalog-en/slc-3000-twin-rt3.html) are separate 2U items (438 × 600 × 86 mm each). Select the **bottom U** of the pair for placement or moves. For example, U41 occupies U41 and U42. The display is illustrative and the rear layout is approximate.
 

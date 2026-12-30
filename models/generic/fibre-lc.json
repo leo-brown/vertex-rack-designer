@@ -1,0 +1,19 @@
+{
+  "brand": "Fibre",
+  "model": "144F patch panel",
+  "name": "144F panel",
+  "type": "72 × LC duplex",
+  "width": 443,
+  "depth": 300,
+  "height": 44,
+  "sockets": [],
+  "units": 1,
+  "geometry": {
+    "kind": "patch",
+    "adapter": "#1754a9",
+    "opening": "#092950",
+    "rows": 3,
+    "bays": 4,
+    "pairs": 6
+  }
+}

@@ -3,6 +3,7 @@ import {cameraMemory} from './navigation.js';
 import * as T from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
 import {footprint,managerMounts} from './room.js';
+import {devices} from './catalog.js';
 import {baseHeight,centreY,mountingPlane} from './rack.js';
 import {cableManager,frame,equipment,disposeFrame,setStatusLight,moduleLabels} from './models.js';
 
@@ -26,8 +27,8 @@ export function roomEquipment(rack) {
       batch.count+=mesh.count;
       batch.sources.push({mesh,offset:obj.position});
     }
-    if (item.type==='olt') setStatusLight(obj,item.statusLed);
-    if (item.modules?.some(Boolean)) moduleLabels(obj,item.modules);
+    if (devices[item.type].status) setStatusLight(obj,item.statusLed);
+    if (item.modules?.some(Boolean)) moduleLabels(obj,item.modules,devices[item.type].module);
     if (obj.children.length) group.add(obj);
   }
   const matrix=new T.Matrix4(),translation=new T.Matrix4();

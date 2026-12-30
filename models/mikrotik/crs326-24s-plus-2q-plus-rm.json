@@ -1,0 +1,44 @@
+{
+  "brand": "MikroTik",
+  "model": "CRS326-24S+2Q+RM",
+  "name": "CRS326-24S+2Q",
+  "type": "Cloud Router Switch",
+  "width": 443,
+  "depth": 200,
+  "height": 44,
+  "sockets": [190, 106],
+  "source": "https://mikrotik.com/product/crs326_24s_2q_rm",
+  "units": 1,
+  "geometry": {
+    "kind": "network",
+    "body": "#d9dce0",
+    "face": "#e6e7e9",
+    "ink": "#202936",
+    "cover": "slotted",
+    "ports": [
+      {
+        "kind": "stack",
+        "x": [-198.6, -184.1, -169.6, -155.1, -135.6, -121.1, -106.6, -92.1, -72.6, -58.1, -43.6, -29.1],
+        "y": 7,
+        "width": 12.7
+      },
+      {"kind": "stack", "x": [-4], "y": 7, "width": 19},
+      {"kind": "RJ45", "x": [21], "y": 7, "width": 15, "labels": ["Console"], "labelY": 16},
+      {"kind": "RJ45", "x": [21], "y": -7, "width": 15, "labels": ["Mgmt"], "labelY": 16}
+    ],
+    "usb": {"x": 43, "y": -5, "width": 9, "offset": 0},
+    "reset": [48, -8],
+    "labels": [["Cloud Router Switch", 187, 12, 5.1, true], ["$brand", 185, -10, 9, true], ["$model", 181, 6, 3.5]],
+    "rear": {"fans": "round", "centres": [4, 52, 114], "supply": "fixed", "bail": true, "labelY": 17},
+    "ledColumn": {
+      "x": 55,
+      "y": 7,
+      "labelX": 65,
+      "font": 2.8,
+      "radius": 1.6,
+      "z": 0.7,
+      "colors": ["#4fa993", "#9b575a", "#536273", "#5b99c9"],
+      "labels": ["USER", "FAULT", "PWR 2", "PWR 1"]
+    }
+  }
+}

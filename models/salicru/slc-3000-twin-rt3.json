@@ -1,0 +1,23 @@
+{
+  "brand": "Salicru",
+  "model": "SLC-3000-TWIN RT3",
+  "name": "TWIN RT3 UPS",
+  "type": "2U · 3 kVA",
+  "units": 2,
+  "width": 438,
+  "depth": 600,
+  "height": 86,
+  "sockets": [-190],
+  "inlet": "IEC C20 input",
+  "source": "https://www.salicru.com/catalog-en/slc-3000-twin-rt3.html",
+  "geometry": {
+    "kind": "power",
+    "displayX": 159,
+    "title": "SLC TWIN RT",
+    "fans": [-100, -26],
+    "batteryX": -151,
+    "outlets": [41, 73, 105, 137],
+    "buttons": ["ESC", "▲", "▼", "↵", "⏻"],
+    "display": [["STATUS", 15, 4], ["ONLINE", 5, 8]]
+  }
+}

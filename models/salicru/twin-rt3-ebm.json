@@ -1,0 +1,17 @@
+{
+  "brand": "Salicru",
+  "model": "TWIN RT3 EBM · 6B4BT000004",
+  "name": "RT3 battery",
+  "type": "2U · Extension module",
+  "units": 2,
+  "width": 438,
+  "depth": 600,
+  "height": 86,
+  "sockets": [183],
+  "inlet": "Battery link",
+  "source": "https://www.salicru.com/catalog-en/slc-3000-twin-rt3.html",
+  "geometry": {
+    "kind": "power",
+    "title": "TWIN RT3  ·  EBM"
+  }
+}
