@@ -25,10 +25,19 @@ export const clearance=rack=>isComms(rack) ? null : 2*mountingPlane(rack);
 export const railNames={front:'Front','front-inner':'Front inner','rear-inner':'Rear inner',rear:'Rear'};
 // Resolve the implicit front rail on older layouts.
 export const sideOf=location=>location?.side===undefined ? 'front' : location.side;
-// Return the direction of the faceplate along the rack Z axis.
-export const facing=location=>['rear','rear-inner'].includes(sideOf(location)) ? -1 : 1;
-// Omit the default rail when serialising a mounting position.
+// A rail has a natural outside face, but a device can bolt to either side.
+export const railOrientation=side=>side==='rear' || side==='rear-inner' ? 'rear' : 'front';
+export const orientationOf=item=>item?.orientation ?? railOrientation(sideOf(item));
+export const facing=item=>orientationOf(item)==='rear' ? -1 : 1;
+
+// A U and rail pair identify a slot regardless of which way the device faces.
 export const address=(u,side='front')=>side==='front' ? {u} : {u,side};
+// Keep outward-facing equipment in the original compact layout format.
+export function mount(u,side='front',orientation=railOrientation(side)) {
+  const location=address(u,side);
+  if (orientation!==railOrientation(side)) location.orientation=orientation;
+  return location;
+}
 // Match both rail and U while accepting a numeric front position.
 export const sameMount=(item,location)=>item.u===(location?.u ?? location) && sideOf(item)===sideOf(location);
 // Resolve a mounting address to the device starting there.
@@ -48,11 +57,15 @@ export function railSides(rack) {
   return innerOffset(rack) ? Object.keys(railNames) : ['front','rear'];
 }
 
-// The frame centre is z=0. Every device has its own face at local z=0
-// and extends into the rack along local -Z. A rear mount turns it 180°.
+// A two-post upright has a flange on each face. On four-post frames the
+// opposite fixing surface is one strip thickness behind the numbered face.
 export function mountZ(rack,item) {
-  const offset=sideOf(item).endsWith('-inner') ? innerOffset(rack) : 0;
-  return facing(item)*(mountingPlane(rack)-offset);
+  if (isComms(rack)) return facing(item)*mountingPlane(rack);
+  const side=sideOf(item);
+  const offset=side.endsWith('-inner') ? innerOffset(rack) : 0;
+  const reverse=orientationOf(item)!==railOrientation(side);
+  const sign=railOrientation(side)==='front'?1:-1;
+  return sign*(mountingPlane(rack)-offset-(reverse?stripThickness:0));
 }
 
 // Align the local faceplate with its rail and turn rear devices around.
@@ -63,10 +76,10 @@ export function placeModel(object,rack,item) {
   return object;
 }
 
-// Measure from the mounting face to the opposite outer rail.
-export const railDepth=(rack,item)=>mountingPlane(rack)+Math.abs(mountZ(rack,item));
+// Measure along the chassis axis, including when an inner rail faces inward.
+export const railDepth=(rack,item)=>mountingPlane(rack)+facing(item)*mountZ(rack,item);
 // Negative clearance means the device projects beyond the footprint.
-export const footMargin=(rack,device,item)=>rack.depth/2+postOffset(rack)+Math.abs(mountZ(rack,item))-device.depth;
+export const footMargin=(rack,device,item)=>rack.depth/2+facing(item)*(postOffset(rack)+mountZ(rack,item))-device.depth;
 // Allow overhang on open frames and check the rail depth otherwise.
 const fitsDepth=(rack,item,depth)=>isComms(rack) || rack.openRear || depth<=railDepth(rack,item);
 
@@ -80,7 +93,7 @@ export function batteryPair(rack,item) {
   if (!battery) return;
   const link=devices[battery.type].batteryLink;
   const ups=itemAt(rack,address(battery.u+span(battery.type),sideOf(battery)));
-  if (ups?.type===link.partner) return {battery,ups,link};
+  if (ups?.type===link.partner && facing(ups)===facing(battery)) return {battery,ups,link};
 }
 
 // A captive cord is always fitted, even with no other equipment in the rack.
@@ -126,9 +139,12 @@ export function validateMounts(rack) {
   const sides=railSides(rack), occupied=[];
   for (const item of rack.items) {
     if (!sides.includes(sideOf(item))) throw Error('Move devices off unavailable rails before changing the frame.');
+    if (item.orientation!==undefined && !['front','rear'].includes(item.orientation))
+      throw Error('Choose a front or rear orientation.');
+    if (isBay(rack) && facing(item)<0) throw Error('Distribution bay equipment must face front.');
     if (item.batteryLead!==undefined && (typeof item.batteryLead!=='boolean' ||
         !devices[item.type].batteryLink || (item.batteryLead && !batteryPair(rack,item))))
-      throw Error('A battery lead needs a compatible UPS directly above the battery on the same rails.');
+      throw Error('A battery lead needs a compatible UPS directly above the battery on the same rails facing the same way.');
     const device=devices[item.type], box=chassis(rack,item);
     const other=occupied.find(b=>intersects(b,box));
     if (other) {
@@ -138,20 +154,24 @@ export function validateMounts(rack) {
       throw Error(railNames[box.side]+' and '+railNames[other.side]+' devices overlap at U'+u+' by '+
         Number(overlap.toFixed(1))+' mm.');
     }
-    if (!fitsDepth(rack,item,device.depth))
+    if (!fitsDepth(rack,item,device.depth)) {
+      if (orientationOf(item)!==railOrientation(sideOf(item)))
+        throw Error(device.name+' needs '+device.depth+' mm. Choose another rail, flip the orientation or enable Allow chassis overhang in rack settings.');
       throw Error(device.name+' needs '+device.depth+' mm between the rails. Increase the depth or reduce the inset.');
+    }
     occupied.push(box);
   }
 }
 
 // Use the same volume test for auto-placement, explicit edits and imports.
 // An open frame permits overhang, never an intersection with another chassis.
-export function freeUnit(rack,size=1,side='front',depth=0,occupiedDepth=depth) {
+export function freeUnit(rack,size=1,side='front',depth=0,occupiedDepth=depth,orientation) {
   if (!railSides(rack).includes(side)) return null;
-  if (!fitsDepth(rack,{side},depth)) return null;
+  const location={side,orientation};
+  if (!fitsDepth(rack,location,depth) || (isBay(rack) && facing(location)<0)) return null;
   const occupied=rack.items.map(item=>chassis(rack,item));
   for (let u=rack.units-size+1;u>0;u--) {
-    const box=envelope(rack,{u,side},size,occupiedDepth);
+    const box=envelope(rack,{...location,u},size,occupiedDepth);
     if (!occupied.some(b=>intersects(b,box))) return u;
   }
   return null;

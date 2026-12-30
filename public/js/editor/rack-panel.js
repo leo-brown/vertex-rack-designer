@@ -2,7 +2,7 @@ import {adaptorName} from '../core/cassettes.js';
 import {$,button,mm,quantity} from '../ui.js';
 import {devices,variantsFor} from '../core/catalog.js';
 import {usedUnits,unitRange} from '../core/rack.js';
-import {batteryPair,span,railNames,railSides,sideOf,facing,deviceGap,footMargin,isComms,railDepth,installedDepth} from '../core/mounting.js';
+import {batteryPair,span,railNames,railSides,sideOf,orientationOf,isBay,facing,deviceGap,footMargin,isComms,railDepth,installedDepth} from '../core/mounting.js';
 
 // Rebuild the available choices and keep the previous rail if possible.
 function railPicker(id,sides,value) {
@@ -51,6 +51,13 @@ export function showContents(rack,item,select) {
   railPicker('mount-side',sides,$('mount-side').value || sideOf(item));
   railPicker('move-side',sides,sideOf(item));
   railPicker('slot-side',sides,$('mount-side').value);
+  for (const prefix of ['mount','move','slot'])
+    $(prefix+'-orientation').parentElement.hidden=isBay(rack);
+  if (isBay(rack)) $('mount-orientation').value='front';
+  const orientation=$('move-orientation');
+  orientation.value=orientationOf(item);
+  if (item?.orientation) orientation.dataset.manual='true';
+  else delete orientation.dataset.manual;
   $('usage').textContent=quantity(rack.items.length,'device');
   $('bar').replaceChildren(...sides.map(side=>usageRow(rack,side)));
 
@@ -66,6 +73,7 @@ export function showContents(rack,item,select) {
     const tag=document.createElement('span');
     tag.textContent=unitRange(part);
     if (sides.length>1) tag.append(document.createElement('br'),railNames[sideOf(part)]);
+    if (part.orientation) tag.append(document.createElement('br'),'Faces '+orientationOf(part));
     row.prepend(tag);
     list.append(row);
   }
@@ -81,7 +89,7 @@ export function showClearance(rack,item) {
   const depth=installedDepth(rack,item);
   const margin=open ? footMargin(rack,{depth},item) : railDepth(rack,item)-depth;
   let label='To '+end+(isComms(rack)?' of feet':open?' of frame':' rails');
-  if (margin<0) label=isComms(rack)?'Past rear of feet':end==='rear'?'Rear overhang':'Front overhang';
+  if (margin<0) label=isComms(rack)?'Past '+end+' of feet':end==='rear'?'Rear overhang':'Front overhang';
   if (gap<=margin) label='Gap to next chassis';
   $('clearance-label').textContent=label+(depth>device.depth?' incl. lead':'');
   $('clearance').textContent=mm(Math.abs(Math.min(gap,margin)));

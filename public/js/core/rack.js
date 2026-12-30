@@ -1,6 +1,6 @@
 import {readCables} from './cables.js';
 import {devices,frameSpec,fullChassis,bayModel} from './catalog.js';
-import {isBay,isComms,postDepth,span,pitch,clearance,address,itemAt,sameMount,sideOf,batteryPair,validateMounts} from './mounting.js';
+import {isBay,isComms,postDepth,span,pitch,clearance,mount,itemAt,sameMount,sideOf,batteryPair,validateMounts} from './mounting.js';
 export {isBay,isComms,span,pitch,position,centreY,clearance,mountingPlane,footMargin,freeUnit,commsWidth,postDepth} from './mounting.js';
 export const {limits}=frameSpec;
 
@@ -36,7 +36,7 @@ export const frameHeight = rack => isBay(rack) ? bayModel(rack).height : baseHei
 // Store the connection on the battery regardless of which end was selected.
 export function setBatteryLead(rack,location,connected) {
   const pair=batteryPair(rack,itemAt(rack,location));
-  if (!pair) throw Error('Place the matching UPS directly above the battery on the same rails.');
+  if (!pair) throw Error('Place the matching UPS directly above the battery on the same rails facing the same way.');
   const battery={...pair.battery};
   if (connected) battery.batteryLead=true;
   else delete battery.batteryLead;
@@ -153,8 +153,8 @@ function validateItem(item,units) {
 }
 
 // Initialise the model-specific bay contents before checking the new layout.
-export function insert(rack,type,u,side='front') {
-  const item={type,...address(u,side)};
+export function insert(rack,type,u,side='front',orientation) {
+  const item={type,...mount(u,side,orientation)};
   const device=devices[type];
   if (device?.module) item.modules=fullChassis(device);
   if (device?.geometry.kind==='cassette') item.cassettes=Array(device.geometry.levels).fill(null);
@@ -162,11 +162,14 @@ export function insert(rack,type,u,side='front') {
 }
 
 // Keep device settings while changing the mounting address.
-export function move(rack,from,to,side=sideOf(from)) {
+export function move(rack,from,to,side=sideOf(from),orientation) {
   const target=itemAt(rack,from);
   if (!target) throw Error('Select a mounted device.');
-  const {side:previous,...device}=target;
-  const moved={...device,...address(to,side)};
+  const {side:previous,orientation:original,...device}=target;
+  // A U-only move preserves the fixing face. A different rail defaults
+  // to its outside face unless the caller supplied a direction.
+  if (orientation===undefined && side===sideOf(target)) orientation=original;
+  const moved={...device,...mount(to,side,orientation)};
   return validate(disconnectSeparated({...rack,items:rack.items.map(item=>item===target ? moved : item)}));
 }
 
@@ -188,8 +191,8 @@ export function readLayout(data) {
 
 // Copy only recognised layout fields. Catalogue dimensions and meshes stay
 // in the model files and are never taken from imported projects.
-function copyItem({type,u,side,deviceId,label,modules,secondPsu,statusLed,cassettes,trayLabels,batteryLead}) {
-  const item={type,...address(u,side)};
+function copyItem({type,u,side,orientation,deviceId,label,modules,secondPsu,statusLed,cassettes,trayLabels,batteryLead}) {
+  const item={type,...mount(u,side,orientation)};
   if (deviceId) item.deviceId=deviceId;
   if (label) item.label=label;
   if (cassettes) item.cassettes=[...cassettes];

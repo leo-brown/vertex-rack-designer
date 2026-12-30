@@ -63,3 +63,11 @@ test('installed battery cable names both devices without modifying the shared mo
   assert.match(titles[1],/U3 · Battery port/);
   assert.equal(equipment('battery',battery).getObjectByName(lead.name).userData.link,undefined);
 });
+
+test('the short lead detaches when only one device turns around',()=>{
+  const flipped=move({...connected,openRear:true},3,3,'front','rear');
+  assert.equal(flipped.items[1].batteryLead,undefined);
+  assert.throws(()=>setBatteryLead(flipped,1,true),/same way/);
+  const both=move(flipped,1,1,'front','rear');
+  assert.equal(setBatteryLead(both,1,true).items[1].batteryLead,true);
+});

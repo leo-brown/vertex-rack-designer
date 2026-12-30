@@ -211,7 +211,9 @@ export function createView(canvas,select,inspectCable,selectUnit,linker) {
     const detail=cameraMode==='detail' || cameraMode==='face';
     const rail=sideOf(selected);
     const link=cameraMode==='detail' && (batteryPair(rack,selected)?.battery.batteryLead || cables?.userData.feeds.has(selected));
-    const suffix=detail ? '/'+(rail==='front'?'':rail+'/')+selected?.u+'/'+(selectedSocket??'panel') : '';
+    // A flipped device needs its own camera pose for face and socket views.
+    const face=selected?.orientation ? '/'+selected.orientation+'-facing' : '';
+    const suffix=detail ? face+'/'+(rail==='front'?'':rail+'/')+selected?.u+'/'+(selectedSocket??'panel') : '';
     memory.restore('rack/'+project+'/'+cameraMode+suffix+(link?'/linked':''));
   }
 
@@ -423,7 +425,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker) {
       const rail=pickRail(rack,pointerRay(event,rect).ray);
       if (!rail || rail.item) { if (!tip.hidden) hideTip(); return; }
       canvas.style.cursor='pointer';
-      tip.textContent='+ U'+rail.location.u+' · '+railNames[sideOf(rail.location)];
+      tip.textContent='+ U'+rail.location.u+' · '+railNames[rail.location.orientation || sideOf(rail.location)];
       tip.style.left=Math.min(rect.width-145,event.clientX-rect.left+14)+'px';
       tip.style.top=Math.max(4,event.clientY-rect.top-32)+'px';
       tip.hidden=false;

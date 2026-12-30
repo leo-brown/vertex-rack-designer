@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {Group,Vector3} from '../public/vendor/three.module.js';
 import {devices,frameById} from '../public/js/core/catalog.js';
 import {newRack,newBay,insert,move,growRack,validate,readLayout,setModule,setSecondPsu,usedUnits} from '../public/js/core/rack.js';
+import {connectionPorts} from '../public/js/core/ports.js';
 import {railSides,freeUnit,itemAt,deviceGap,placeModel,projections} from '../public/js/core/mounting.js';
 import {newRoom,projectionWarnings} from '../public/js/core/room.js';
 import {parsePage,fragment} from '../public/js/navigation.js';
@@ -89,4 +90,45 @@ test('rear-mounted overhang projects towards the front in every room orientation
     const room={...newRoom(),places:[{id:'test',x,z,turn}]};
     assert.match(projectionWarnings(room,new Map([['test',r]]))[0],/wall/);
   }
+});
+
+test('turning a device around uses the other surface of its own strip and mirrors the ports',()=>{
+  for (const [i,side] of sides.entries()) {
+    const r=insert({...rack,openRear:true},'coupler',4,side);
+    const orientation=i<2?'rear':'front';
+    const flipped=move(r,r.items[0],4,side,orientation);
+    const item=itemAt(flipped,{u:4,side});
+    const model=placeModel(new Group(),flipped,item);
+    assert.equal(model.position.z,[171,96,-96,-171][i]);
+    const [before]=connectionPorts(r),[after]=connectionPorts(flipped);
+    assert.equal(after.sign,-before.sign);
+    assert.equal(after.point[0],-before.point[0]);
+    assert.equal(after.point[2],model.position.z);
+    assert.equal(move(flipped,item,5).items[0].orientation,orientation);
+    assert.deepEqual(move(flipped,item,4,side,i<2?'front':'rear'),r);
+    assert.throws(()=>insert(flipped,'blank',4,side),/occupied/);
+    const data={racks:[flipped],rackIds:['test'],rooms:[]};
+    assert.deepEqual(validateWorkspace(JSON.parse(JSON.stringify(data))),data);
+  }
+});
+
+test('inward-facing PDUs need enough space towards the outside of the frame',()=>{
+  const outer=insert(rack,'coupler',42);
+  assert.equal(freeUnit(outer,1,'front-inner',65,65,'rear'),41);
+  assert.equal(freeUnit(outer,1,'front-inner',65),42);
+  assert.throws(()=>insert(outer,'pduC19',42,'front-inner','rear'),/overlap/);
+  assert.throws(()=>insert(rack,'router',1,'rear-inner','front'),/overhang/);
+  const open=insert({...rack,openRear:true},'router',1,'rear-inner','front');
+  assert.deepEqual(projections(open),{front:0,rear:288});
+  for (const orientation of [null,'left',false,0])
+    assert.throws(()=>insert(rack,'blank',1,'front',orientation),/orientation/);
+  assert.throws(()=>insert(newBay('Bay',odf),'blank',1,'front','rear'),/face front/);
+});
+
+test('rear-facing equipment on two posts projects towards the front foot',()=>{
+  const frame={...rack,style:'two-post',depth:560,rearFoot:350,width:500};
+  const rear=insert(frame,'router',2,'front','rear');
+  assert.equal(placeModel(new Group(),rear,rear.items[0]).position.z,-38);
+  assert.deepEqual(projections(rear),{front:119,rear:0});
+  assert.deepEqual(projections(move(rear,2,2,'front','front')),{front:0,rear:0});
 });

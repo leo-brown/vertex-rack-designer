@@ -138,3 +138,20 @@ test('extending a foot behind a stationary post leaves the fibre in place',()=>{
   assert.ok(!before.error && !after.error);
   assert.deepEqual(after.points,before.points);
 });
+
+test('flipping a connected router keeps its cable on the same optic in both views',()=>{
+  const {room,racks,cable}=sample();
+  const [before]=roomRoutes(room,racks);
+  const rack=move({...racks.get('alpha'),openRear:true},9,9,'front','rear');
+  racks.set('alpha',rack);
+  const [after]=roomRoutes(room,racks);
+  assert.equal(after.error,undefined);
+  assert.equal(after.cable,cable);
+  assert.deepEqual(after.ports[1].point,before.ports[1].point);
+  assert.equal(after.ports[0].normal[1],-before.ports[0].normal[1]);
+  assert.equal(after.ports[0].point[0],1271);
+  assert.notEqual(after.used,before.used);
+  const [stub]=rackRoutes('alpha',racks,[room]);
+  assert.equal(stub.plugs[0].point[0],171);
+  assert.equal(stub.used,after.used);
+});

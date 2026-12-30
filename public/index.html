@@ -89,6 +89,12 @@
         <h2>Device library</h2>
         <div id="catalog"></div>
         <label class="rail-field" hidden>Mounting rails<select id="mount-side" form="add"></select></label>
+        <label class="rail-field" hidden>Orientation
+          <select id="mount-orientation" form="add">
+            <option value="front">Front</option>
+            <option value="rear">Rear</option>
+          </select>
+        </label>
         <form id="add">
           <label id="mount-label" for="unit">Mount at</label>
           <div class="stepper">U<input type="number" id="unit" min="1" required></div>
@@ -145,6 +151,12 @@
           <button class="link" id="slot-close">Cancel</button>
         </div>
         <label class="rail-field">Mounting rails<select id="slot-side"></select></label>
+        <label class="rail-field" hidden>Orientation
+          <select id="slot-orientation">
+            <option value="front">Front</option>
+            <option value="rear">Rear</option>
+          </select>
+        </label>
         <label class="device-label">Catalogue item
           <select id="slot-item" aria-describedby="slot-fit">
             <option value="" disabled selected>Choose an item…</option>
@@ -188,6 +200,12 @@
           <div class="dimensions"><span id="clearance-label">Rear clearance</span><strong id="clearance"></strong></div>
           <p id="mount-warning" hidden></p>
           <label class="rail-field" hidden>Mounting rails<select id="move-side" form="move"></select></label>
+          <label class="rail-field" hidden>Orientation
+            <select id="move-orientation" form="move">
+              <option value="front">Front</option>
+              <option value="rear">Rear</option>
+            </select>
+          </label>
           <form id="move">
             <label id="move-label" for="destination">Position</label>
             <div class="stepper">U<input id="destination" type="number" min="1" required></div>

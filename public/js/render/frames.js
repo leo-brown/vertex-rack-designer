@@ -1,4 +1,4 @@
-import {address,innerOffset,postOffset,mountZ,railSides,sideOf,facing,span} from '../core/mounting.js';
+import {mount,innerOffset,postOffset,mountZ,railSides,sideOf,facing,span} from '../core/mounting.js';
 import * as THREE from '../../vendor/three.module.js';
 import {isBay,pitch,position,mountingPlane,isComms,commsWidth,postDepth} from '../core/rack.js';
 import {frameSpec,managerFor,bayModel} from '../core/catalog.js';
@@ -18,9 +18,11 @@ export function pickRail(rack,ray,limit=Infinity) {
   if (Math.abs(dz)<1e-6) return;
   let location;
   for (const side of railSides(rack)) {
-    const sign=facing({side});
+    // The two flanges of a comms upright share one U address.
+    const candidate=mount(1,side,isComms(rack) && dz>0?'rear':undefined);
+    const sign=facing(candidate);
     if (sign*dz>=0) continue;
-    const z=stripZ(rack,{side});
+    const z=stripZ(rack,candidate);
     const distance=(z-ray.origin.z)/dz;
     if (distance<0 || distance>=limit) continue;
     const x=Math.abs(ray.origin.x+distance*ray.direction.x);
@@ -28,7 +30,7 @@ export function pickRail(rack,ray,limit=Infinity) {
     if (x<225 || x>255) continue;
     const u=1+Math.floor((ray.origin.y+distance*ray.direction.y)/pitch);
     if (u<1 || u>rack.units) continue;
-    location=address(u,side);
+    location={...candidate,u};
     limit=distance;
   }
   if (!location) return;

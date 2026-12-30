@@ -50,7 +50,7 @@ h3 { font-size:14px; margin:16px 0 10px; overflow-wrap:anywhere }
 .dimensions, p, #usage { font-size:13px; color:var(--muted) }
 .dimensions { margin:6px 0 }
 .dimensions strong { font-weight:550; color:#253852 }
-#catalog { display:grid; gap:10px; margin:16px 0 20px; max-height:max(240px,calc(100dvh - 485px)); overflow:auto }
+#catalog { display:grid; gap:10px; margin:16px 0 20px; max-height:max(240px,calc(100dvh - 535px)); overflow:auto }
 .device-label { display:grid; gap:4px; font-size:13px; color:var(--muted); margin-bottom:8px }
 .device-label input { color:#253852 }
 #module-editor { border-block:1px solid var(--line); margin:10px 0; padding:12px 0 }
@@ -68,7 +68,8 @@ h3 { font-size:14px; margin:16px 0 10px; overflow-wrap:anywhere }
 small { display:block; font-size:11px; color:var(--muted); font-weight:450 }
 main form { margin:16px 0; font-size:13px }
 .rail-field { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:14px; font-size:13px; color:var(--muted) }
-.rail-field select { flex:1; padding:8px; color:#253852 }
+.rail-field + .rail-field { margin-top:8px }
+.rail-field select { flex:1; min-width:0; max-width:55%; padding:8px; color:#253852 }
 .rail-field:not([hidden]) + form { margin-top:9px }
 .stepper { display:flex; align-items:center; gap:3px; width:74px; border:1px solid #ccd8e8; border-radius:7px; padding-left:9px }
 .stepper input { width:100%; border:0; padding:9px 2px; background:none }

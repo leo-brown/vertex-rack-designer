@@ -10,7 +10,7 @@ import {setupRooms} from './editor/room-editor.js';
 import {openWorkspace} from './workspace.js';
 import {devices,deviceFor,defaultDevice,variantsFor,bayModel} from './core/catalog.js';
 import {displayName,removeDevice,setBatteryLead,growRack,setSecondPsu,newRack,limits,setModule,validate,insert,move,readLayout} from './core/rack.js';
-import {batteryPair,address,itemAt,sideOf,facing,span,clearance,isComms,isBay,commsWidth,postDepth,freeUnit,fittedDepth,innerOffset} from './core/mounting.js';
+import {batteryPair,address,mount,itemAt,sideOf,orientationOf,railOrientation,facing,span,clearance,isComms,isBay,commsWidth,postDepth,freeUnit,fittedDepth,innerOffset} from './core/mounting.js';
 import {groupCatalogue,showContents,showCassettes,showDevice,showPower} from './editor/rack-panel.js';
 import {graphics} from './render/graphics.js';
 
@@ -91,7 +91,7 @@ function start(storage,initial) {
     const visible=id===scope();
     if (typeof id==='number') return {room:rooms[id],place:visible?designer.selection:undefined};
     const state={rack:racks[rackIds.indexOf(id)]};
-    if (visible) Object.assign(state,{selected,socket,rail:$('mount-side').value,mode:view?.mode || pendingMode});
+    if (visible) Object.assign(state,{selected,socket,rail:$('mount-side').value,orientation:$('mount-orientation').value,mode:view?.mode || pendingMode});
     return state;
   }
 
@@ -117,6 +117,7 @@ function start(storage,initial) {
       selected=state.selected;
       socket=state.socket;
       $('mount-side').value=state.rail;
+      $('mount-orientation').value=state.orientation;
     }
     if (!current()) selected=socket=null;
     render();
@@ -171,7 +172,7 @@ function start(storage,initial) {
       for (const panel of document.querySelectorAll('main .right details')) panel.open=false;
     }
     selected=location ? address(location.u,location.side) : null;
-    if (selected) $('mount-side').value=sideOf(selected);
+    if (selected) setMount(current());
     socket=null;
     render();
   }
@@ -181,8 +182,8 @@ function start(storage,initial) {
   function reveal(location) {
     select(location);
     const mode=view?.mode || pendingMode;
-    if ((mode==='front' || mode==='iso') && facing(location)<0) orient('rear');
-    if (mode==='rear' && facing(location)>0) orient('front');
+    if ((mode==='front' || mode==='iso') && facing(current())<0) orient('rear');
+    if (mode==='rear' && facing(current())>0) orient('front');
   }
 
   // Keep the picker inside the visible workspace when the sidebar is off screen.
@@ -198,6 +199,13 @@ function start(storage,initial) {
   workspace.querySelector('.hint span').textContent='Click a fibre or power port to link · Click an empty U to add';
   $('scene').setAttribute('aria-label',$('scene').getAttribute('aria-label')+' Click a fibre or power port to link or an empty rail number to add equipment.');
 
+  // Keep the rail address separate from the device's choice of fixing face.
+  function setMount(location) {
+    $('mount-side').value=sideOf(location);
+    $('mount-orientation').value=orientationOf(location);
+    delete $('mount-orientation').dataset.manual;
+  }
+
   // Both pickers use the original placement form. Pin its bottom U until
   // the user explicitly changes the position or leaves the selection.
   function selectUnit(location) {
@@ -207,7 +215,7 @@ function start(storage,initial) {
     for (const panel of sidebar.querySelectorAll('details')) panel.open=false;
     dockSlot();
     sidebar.scrollTop=0;
-    $('mount-side').value=sideOf(location);
+    setMount(location);
     $('unit').value=location.u;
     delete $('unit').dataset.suggested;
     $('slot-title').textContent='Add at U'+location.u;
@@ -228,16 +236,34 @@ function start(storage,initial) {
     chooseUnit();
     $('scene').focus({preventScroll:true});
   };
-  $('slot-side').onchange=()=>{
-    $('mount-side').value=$('slot-side').value;
-    fit();
-  };
+  // Use the natural direction on a new rail unless the user has already
+  // chosen a face. The empty-U picker shares the library's placement form.
+  for (const prefix of ['slot','mount','move']) {
+    const side=$(prefix+'-side'),orientation=$(prefix+'-orientation');
+    const control=prefix==='move'?orientation:$('mount-orientation');
+    // Preserve a hand-entered U when either mounting choice changes.
+    function updatePlacement() {
+      if (prefix==='move') return;
+      $('mount-side').value=side.value;
+      control.value=orientation.value;
+      const unit=$('unit');
+      chooseUnit(slot.hidden && (!unit.value || unit.dataset.suggested===unit.value));
+    }
+    side.onchange=()=>{
+      if (!control.dataset.manual) orientation.value=railOrientation(side.value);
+      updatePlacement();
+    };
+    orientation.onchange=()=>{
+      control.dataset.manual='true';
+      updatePlacement();
+    };
+  }
   $('slot-item').onchange=()=>chooseType($('slot-item').value);
 
   // Find a free span with enough depth on the chosen rail.
   function suggestedUnit() {
     const device=devices[type];
-    return freeUnit(rack(),span(type),$('mount-side').value,device.depth,fittedDepth(device));
+    return freeUnit(rack(),span(type),$('mount-side').value,device.depth,fittedDepth(device),$('mount-orientation').value);
   }
 
   // Restrict the bottom U so the entire device fits within the rack.
@@ -255,21 +281,22 @@ function start(storage,initial) {
   // Run the actual insertion checks without committing a change.
   function fit() {
     const u = $('unit').valueAsNumber;
+    const side=$('mount-side').value,orientation=$('mount-orientation').value;
     let message = '';
     try {
       if (!Number.isInteger(u) && suggestedUnit()===null) {
         // A too-deep device needs a different rail or frame, even in an empty rack.
-        insert({...rack(),items:[]},type,1,$('mount-side').value);
+        insert({...rack(),items:[]},type,1,side,orientation);
         throw Error('No free '+span(type)+'U position on these rails for this device.');
       }
-      insert(rack(),type,u,$('mount-side').value);
+      insert(rack(),type,u,side,orientation);
     } catch (error) {
       message = error.message;
     }
     $('fit').textContent = message;
     $('place').disabled = !!message;
     if (slot.hidden) return;
-    const side=$('mount-side').value;
+    $('slot-orientation').value=orientation;
     const chosen=!!$('slot-item').value;
     const size=chosen ? span(type) : 1;
     const range='U'+u+(size>1?'–U'+(u+size-1):'');
@@ -279,7 +306,7 @@ function start(storage,initial) {
     $('slot-fit').classList.toggle('invalid',chosen && !!message);
     $('slot-fit').textContent=!chosen ? 'Multi-unit items extend upwards from U'+u+'.' :
       message || devices[type].brand+' · '+devices[type].depth+' mm deep';
-    view?.markUnit(address(u,side),message ? 1 : size);
+    view?.markUnit(mount(u,side,orientation),message ? 1 : size);
   }
 
   // Count fitted modules including those with empty labels.
@@ -491,7 +518,7 @@ function start(storage,initial) {
     if (!rackIds[i]) save();
     view?.setProject(rackIds[i]);
     selected=itemAt(rack(),options) ? address(options.u,options.side) : null;
-    $('mount-side').value=sideOf(selected);
+    setMount(current());
     const mode=!current() && ['face','detail'].includes(options.mode) ? 'iso' : options.mode || 'iso';
     socket=mode==='detail' && Number.isInteger(options.socket) &&
       deviceFor(current()).sockets[options.socket]!=null ? options.socket : null;
@@ -712,7 +739,6 @@ function start(storage,initial) {
     description.textContent=device.type;
     $('catalog').append(el);
   }
-  $('mount-side').onchange=()=>chooseUnit(slot.hidden);
   $('unit').oninput=()=>{
     closeSlot();
     fit();
@@ -722,9 +748,10 @@ function start(storage,initial) {
     event.preventDefault();
     const adding=event.target.id==='add';
     const u=$(adding?'unit':'destination').valueAsNumber;
-    const side=$(adding?'mount-side':'move-side').value;
+    const prefix=adding?'mount':'move';
+    const side=$(prefix+'-side').value,orientation=$(prefix+'-orientation').value;
     try {
-      const next=adding ? insert(rack(),type,u,side) : move(rack(),selected,u,side);
+      const next=adding ? insert(rack(),type,u,side,orientation) : move(rack(),selected,u,side,orientation);
       apply(next,address(u,side),reveal);
     } catch (error) { notify(error.message); }
   }
