@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {newRack,insert,growRack,move,readLayout,setBatteryLead,removeDevice} from '../rack.js';
+import {batteryPair,installedDepth,projections} from '../mounting.js';
+import {equipment} from '../models.js';
+import {devices,frameSpec} from '../catalog.js';
+import {roomEquipment} from '../room-view.js';
+import {newRoom,projectionWarnings} from '../room.js';
+
+const pair=insert(insert(newRack(),'ups',3),'battery',1);
+const connected=setBatteryLead(pair,3,true);
+const [ups,battery]=connected.items;
+const lead=devices.battery.batteryLink;
+
+test('short lead connects from either end and round trips with the layout',()=>{
+  assert.deepEqual(setBatteryLead(pair,1,true),connected);
+  assert.deepEqual(setBatteryLead(connected,3,false),pair);
+  assert.equal(batteryPair(connected,ups).battery,battery);
+  assert.deepEqual(readLayout({version:1,rack:connected}),connected);
+  assert.throws(()=>setBatteryLead(move(pair,3,4),1,true),/directly above/);
+  assert.throws(()=>readLayout({version:1,rack:{...pair,items:[battery]}}),/compatible/);
+  assert.throws(()=>readLayout({version:1,rack:{...pair,items:[ups,{...battery,side:'rear'}]}}),/compatible/);
+});
+
+test('removing, moving or splitting the pair detaches the lead without changing the snapshot',()=>{
+  assert.deepEqual(removeDevice(connected,3),removeDevice(pair,3));
+  assert.deepEqual(move(connected,1,12),move(pair,1,12));
+  assert.deepEqual(growRack(connected,44,3,false),growRack(pair,44,3,false));
+  assert.equal(growRack(connected,44,1,false).items[1].batteryLead,true);
+  assert.equal(battery.batteryLead,true);
+});
+
+test('projection accounts for the lead on either face without changing chassis depth',()=>{
+  const r={...connected,depth:350,inset:0,openRear:true};
+  assert.equal(installedDepth(r,ups),devices.ups.depth+lead.projection);
+  assert.equal(projections(r).rear,250+lead.projection);
+  const rear={...r,items:r.items.map(item=>({...item,side:'rear'}))};
+  assert.equal(projections(rear).front,250+lead.projection);
+  const room={...newRoom(),places:[{id:'rack',x:0,z:300,turn:0}]};
+  assert.equal(projectionWarnings(room,new Map([['rack',r]])).length,1);
+  assert.equal(projectionWarnings(room,new Map([['rack',setBatteryLead(r,1,false)]])).length,0);
+});
+
+test('the fitted cable ends at the two battery sockets and is also visible in a room',t=>{
+  globalThis.document={createElement:()=>({getContext:()=>({scale(){},translate(){},fillRect(){},fillText(){}})})};
+  t.after(()=>{delete globalThis.document;});
+  const model=equipment('battery',battery);
+  const path=model.getObjectByName(lead.name).geometry.parameters.path;
+  const z=-devices.battery.depth-lead.boot;
+  assert.deepEqual(path.getPoint(0).toArray(),[devices.battery.sockets[0],0,z]);
+  assert.deepEqual(path.getPoint(1).toArray(),[devices.ups.geometry.batteryX,2*frameSpec.pitch,z]);
+  assert.equal(path.getPoint(.5).z-lead.radius,-devices.battery.depth-lead.projection);
+  assert.ok(roomEquipment(connected).getObjectByName(lead.name));
+  assert.equal(equipment('battery').getObjectByName(lead.name),undefined);
+});

@@ -4,8 +4,8 @@ import {linkedIds,odf} from './room.js';
 import {setupRooms} from './room-editor.js';
 import {openWorkspace} from './workspace.js';
 import {devices,deviceFor,defaultDevice,variantsFor} from './catalog.js';
-import {growRack,setSecondPsu,newRack,limits,setModule,validate,insert,move,readLayout} from './rack.js';
-import {address,itemAt,sideOf,facing,span,clearance,isComms,isBay,commsWidth,postDepth,freeUnit,innerOffset} from './mounting.js';
+import {removeDevice,setBatteryLead,growRack,setSecondPsu,newRack,limits,setModule,validate,insert,move,readLayout} from './rack.js';
+import {batteryPair,address,itemAt,sideOf,facing,span,clearance,isComms,isBay,commsWidth,postDepth,freeUnit,innerOffset} from './mounting.js';
 import {showContents,showClearance} from './rack-panel.js';
 import {graphics} from './graphics.js';
 
@@ -256,6 +256,12 @@ function render() {
     if (device.source) $('spec').href = device.source;
     else $('spec').removeAttribute('href');
     $('power-title').hidden = $('power').hidden = !device.sockets.length;
+    const pair=batteryPair(r,item);
+    $('battery-accessory').hidden=!pair;
+    if (pair) {
+      $('battery-lead').checked=!!pair.battery.batteryLead;
+      $('inspect-lead').hidden=!pair.battery.batteryLead || pair.battery===item;
+    }
     $('optional-power').hidden = device.optionalSocket===undefined;
     if (device.optionalSocket!==undefined) {
       const matching = r.items.filter(part=>part.type===item.type);
@@ -267,7 +273,7 @@ function render() {
       $('psu-count').textContent = fitted+' of '+matching.length+' with dual AC power';
     }
     $('power').replaceChildren(...device.sockets.map((x,i)=>{
-      const el = button(device.inlet || 'PSU '+(i+1)+' · IEC C14',()=>{
+      const el = button(item.batteryLead ? 'View battery lead' : device.inlet || 'PSU '+(i+1)+' · IEC C14',()=>{
         socket = i;
         render();
         orient('detail');
@@ -615,12 +621,26 @@ $('status-led').onchange = event=>{
   save();
   view?.update(rack(),current(),socket);
 };
+$('battery-lead').onchange=event=>{
+  try { apply(setBatteryLead(rack(),selected,event.target.checked),selected); }
+  catch (error) {
+    event.target.checked=!event.target.checked;
+    notify(error.message);
+  }
+};
+$('inspect-lead').onclick=()=>{
+  const {battery}=batteryPair(rack(),current());
+  selected=address(battery.u,battery.side);
+  socket=0;
+  render();
+  orient('detail');
+};
 $('second-psu').onchange = event=>apply(setSecondPsu(rack(),selected,event.target.checked),selected);
 $('fit-all-psus').onclick = ()=>apply(setSecondPsu(rack(),null,true,current().type),selected);
 function removeSelected() {
   const item=current();
   if (!item) return;
-  apply({...rack(),items:rack().items.filter(part=>part!==item)});
+  apply(removeDevice(rack(),item));
 }
 $('remove').onclick=removeSelected;
 for (const action of ['undo','redo']) $(action).onclick=()=>restoreEdit(action);

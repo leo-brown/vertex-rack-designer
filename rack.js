@@ -1,5 +1,5 @@
 import {devices,frameSpec,fullChassis} from './catalog.js';
-import {isBay,isComms,span,pitch,clearance,address,itemAt,sameMount,sideOf,validateMounts} from './mounting.js';
+import {isBay,isComms,span,pitch,clearance,address,itemAt,sameMount,sideOf,batteryPair,validateMounts} from './mounting.js';
 export {isBay,isComms,span,pitch,position,centreY,clearance,mountingPlane,footMargin,freeUnit,commsWidth,postDepth} from './mounting.js';
 export const {limits}=frameSpec;
 
@@ -24,6 +24,31 @@ export const fixedPlates = r => isComms(r) || !!r.endPlates;
 export const baseHeight = rack => isBay(rack) ? frameSpec.odf.baseHeight : fixedPlates(rack) ? 2*pitch : 36;
 export const frameHeight = rack => isBay(rack) ? frameSpec.odf.height : baseHeight(rack)+rack.units*pitch+(fixedPlates(rack) ? pitch : 24);
 
+export function setBatteryLead(rack,location,connected) {
+  const pair=batteryPair(rack,itemAt(rack,location));
+  if (!pair) throw Error('Place the matching UPS directly above the battery on the same rails.');
+  const battery={...pair.battery};
+  if (connected) battery.batteryLead=true;
+  else delete battery.batteryLead;
+  return validate({...rack,items:rack.items.map(item=>item===pair.battery?battery:item)});
+}
+
+// A move, removal or inserted gap disconnects the short lead in the same
+// undo step. A pair shifted together stays connected.
+function disconnectSeparated(rack) {
+  const items=rack.items.map(item=>{
+    if (!item.batteryLead || batteryPair(rack,item)) return item;
+    const copy={...item};
+    delete copy.batteryLead;
+    return copy;
+  });
+  return {...rack,items};
+}
+
+export function removeDevice(rack,location) {
+  return disconnectSeparated({...rack,items:rack.items.filter(item=>!sameMount(item,location))});
+}
+
 export function growRack(rack,units,at,fill) {
   if (!Number.isInteger(at) || at<1 || at>rack.units+1 || !Number.isInteger(units) || units<=rack.units || units>limits.units[1])
     throw Error('Choose a valid insertion point and height.');
@@ -33,7 +58,7 @@ export function growRack(rack,units,at,fill) {
     return item.u<at ? item : {...item,u:item.u+extra};
   });
   if (fill) for (let i=0;i<extra;i++) items.push({type:frameSpec.filler,u:at+i});
-  return {...rack,units,items};
+  return disconnectSeparated({...rack,units,items});
 }
 
 export const usedUnits = (rack,side) => rack.items.reduce((total,item)=>
@@ -105,7 +130,7 @@ export function move(rack,from,to,side=sideOf(from)) {
   if (!target) throw Error('Select a mounted device.');
   const {side:previous,...device}=target;
   const moved={...device,...address(to,side)};
-  return validate({...rack,items:rack.items.map(item=>item===target ? moved : item)});
+  return validate(disconnectSeparated({...rack,items:rack.items.map(item=>item===target ? moved : item)}));
 }
 
 export function readLayout(data) {
@@ -122,11 +147,12 @@ export function readLayout(data) {
 
 // Copy only recognised layout fields. Catalogue dimensions and meshes stay
 // in the model files and are never taken from imported projects.
-function copyItem({type,u,side,label,modules,secondPsu,statusLed,cassettes}) {
+function copyItem({type,u,side,label,modules,secondPsu,statusLed,cassettes,batteryLead}) {
   const item={type,...address(u,side)};
   if (label) item.label=label;
   if (cassettes) item.cassettes=[...cassettes];
   if (secondPsu) item.secondPsu=true;
+  if (batteryLead) item.batteryLead=true;
   if (statusLed) item.statusLed=statusLed;
   if (devices[type].module) item.modules=modules ? [...modules] : fullChassis(devices[type]);
   return item;

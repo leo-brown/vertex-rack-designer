@@ -1,3 +1,5 @@
+import * as T from '../vendor/three.module.js';
+import {devices,frameSpec} from '../catalog.js';
 import {black,metal,ears,labels} from './parts.js';
 
 export function powerUnit(b,device) {
@@ -64,7 +66,10 @@ export function powerUnit(b,device) {
   } else {
     box(155,0,18,90,16,3,bezel);
     labels(group,19.6,false,'#e5e8ea',text=>text(title,155,0,7,true));
-    for (let i=0;i<36;i++) box(-191+7*i,0,z-0.5,3,47,1,black);
+    for (let i=0;i<36;i++) {
+      const x=-191+7*i;
+      if (Math.abs(x-device.sockets[0])>24) box(x,0,z-0.5,3,47,1,black);
+    }
   }
   const link = batteryX ?? device.sockets[0];
   box(link,0,z-3,30,28,6,black);
@@ -73,4 +78,41 @@ export function powerUnit(b,device) {
     disk(link+side*6,0,z-9,3.2,1,black);
   }
   labels(group,z-4.5,true,'#e5e8ea',text=>text('BATTERY',-link,18,3.8,true));
+}
+
+// The entire lead is local to the lower chassis. The normal equipment
+// transform also turns the cable and both plugs on rear-mounted pairs.
+export function batteryCable({box,disk,group},device) {
+  const link=device.batteryLink;
+  const ups=devices[link.partner];
+  const dy=(device.units+ups.units)*frameSpec.pitch/2;
+  const {boot,plugWidth:w,plugHeight:h,plugDepth:d,grip,jacket,radius}=link;
+  function plug(x,y,depth) {
+    const z=-depth;
+    box(x,y,z-9,w-6,h-7,6,0x992b2b);
+    box(x,y,z-10-d/2,w,h,d,jacket);
+    box(x,y,z-12,w+2,h+2,3,grip);
+    for (const side of [-1,1]) {
+      for (let i=0;i<4;i++) box(x+side*w/2,y,z-17-3*i,1.8,h-6,1.2,grip);
+    }
+    disk(x,y,z-boot+6,radius+2,14,jacket);
+    for (let i=0;i<3;i++) disk(x,y,z-boot+1+3.5*i,radius+3+i*.5,2.3,grip);
+    return new T.Vector3(x,y,z-boot);
+  }
+  const low=plug(device.sockets[0],0,device.depth);
+  const high=plug(ups.geometry.batteryX,dy,ups.depth);
+  // A cubic with axial tangents leaves both strain reliefs straight.
+  // Its midpoint reaches three quarters of the control-point extension.
+  const extension=(link.projection-radius-boot)*4/3;
+  const path=new T.CubicBezierCurve3(low,low.clone().setZ(low.z-extension),
+    high.clone().setZ(high.z-extension),high);
+  function tube(curve,r,color,name) {
+    const mesh=new T.Mesh(new T.TubeGeometry(curve,48,r,20,false),
+      new T.MeshStandardMaterial({color,roughness:.37}));
+    mesh.name=name;
+    group.add(mesh);
+  }
+  tube(path,radius,jacket,link.name);
+  const sleeve=new T.CatmullRomCurve3(Array.from({length:9},(_,i)=>path.getPointAt(.27+i*.014)));
+  tube(sleeve,radius+.45,link.band,'Battery lead sleeve');
 }

@@ -7,8 +7,21 @@
   "width": 438,
   "depth": 600,
   "height": 86,
-  "sockets": [183],
+  "sockets": [-172],
   "inlet": "Battery link",
+  "batteryLink": {
+    "partner": "ups",
+    "name": "RT3 battery lead",
+    "projection": 94,
+    "radius": 6.5,
+    "boot": 43,
+    "plugWidth": 30,
+    "plugHeight": 24,
+    "plugDepth": 23,
+    "jacket": "#191a1d",
+    "grip": "#303135",
+    "band": "#8e9095"
+  },
   "source": "https://www.salicru.com/catalog-en/slc-3000-twin-rt3.html",
   "geometry": {
     "kind": "power",

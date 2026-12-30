@@ -47,11 +47,31 @@ export const railDepth=(rack,item)=>mountingPlane(rack)+Math.abs(mountZ(rack,ite
 export const footMargin=(rack,device,item)=>rack.depth/2+Math.abs(mountZ(rack,item))-device.depth;
 const fitsDepth=(rack,item,depth)=>isComms(rack) || rack.openRear || depth<=railDepth(rack,item);
 
+// A short lead belongs to the lower module. Resolve the matching unit by
+// rail and U so project imports and reordering never rely on array indices.
+export function batteryPair(rack,item) {
+  if (!item) return;
+  const battery=devices[item.type].batteryLink ? item : rack.items.find(other=>
+    devices[other.type].batteryLink?.partner===item.type &&
+    other.u+span(other.type)===item.u && sideOf(other)===sideOf(item));
+  if (!battery) return;
+  const link=devices[battery.type].batteryLink;
+  const ups=itemAt(rack,address(battery.u+span(battery.type),sideOf(battery)));
+  if (ups?.type===link.partner) return {battery,ups,link};
+}
+
+export function installedDepth(rack,item) {
+  const device=devices[item.type];
+  if (!device.batteryLink && device.geometry.batteryX===undefined) return device.depth;
+  const pair=batteryPair(rack,item);
+  return device.depth+(pair?.battery.batteryLead ? pair.link.projection : 0);
+}
+
 export function projections(rack,padding=0) {
   const excess={front:0,rear:0};
   for (const item of rack.items) {
     const end=facing(item)>0 ? 'rear' : 'front';
-    excess[end]=Math.max(excess[end],padding-footMargin(rack,devices[item.type],item));
+    excess[end]=Math.max(excess[end],padding-footMargin(rack,{depth:installedDepth(rack,item)},item));
   }
   return excess;
 }
@@ -62,7 +82,7 @@ function envelope(rack,location,size,depth) {
 }
 const overlapsU=(a,b)=>a.u<b.top && b.u<a.top;
 const intersects=(a,b)=>overlapsU(a,b) && (a.side===b.side || (a.min<b.max && b.min<a.max));
-const chassis=(rack,item)=>envelope(rack,item,span(item.type),devices[item.type].depth);
+const chassis=(rack,item)=>envelope(rack,item,span(item.type),installedDepth(rack,item));
 
 export function validateMounts(rack) {
   const offset=innerOffset(rack);
@@ -73,6 +93,9 @@ export function validateMounts(rack) {
   const sides=railSides(rack), occupied=[];
   for (const item of rack.items) {
     if (!sides.includes(sideOf(item))) throw Error('Move devices off unavailable rails before changing the frame.');
+    if (item.batteryLead!==undefined && (typeof item.batteryLead!=='boolean' ||
+        !devices[item.type].batteryLink || (item.batteryLead && !batteryPair(rack,item))))
+      throw Error('A battery lead needs a compatible UPS directly above the battery on the same rails.');
     const device=devices[item.type], box=chassis(rack,item);
     const other=occupied.find(b=>intersects(b,box));
     if (other) {

@@ -1,6 +1,6 @@
 import {devices} from './catalog.js';
 import {usedUnits,unitRange} from './rack.js';
-import {railNames,railSides,sideOf,facing,deviceGap,footMargin,isComms,railDepth} from './mounting.js';
+import {railNames,railSides,sideOf,facing,deviceGap,footMargin,isComms,railDepth,installedDepth} from './mounting.js';
 
 const $=id=>document.getElementById(id);
 
@@ -52,10 +52,11 @@ export function showClearance(rack,item,mm) {
   const end=facing(item)>0 ? 'rear' : 'front';
   const gap=deviceGap(rack,item);
   const open=isComms(rack) || rack.openRear;
-  const margin=open ? footMargin(rack,device,item) : railDepth(rack,item)-device.depth;
+  const depth=installedDepth(rack,item);
+  const margin=open ? footMargin(rack,{depth},item) : railDepth(rack,item)-depth;
   let label='To '+end+(isComms(rack)?' of feet':open?' of frame':' rails');
   if (margin<0) label=isComms(rack)?'Past rear of feet':end==='rear'?'Rear overhang':'Front overhang';
   if (gap<=margin) label='Gap to next chassis';
-  $('clearance-label').textContent=label;
+  $('clearance-label').textContent=label+(depth>device.depth?' incl. lead':'');
   $('clearance').textContent=mm(Math.abs(Math.min(gap,margin)));
 }

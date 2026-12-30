@@ -5,7 +5,7 @@ import {OrbitControls} from './vendor/OrbitControls.js';
 import {frame, equipment, disposeFrame, moduleLabels, setStatusLight} from './models.js';
 import {devices,deviceFor} from './catalog.js';
 import {frameHeight, baseHeight, pitch, centreY, span} from './rack.js';
-import {placeModel,projections,sameMount,sideOf,facing,mountZ} from './mounting.js';
+import {batteryPair,placeModel,projections,sameMount,sideOf,facing,mountZ} from './mounting.js';
 
 function bounds(rack) {
   const {front,rear}=projections(rack,12);
@@ -173,8 +173,9 @@ export function createView(canvas, select) {
   function restoreCamera() {
     const detail=cameraMode==='detail' || cameraMode==='face';
     const rail=sideOf(selected);
+    const link=cameraMode==='detail' && batteryPair(rack,selected)?.battery.batteryLead;
     const suffix=detail ? '/'+(rail==='front'?'':rail+'/')+selected?.u+'/'+(selectedSocket??'panel') : '';
-    memory.restore('rack/'+project+'/'+cameraMode+suffix);
+    memory.restore('rack/'+project+'/'+cameraMode+suffix+(link?'/linked':''));
   }
   function orient(mode, item, socket, restore=true) {
     cameraMode = mode;
@@ -182,7 +183,13 @@ export function createView(canvas, select) {
     structure.visible = !inspecting;
     grid.visible = showGrid && !inspecting;
     active.visible = !inspecting && !!item;
-    for (const object of objects) object.visible = !inspecting || sameMount(object.userData.item,item);
+    const pair=mode==='detail' && batteryPair(rack,item);
+    const linked=pair && pair.battery.batteryLead && (socket==null || item===pair.battery);
+    for (const object of objects) {
+      const part=object.userData.item;
+      object.visible=!inspecting || sameMount(part,item) ||
+        !!(linked && (sameMount(part,pair.ups) || sameMount(part,pair.battery)));
+    }
     const h = frameHeight(rack);
     const direction = new THREE.Vector3(...({
       iso:[0.85,0.48,1.65],front:[0,0,1],rear:[0,0,-1],detail:[0,0,-facing(item)],face:[0,0,facing(item)],left:[-1,0,0],right:[1,0,0],top:[0,1,0.001],bottom:[0,-1,0.001]
@@ -199,7 +206,19 @@ export function createView(canvas, select) {
       orbit.target.set(0,centreY(item),mountZ(rack,item)-(mode==='face'?0:facing(item)*model.depth));
       width = 540;
       height = Math.max(130,model.height+30);
-      if (socket != null) {
+      if (linked) {
+        orbit.target.y=(centreY(pair.battery)+centreY(pair.ups))/2;
+        height=225;
+        if (socket!=null) {
+          // Look across the loop, so both plugs and the bend remain visible.
+          const sign=facing(item);
+          orbit.target.x=sign*(model.sockets[0]+devices[pair.ups.type].geometry.batteryX)/2;
+          orbit.target.z-=sign*pair.link.projection/2;
+          direction.set(sign*.8,.26,-sign).normalize();
+          width=220;
+          height=175;
+        }
+      } else if (socket != null) {
         orbit.target.x = facing(item)*model.sockets[socket];
         orbit.target.y += model.socketY ?? 0;
         width = 120;
@@ -281,7 +300,7 @@ export function createView(canvas, select) {
     selected = item;
     selectedSocket = socket;
     active.visible = !!item;
-    marker.visible = !!item && socket != null;
+    marker.visible = !!item && socket != null && !item.batteryLead;
     if (item) {
       const device = deviceFor(item);
       active.scale.set(Math.max(485,device.width+4),pitch*span(item.type),device.depth+8);
