@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Group,Vector3} from '../public/vendor/three.module.js';
-import {devices} from '../public/js/core/catalog.js';
+import {devices,frameById} from '../public/js/core/catalog.js';
 import {newRack,newBay,insert,move,growRack,validate,readLayout,setModule,setSecondPsu,usedUnits} from '../public/js/core/rack.js';
 import {railSides,freeUnit,itemAt,deviceGap,placeModel,projections} from '../public/js/core/mounting.js';
 import {newRoom,projectionWarnings} from '../public/js/core/room.js';
 import {parsePage,fragment} from '../public/js/navigation.js';
 import {validateWorkspace} from '../public/js/workspace.js';
+
+const odf=frameById('cdr1500');
 
 const rack={...newRack(),depth:350,inset:0};
 const sides=['front','front-inner','rear-inner','rear'];
@@ -58,7 +60,7 @@ test('intersections on the same or opposite ends block moves and automatic place
 });
 
 test('invalid rail changes are rejected without remapping hardware',()=>{
-  for (const style of [{...rack,style:'two-post'},newBay('Bay')]) {
+  for (const style of [{...rack,style:'two-post'},newBay('Bay',odf)]) {
     assert.deepEqual(railSides(style),['front']);
     assert.throws(()=>insert(style,'blank',1,'rear'),/unavailable/);
   }

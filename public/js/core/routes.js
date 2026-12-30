@@ -1,6 +1,6 @@
 import {fibre,cableSpec,portKey} from './cables.js';
 import {connectionPorts,forMode} from './ports.js';
-import {frameSpec,managerFor} from './catalog.js';
+import {frameById,managerFor} from './catalog.js';
 import {postOffset} from './mounting.js';
 import {pitch,baseHeight,frameHeight,displayName} from './rack.js';
 import {outletRadius,profile,radius} from './runway.js';
@@ -26,7 +26,7 @@ function transform(rack,place,index) {
   const turn=place?.turn??0;
   const [s,c]=[[0,1],[1,0],[0,-1],[-1,0]][turn];
   // Match the bay offsets inside a rotated optical distribution frame.
-  const frame=place?.odf?frameSpec.odf:rack;
+  const frame=place?.odf?frameById(place.odf):rack;
   const dx=place?.odf?(index-.5)*(frame.width-rack.width):0;
   const dz=place?.odf?(rack.depth-frame.depth)/2:postOffset(rack);
   const x=place?place.x+(s?frame.depth:frame.width)/2+c*dx+s*dz:0;
@@ -37,7 +37,7 @@ function transform(rack,place,index) {
     world:([a,b,d])=>[x+c*a+s*d,y+b,z-s*a+c*d],
     // Undo the room rotation for a cable cropped to a single rack.
     local:([a,b,d])=>[c*(a-x)-s*(d-z),b-y,s*(a-x)+c*(d-z)],
-    odf:place?.odf?place:null,index,dx,dz,
+    odf:place?.odf?place:null,model:frame,index,dx,dz,
     base:y,width:rack.width,normal:[s,c],top:y+frameHeight(rack)-baseHeight(rack)
   };
 }
@@ -83,15 +83,15 @@ function assignGuides(cables,lookup) {
   for (const cable of cables) {
     if (cable.type!=='bundle') continue;
     for (const end of cable.ends) {
-      const port=lookup.get(portKey(end))?.port;
+      const {port,frame}=lookup.get(portKey(end))??{};
       if (cable.managerSide && port?.role==='modular') {
         const key=end.rack+'/'+cable.managerSide;
         if (!feeds.has(key)) feeds.set(key,[]);
         feeds.get(key).push(port);
       }
-      if (!port?.lateral) continue;
-      if (!bays.has(end.rack)) bays.set(end.rack,[]);
-      bays.get(end.rack).push({port,diameter:cable.diameter});
+      if (!port?.lateral || !frame.odf) continue;
+      if (!bays.has(frame)) bays.set(frame,[]);
+      bays.get(frame).push({port,diameter:cable.diameter});
     }
   }
   // Separate bundles sharing one selected manager, including ports
@@ -100,8 +100,8 @@ function assignGuides(cables,lookup) {
     group.sort((a,b)=>a.point[1]-b.point[1] || a.point[0]-b.point[0]);
     group.forEach((p,i)=>{p.track=(i-(group.length-1)/2)/Math.max(1,group.length-1);});
   }
-  const g=frameSpec.odf.bundleGuide;
-  for (const rows of bays.values()) {
+  for (const [frame,rows] of bays) {
+    const g=frame.model.bundleGuide;
     rows.sort((a,b)=>a.port.point[1]-b.port.point[1]);
     const pitch=Math.max(g.pitch,...rows.map(r=>r.diameter*.9));
     const perLayer=1+Math.floor((g.outer-g.inner)/pitch);
@@ -298,7 +298,7 @@ export function shortestRunway(runway,a,b) {
   if (path.exits.length && runway.centre!=null && (a.guide||b.guide)) {
     const tray=a.guide?a:b,rack=tray===a?b:a;
     const inlet=tray.frame.local([runway.centre,runway.base,runway.back]);
-    if (Math.abs(inlet[0])<=tray.frame.width/2 && Math.abs(inlet[2])<=frameSpec.odf.depth/2) {
+    if (Math.abs(inlet[0])<=tray.frame.width/2 && Math.abs(inlet[2])<=tray.frame.model.depth/2) {
       const route=odfRun(runway,path,tray,rack);
       if (route) return tray===a?route:route.reverse();
     }
@@ -378,7 +378,7 @@ function patch(a,b) {
 // Work in frame coordinates so a rotated ODF follows exactly the same path.
 function spoolPatch(a,b) {
   if (a.frame.index===1) return spoolPatch(b,a).reverse();
-  const {spools,depth}=frameSpec.odf;
+  const {spools,depth,baseHeight:base}=a.frame.model;
   const column=spools.columns.find(c=>c.x===0);
   const middle=(a.point[1]+b.point[1])/2;
   const level=Math.max(0,Math.min(column.count-1,Math.round((middle-column.first)/column.pitch)));
@@ -387,15 +387,14 @@ function spoolPatch(a,b) {
   const {frame}=a;
   const arc=Array.from({length:33},(_,i)=>{
     const angle=Math.PI*i/32;
-    return frame.world([-r*Math.cos(angle)-frame.dx,y-frameSpec.odf.baseHeight+r*Math.sin(angle),z-frame.dz]);
+    return frame.world([-r*Math.cos(angle)-frame.dx,y-base+r*Math.sin(angle),z-frame.dz]);
   });
   // Approach the outside of the drum tangentially and turn back down.
   function lead(p,end) {
     // Pass through the open inner edge of this bay before reaching the drum.
     const sign=p.frame.index===0?1:-1;
-    const h=frameSpec.odf.baseHeight;
     const gap=p.frame.world([sign*p.frame.width/2,
-      Math.max(18,Math.min(p.frame.top-h-50,(p.point[1]+end[1])/2-h-40)),p.lateral?55:96]);
+      Math.max(18,Math.min(p.frame.top-base-50,(p.point[1]+end[1])/2-base-40)),p.lateral?55:96]);
     const inward=[p.frame.normal[1]*sign,-p.frame.normal[0]*sign];
     return curve(p.boot,offset(p.boot,p.normal,50),offset(gap,inward,-45),gap)
       .concat(curve(gap,offset(gap,inward,55),offset(end,p.normal,0,-75),end).slice(1));

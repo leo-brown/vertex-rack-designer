@@ -1,11 +1,14 @@
 import test from 'node:test';
+import {frameById} from '../public/js/core/catalog.js';
 import assert from 'node:assert/strict';
 import {newRack,newBay,readLayout} from '../public/js/core/rack.js';
-import {newRoom,odf,readRoom,roomFile,checkRoom} from '../public/js/core/room.js';
+import {newRoom,readRoom,roomFile,checkRoom} from '../public/js/core/room.js';
 import {connectionPorts,forMode} from '../public/js/core/ports.js';
 import {cableSpec,readCables,portKey} from '../public/js/core/cables.js';
 import {rackRoutes,roomRoutes} from '../public/js/core/routes.js';
 import {cableMeshes,highlightCable,disposeCables} from '../public/js/render/connections.js';
+
+const odf=frameById('cdr1500');
 
 const fibre=(ends,mode='simplex')=>({type:'fibre',length:3000,diameter:2.1,jacket:'#de2380',mode,ends});
 const ethernet=ends=>({type:'ethernet',length:2000,diameter:5.7,jacket:'#5345ff',ends});
@@ -81,7 +84,7 @@ test('rear Ethernet runs round the frame with one jacket and survives export and
 });
 
 test('routed ODF patch and rear splice share a cassette and trace corresponding fibres',()=>{
-  const bay=(name,type)=>({...newBay(name),items:[item(type,1,{cassettes:['white',...Array(11).fill(null)]})]});
+  const bay=(name,type)=>({...newBay(name,odf),items:[item(type,1,{cassettes:['white',...Array(11).fill(null)]})]});
   const racks=new Map([['a',bay('Incoming','lisaLeft')],['b',bay('Outgoing','lisaRight')],
     ['c',rackWith(item('ianos',3,{modules:['',null,null,null,null,null]}))]]);
   const patch=fibre(['a','b'].map((rack,i)=>({rack,device:i?'lisaRight':'lisaLeft',bank:'panel',
@@ -126,7 +129,7 @@ test('unmodified legacy 100G leads retain their saved shape',()=>{
 });
 
 test('a paired APC cassette preserves tray A and gives B an independent 24F splice and 12 pairs',()=>{
-  const bay={...newBay('Outgoing'),items:[item('lisaRight7',1,{cassettes:['green',...Array(14).fill(null)]})]};
+  const bay={...newBay('Outgoing',odf),items:[item('lisaRight7',1,{cassettes:['green',...Array(14).fill(null)]})]};
   const original=connectionPorts(bay).map(p=>portKey(p.end));
   bay.items[0].cassettes[0]='pairedApc';
   const ports=connectionPorts(readLayout({version:1,rack:bay}));
@@ -144,8 +147,8 @@ test('a paired APC cassette preserves tray A and gives B an independent 24F spli
 
 test('both tray feeds use the paired waterfall, rack front and manager backplate in either direction',()=>{
   const racks=new Map([
-    ['a',newBay('Incoming')],
-    ['b',{...newBay('Outgoing'),items:[item('lisaRight7',1,{cassettes:['pairedApc',...Array(14).fill(null)]})]}],
+    ['a',newBay('Incoming',odf)],
+    ['b',{...newBay('Outgoing',odf),items:[item('lisaRight7',1,{cassettes:['pairedApc',...Array(14).fill(null)]})]}],
     ['c',{...rackWith(item('ianos',10)),depth:350,inset:0}]
   ]);
   const room={...newRoom('Lab'),places:[
@@ -169,8 +172,8 @@ test('both tray feeds use the paired waterfall, rack front and manager backplate
 
 test('pinned bundles follow the rack face, survive export, and report a removed manager',()=>{
   const racks=new Map([
-    ['a',newBay('Incoming')],
-    ['b',{...newBay('Outgoing'),items:[item('lisaRight7',1,{cassettes:['green',...Array(14).fill(null)]})]}],
+    ['a',newBay('Incoming',odf)],
+    ['b',{...newBay('Outgoing',odf),items:[item('lisaRight7',1,{cassettes:['green',...Array(14).fill(null)]})]}],
     ['c',{...rackWith(item('ianos',10)),style:'two-post',depth:560,width:500}]
   ]);
   const left={manager:true,width:120,height:2100,depth:300,x:3900,z:1000,turn:3};
@@ -196,7 +199,7 @@ test('pinned bundles follow the rack face, survive export, and report a removed 
 
 test('LISA sockets run along the inward edge with duplex centres between simplex ends',()=>{
   for (const [type,sign,slots] of [['lisaLeft',1,12],['lisaRight',-1,12],['lisaRight7',-1,15]]) {
-    const bay={...newBay('Bay'),items:[item(type,1,{cassettes:['pairedApc',...Array(slots-1).fill(null)]})]};
+    const bay={...newBay('Bay',odf),items:[item(type,1,{cassettes:['pairedApc',...Array(slots-1).fill(null)]})]};
     const ports=connectionPorts(bay);
     for (const name of ['Tray A','Tray B']) {
       const tray=ports.filter(p=>p.label.includes(name));

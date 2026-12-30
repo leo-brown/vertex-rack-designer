@@ -1,7 +1,7 @@
 import {readCables,reserve} from './cables.js';
 import {readRunway,checkRunway} from './runway.js';
 import {postOffset,projections} from './mounting.js';
-import {frameSpec,managerFor} from './catalog.js';
+import {frameSpec,managerFor,frameById,bayModel} from './catalog.js';
 import {isBay,frameHeight,isComms,commsWidth,mountingPlane} from './rack.js';
 
 export const faces = ['Towards entrance','Right','Towards far wall','Left'];
@@ -10,7 +10,18 @@ export const newRoom = name=>({name,width:5000,depth:4000,height:2700,places:[]}
 
 // Resolve all project references for a placement, including both ODF bays.
 export const linkedIds=p=>p.odf ? p.bays : p.id ? [p.id] : [];
-export const odf=frameSpec.odf;
+
+// Both views give us a point in the axis-aligned footprint, normalised
+// from the far left corner. Undo the quarter turn before testing bay edges.
+export function projectAt(place,x,z) {
+  if (!place.odf) return place.id;
+  const model=frameById(place.odf);
+  const along=[x,1-z,1-x,z][place.turn];
+  const fraction=model.bay.width/model.width;
+  if (along<fraction) return place.bays[0];
+  if (along>1-fraction) return place.bays[1];
+  // The central spool column belongs to the frame itself.
+}
 
 // Unplace a frame and its room leads together. Standalone rack projects,
 // including their local patching, stay available in the project browser.
@@ -26,6 +37,7 @@ export function unplace(room,index) {
 // Rotate the physical footprint and resolve its current linked project name.
 export function footprint(p,racks) {
   const r = racks.get(p.id);
+  const odf=frameById(p.odf);
   const {width,depth} = p.odf ? odf : r || p;
   const across = p.turn%2===1;
   return {
@@ -56,12 +68,13 @@ export function checkRoom(room,racks) {
     if (!p || !Number.isInteger(p.x) || !Number.isInteger(p.z) || !valid(p.turn,0,3) ||
         (p.label!==undefined && !named(p.label))) throw Error('Invalid position, orientation or label.');
     if (p.odf!==undefined) {
-      if (p.odf!==odf.id || p.id!==undefined || p.manager!==undefined || p.space!==undefined ||
+      const odf=frameById(p.odf);
+      if (!odf || p.id!==undefined || p.manager!==undefined || p.space!==undefined ||
           !Array.isArray(p.bays) || p.bays.length!==2 || !Array.isArray(p.doors) ||
           p.doors.length!==odf.doors.length || p.doors.some(value=>typeof value!=='boolean'))
         throw Error('Invalid distribution frame.');
       for (const id of p.bays) {
-        if (!racks.has(id) || !isBay(racks.get(id))) throw Error('Select a matching project for each ODF bay.');
+        if (!racks.has(id) || !isBay(racks.get(id)) || bayModel(racks.get(id))!==odf) throw Error('Select a matching project for each ODF bay.');
         if (ids.has(id)) throw Error('Each bay can only be placed once in a room.');
         ids.add(id);
       }

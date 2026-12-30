@@ -3,10 +3,10 @@ import {showConnections,preference,cableInspector} from './editor/connection-edi
 import {$,button,download,mm,quantity,setupFullscreen} from './ui.js';
 import {rackHistory,rackShortcut} from './editor/edit-history.js';
 import {fragment,navigation,initialPage} from './navigation.js';
-import {checkRoom,linkedIds,odf} from './core/room.js';
+import {checkRoom,linkedIds} from './core/room.js';
 import {setupRooms} from './editor/room-editor.js';
 import {openWorkspace} from './workspace.js';
-import {devices,deviceFor,defaultDevice,variantsFor} from './core/catalog.js';
+import {devices,deviceFor,defaultDevice,variantsFor,bayModel} from './core/catalog.js';
 import {displayName,removeDevice,setBatteryLead,growRack,setSecondPsu,newRack,limits,setModule,validate,insert,move,readLayout} from './core/rack.js';
 import {batteryPair,address,itemAt,sideOf,facing,span,clearance,isComms,isBay,commsWidth,postDepth,freeUnit,innerOffset} from './core/mounting.js';
 import {showContents,showCassettes,showDevice,showPower} from './editor/rack-panel.js';
@@ -27,7 +27,7 @@ if (new URLSearchParams(location.search).has('view')) {
 // Bind the editors to one workspace after storage access succeeds.
 function start(storage,initial) {
   // Describe a frame independently of its editable project name.
-  const styleName = rack => isBay(rack) ? odf.name+' bay' : isComms(rack) ? '2-post comms' : '4-post standard';
+  const styleName = rack => isBay(rack) ? bayModel(rack).name+' bay' : isComms(rack) ? '2-post comms' : '4-post standard';
   let racks = [newRack()], index = 0, selected = null, socket = null, type = defaultDevice;
   let creating = false, view, loadingView, stopCards, pendingMode='iso';
   let rackIds=[], rooms=[], designer, returnRoom;
@@ -521,7 +521,7 @@ function start(storage,initial) {
     showStyle();
     if (fixed) {
       $('plates-field').hidden=$('open-field').hidden=true;
-      $('style-hint').textContent=odf.name+' bay dimensions are fixed by the distribution frame.';
+      $('style-hint').textContent=bayModel(values).name+' bay dimensions are fixed by the distribution frame.';
     }
     $('dialog').showModal();
   }

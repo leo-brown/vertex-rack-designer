@@ -59,10 +59,16 @@ function definition(source) {
 // Resolve frame accessories in parallel with equipment. Plain frame
 // properties such as the filler device ID are already values.
 async function loadFrame(frame) {
-  const entries=await Promise.all(Object.entries(frame).map(async ([key,value])=>[
-    key,typeof value==='string' && value.endsWith('.json') ? await definition(value) : value
-  ]));
+  const {distributionFrames=[],...properties}=frame;
+  const [frames,entries]=await Promise.all([
+    Promise.all(distributionFrames.map(definition)),
+    Promise.all(Object.entries(properties).map(async ([key,value])=>[
+      key,typeof value==='string' && value.endsWith('.json') ? await definition(value) : value
+    ]))
+  ]);
   const model=Object.fromEntries(entries);
+  model.distributionFrames=frames;
+  checkFrames(model.distributionFrames,model.pitch);
   for (const key of ['supportPitch','supportStep','bracketHeight','bracketOverhang','jointHeight','jointOverhang']) {
     if (!Number.isFinite(model.runway[key]) || model.runway[key]<=0)
       throw Error('Invalid runway '+key);
@@ -80,6 +86,20 @@ async function loadFrame(frame) {
   return model;
 }
 
+// Frame definitions are optional. Saved placements reference stable part IDs.
+export function checkFrames(frames,pitch) {
+  const ids=new Set();
+  for (const f of frames) {
+    if (!/^[a-z0-9_-]+$/i.test(f.id??'') || ids.has(f.id) || !f.brand || !f.name || !f.part ||
+        new URL(f.source).protocol!=='https:') throw Error('Invalid distribution frame model');
+    ids.add(f.id);
+    if (!f.bay || !f.spools || !f.bundleGuide || !Array.isArray(f.doors) ||
+        !(f.width>2*f.bay.width && f.depth>=f.bay.depth && f.height>=f.baseHeight+f.bay.units*pitch) ||
+        f.doors.reduce((sum,door)=>sum+door.width,0)!==f.width)
+      throw Error('Invalid distribution frame dimensions');
+  }
+}
+
 // Validate cross-references after loading frame and device definitions together.
 async function load() {
   const index=await read('index.json');
@@ -87,11 +107,6 @@ async function load() {
     loadFrame(index.frame),
     Promise.all(Object.entries(index.devices).map(async ([id,source])=>[id,checkDevice(id,await definition(source))]))
   ]);
-  const {odf}=frame;
-  if (odf.width<=2*odf.bay.width || odf.depth<odf.bay.depth ||
-      odf.height<odf.baseHeight+odf.bay.units*frame.pitch ||
-      odf.doors.reduce((sum,door)=>sum+door.width,0)!==odf.width)
-    throw Error('Invalid distribution frame dimensions');
   if (!entries.length) throw Error('Empty equipment catalogue');
   const catalogue=Object.fromEntries(entries);
   if (!Object.hasOwn(catalogue,frame.filler) || catalogue[frame.filler].units!==1)
@@ -105,6 +120,12 @@ export const {frame:frameSpec,devices}=await load().catch(error=>{
   }
   throw error;
 });
+// Prefer the stored ID. A standalone bay without an ID can be matched
+// against its fixed dimensions, independent of catalogue ordering.
+export const frameById=id=>frameSpec.distributionFrames.find(f=>f.id===id);
+export const bayModel=rack=>rack.frameId!==undefined ? frameById(rack.frameId) :
+  frameSpec.distributionFrames.find(f=>Object.entries(f.bay).every(([key,value])=>rack[key]===value));
+
 // Saved rooms identify a manager by width, independent of display order.
 export const managerFor=width=>frameSpec.managers.sizes.find(s=>s.width===width);
 export const defaultDevice=Object.keys(devices)[0];

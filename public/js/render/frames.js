@@ -1,7 +1,7 @@
 import {innerOffset,postOffset} from '../core/mounting.js';
 import * as THREE from '../../vendor/three.module.js';
 import {isBay,pitch,position,mountingPlane,isComms,commsWidth,postDepth} from '../core/rack.js';
-import {frameSpec,managerFor} from '../core/catalog.js';
+import {frameSpec,managerFor,bayModel} from '../core/catalog.js';
 import {builder,material,cylinder,drilledPlate,black} from './parts.js';
 
 const {fixingX,fixingY,fourPost:{stripThickness}}=frameSpec;
@@ -54,7 +54,7 @@ export function frame(rack) {
   const numbers = railNumbers(units);
   const strip = new THREE.PlaneGeometry(11,h);
   const comms = isComms(rack);
-  const odf=isBay(rack)?frameSpec.odf:null;
+  const odf=isBay(rack)?bayModel(rack):null;
   if (odf) {
     // Back-mounted channels leave the front clear for the cassette guides.
     const y=odf.height/2-odf.baseHeight;

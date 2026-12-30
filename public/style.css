@@ -226,13 +226,13 @@ body.loading { background:#f2f6fb }
 #browser-id { display:block; font:600 23px monospace; color:var(--blue); margin:12px 0 }
 #sync { color:#b4f5df; font-size:12px }
 #access input { width:100% }
-#disconnect,#server-backup,#local-backup { display:block; margin-top:18px }
+#disconnect,#server-backup { display:block; margin-top:18px }
 #save-warning { position:fixed; bottom:12px; left:50%; transform:translateX(-50%); z-index:200; border:1px solid #e2b961; padding:12px; background:#fff0d4; box-shadow:0 5px 20px #14274130; width:min(700px,95vw); border-radius:10px }
 #save-warning span { display:block; margin-bottom:8px }
 @media(max-width:980px) { header .actions { flex-wrap:wrap } }
 
-#plan button.odf { background:linear-gradient(90deg,#29476a 40%,#52748f 40%,#52748f 60%,#29476a 60%) }
-#plan button.odf:is([data-turn="1"],[data-turn="3"]) { writing-mode:vertical-rl; background:linear-gradient(#29476a 40%,#52748f 40%,#52748f 60%,#29476a 60%) }
+#plan button.odf { background:linear-gradient(90deg,#29476a var(--bay),#52748f var(--bay) calc(100% - var(--bay)),#29476a 0) }
+#plan button.odf:is([data-turn="1"],[data-turn="3"]) { writing-mode:vertical-rl; background:linear-gradient(#29476a var(--bay),#52748f var(--bay) calc(100% - var(--bay)),#29476a 0) }
 #plan button.odf.invalid { background:#b3323d }
 #odf-inspector,#cassette-editor { margin:12px 0; padding:12px 0; border-block:1px solid var(--line) }
 #odf-error { color:#b6313b }
@@ -379,7 +379,7 @@ body.viewer { display:flex; flex-direction:column; height:100dvh }
 .viewer main,.viewer #room-editor { display:block; flex:1; min-height:0 }
 .viewer main .workspace,.viewer #room-stage { height:100%; min-height:0 }
 .viewer #plan button { cursor:default }
-.viewer #plan [data-rack] { cursor:pointer }
+.viewer #plan :is([data-rack],.odf) { cursor:pointer }
 @media(max-width:750px) {
   .viewer header { gap:6px; min-height:auto }
   .viewer header .actions { justify-content:space-between }

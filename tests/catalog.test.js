@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
-import {devices,checkDevice,frameSpec,variantsFor} from '../public/js/core/catalog.js';
+import {devices,checkFrames,checkDevice,frameSpec,variantsFor} from '../public/js/core/catalog.js';
 import {newRack,insert,readLayout,usedUnits} from '../public/js/core/rack.js';
 import {equipment} from '../public/js/render/models.js';
 
@@ -49,4 +49,13 @@ test('only related devices offer a variant selector',()=>{
   assert.deepEqual(variantsFor(devices.ccr2004),['ccr2004','ccr2004Fibre']);
   assert.deepEqual(variantsFor(devices.ccr2004Fibre),variantsFor(devices.ccr2004));
   assert.deepEqual(variantsFor(devices.router),[]);
+});
+
+test('room catalogue supports no frames or several uniquely identified models',()=>{
+  const {distributionFrames:[frame],pitch}=frameSpec;
+  const another={...frame,id:'sample',name:'Alternative',height:frame.height+50};
+  checkFrames([],pitch);
+  checkFrames([frame,another],pitch);
+  assert.throws(()=>checkFrames([frame,frame],pitch),/model/);
+  assert.throws(()=>checkFrames([{...frame,width:500}],pitch),/dimensions/);
 });

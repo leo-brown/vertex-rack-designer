@@ -22,7 +22,6 @@
     <p id="connect-message" role="status">Opening workspace…</p>
     <strong id="browser-id"></strong>
     <button class="primary" id="connect-action" hidden></button>
-    <button class="link" id="local-backup" hidden>Download original browser backup</button>
   </section>
   <dialog id="sharing" aria-labelledby="sharing-title">
     <h2 id="sharing-title">Share a view-only link</h2>
@@ -235,9 +234,8 @@
         <div id="room-connections"></div>
       </details>
       <details name="room-tools">
-        <summary>Add to room<small>Place a rack, an ODF or reserve space</small></summary>
-        <div class="actions"><select id="available" aria-label="Available racks"></select><button id="add-rack">Add rack</button></div>
-        <button id="add-odf" class="link"></button><br>
+        <summary>Add to room<small>Place equipment or reserve space</small></summary>
+        <div class="actions"><select id="available" aria-label="Room equipment"></select><button id="add-equipment" disabled>Add</button></div>
         <button id="reserve" class="link">+ Reserve floor space</button>
       </details>
       <details name="room-tools" id="placement-tools">
@@ -362,6 +360,7 @@
   <dialog id="odf-dialog">
     <form id="odf-settings">
       <h2 id="odf-heading"></h2>
+      <a id="odf-part" target="_blank" rel="noopener"></a>
       <p id="odf-size"></p>
       <label>Frame name<input name="name" required maxlength="64"></label>
       <label>Incoming · left<select name="left"></select></label>

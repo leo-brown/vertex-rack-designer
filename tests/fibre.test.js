@@ -1,14 +1,17 @@
 import test from 'node:test';
+import {frameById} from '../public/js/core/catalog.js';
 import assert from 'node:assert/strict';
 import {Box3,Raycaster,Vector3} from '../public/vendor/three.module.js';
 import {newBay,newRack,validate,insert,readLayout,frameHeight,clearance} from '../public/js/core/rack.js';
-import {odf,newRoom,footprint,checkRoom,roomFile,readRoom,linkedIds} from '../public/js/core/room.js';
+import {projectAt,newRoom,footprint,checkRoom,roomFile,readRoom,linkedIds} from '../public/js/core/room.js';
 import {equipment,frame,disposeFrame} from '../public/js/render/models.js';
 import {distributionFrame} from '../public/js/render/fibre.js';
 
+const odf=frameById('cdr1500');
+
 // Create a two-bay frame with independent rack IDs and a removable centre door.
 function sample() {
-  const racks=new Map([['a',newBay('Left')],['b',newBay('Right')]]);
+  const racks=new Map([['a',newBay('Left',odf)],['b',newBay('Right',odf)]]);
   const p={x:0,z:0,turn:0,odf:odf.id,bays:['a','b'],doors:[true,false,true]};
   const room={...newRoom('Example'),places:[p]};
   return {racks,p,room};
@@ -42,7 +45,7 @@ test('room files resolve both bay names and reject missing or duplicate referenc
 });
 
 test('fixed 47U bay dimensions, 6U and 7U spans and cassette colours survive export',()=>{
-  const bay=newBay('Bay');
+  const bay=newBay('Bay',odf);
   assert.equal(frameHeight(bay),2236);
   assert.equal(clearance(bay),264);
   assert.throws(()=>validate({...bay,units:48}),/fixed/);
@@ -67,7 +70,7 @@ test('fixed 47U bay dimensions, 6U and 7U spans and cassette colours survive exp
 test('distribution frame rails, spools and independent doors stay inside the enclosure',t=>{
   globalThis.document={createElement:()=>({getContext:()=>({scale(){},fillText(){}})})};
   t.after(()=>{delete globalThis.document;});
-  const bay=frame(newBay('Bay'));
+  const bay=frame(newBay('Bay',odf));
   const bounds=new Box3().setFromObject(bay);
   assert.ok(Math.abs(bounds.max.y-bounds.min.y-odf.height)<0.01);
   // A patch through the middle of each bay must not meet an internal wall.
@@ -87,4 +90,25 @@ test('distribution frame rails, spools and independent doors stay inside the enc
     assert.equal(box.max.z>odf.bay.depth-odf.depth/2,doors.some(Boolean));
     assembly.children.forEach(mesh=>mesh.dispose());
   }
+});
+
+test('plan and scene picks follow the bay as the frame rotates, leaving the spools unlinked',()=>{
+  const {p}=sample();
+  const corners=[[.1,.5],[.5,.9],[.9,.5],[.5,.1]];
+  for (const [turn,[x,z]] of corners.entries()) {
+    const frame={...p,turn};
+    assert.equal(projectAt(frame,x,z),'a');
+    assert.equal(projectAt(frame,1-x,1-z),'b');
+    assert.equal(projectAt(frame,.5,.5),undefined);
+  }
+  assert.equal(projectAt({id:'rack'},.5,.5),'rack');
+  assert.equal(projectAt({manager:true},.5,.5),undefined);
+});
+
+test('bay projects retain the chosen model and reject unknown frame IDs',()=>{
+  const rack=newBay('Bay',odf);
+  assert.equal(readLayout({version:1,rack}).frameId,odf.id);
+  assert.throws(()=>validate({...rack,frameId:'absent'}),/fixed/);
+  const {frameId,...byDimensions}=rack;
+  assert.equal(frameHeight(validate(byDimensions)),odf.height);
 });

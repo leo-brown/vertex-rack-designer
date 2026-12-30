@@ -1,13 +1,13 @@
 import {roomRoutes} from '../core/routes.js';
 import {showConnections,preference,cableInspector} from './connection-editor.js';
-import {frameSpec,managerFor} from '../core/catalog.js';
+import {frameSpec,managerFor,frameById,bayModel} from '../core/catalog.js';
 import {$,mm,number,quantity,svg} from '../ui.js';
 import {floorPlan} from '../floor-plan.js';
 import {setupRunway} from './runway-editor.js';
 import {fragment} from '../navigation.js';
 import {graphics} from '../render/graphics.js';
 import {newBay,isBay,displayName} from '../core/rack.js';
-import {odf,unplace,linkedIds,rackRow,fitManagers,managerSize,checkRoom,newRoom,footprint,readRoom,roomFile,firstFree,projectionWarnings,faces} from '../core/room.js';
+import {unplace,linkedIds,rackRow,fitManagers,managerSize,checkRoom,newRoom,footprint,readRoom,roomFile,firstFree,projectionWarnings,faces} from '../core/room.js';
 
 // Count standalone racks separately from distribution frames.
 const count=room=>room.places.filter(p=>p.id).length;
@@ -110,7 +110,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     $('floor').hidden=!isPlan();
     $('room-fit').hidden=isPlan();
     for (const b of document.querySelectorAll('[data-room]')) b.setAttribute('aria-pressed',b.dataset.room===mode);
-    $('room-hint').textContent=isPlan()?'Double-click a rack to open · Drag to move (10 mm) · Teal edge faces front':'Double-click a rack to open · Drag to orbit · Scroll to zoom';
+    $('room-hint').textContent=isPlan()?'Double-click a rack or bay to open · Drag to move (10 mm) · Teal edge faces front':'Double-click a rack or bay to open · Drag to orbit · Scroll to zoom';
     if (!isPlan() && !view) {
       $('room-fit').disabled=true;
       $('room-hint').textContent='Loading 3D room…';
@@ -178,10 +178,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     const reserved=r.places.filter(p=>p.space).length;
     $('room-count').textContent=[summary(r),managers && quantity(managers,'cable manager'),
       reserved && quantity(reserved,'reserved space')].filter(Boolean).join(' · ');
-    const choices=[...racks].filter(([id,rack])=>!isBay(rack) && !r.places.some(p=>linkedIds(p).includes(id)));
-    $('available').replaceChildren(...choices.map(([id,r])=>new Option(r.name+' · '+r.units+'U',id)));
-    $('add-rack').disabled=$('available').disabled=!choices.length;
-    if (!choices.length) $('available').add(new Option('All racks placed'));
+    equipmentChoices(r);
     $('placements').replaceChildren(new Option('Select a placement…','-1'),...r.places.map((p,i)=>
       new Option(footprint(p,racks).name+(p.space?' · Reserved':p.manager?' · '+p.x+', '+p.z:''),i)));
     $('projection').textContent=projectionWarnings(r,racks).join(' ');
@@ -200,8 +197,10 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     door.hidden=!p.manager || !managerFor(p.width).covered;
     $('door-action').hidden=door.hidden;
     $('door-action').textContent=door.textContent=p.doorOpen?'Close door':'Open door';
-    $('odf-inspector').hidden=!p.odf;
-    if (p.odf) {
+    const odf=frameById(p.odf);
+    $('odf-inspector').hidden=!odf;
+    if (odf) {
+      $('odf-spec').href=odf.source;
       const totals=p.bays.map(id=>racks.get(id).items.reduce((n,item)=>n+(item.cassettes?.filter(Boolean).length ?? 0),0));
       $('odf-totals').textContent='Cassettes · '+totals[0]+' Incoming · '+totals[1]+' Outgoing';
       $('odf-doors').replaceChildren(...odf.doors.map((door,i)=>{
@@ -273,9 +272,33 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     commit(replace({...p,doorOpen:!p.doorOpen}),selected);
   };
   $('placements').onchange=e=>select(Number(e.target.value));
-  // Keep the room unchanged if there is no free footprint.
-  $('add-rack').onclick=()=>{
-    try { add({id:$('available').value}); } catch(e) {status(e.message);}
+  const picker=$('available'),addEquipment=$('add-equipment');
+  // Keep saved racks separate from products that create their own bays.
+  function equipmentChoices(layout) {
+    const placed=new Set(layout.places.flatMap(linkedIds));
+    const available=[...racks].filter(([id,r])=>!isBay(r) && !placed.has(id));
+    const frames=frameSpec.distributionFrames;
+    picker.replaceChildren(new Option('Choose equipment…',''));
+    // Empty categories stay out of the menu, including rack-only catalogues.
+    function group(label,options) {
+      if (!options.length) return;
+      const section=document.createElement('optgroup');
+      section.label=label;
+      section.append(...options);
+      picker.append(section);
+    }
+    group('Saved racks',available.map(([id,r])=>new Option(r.name+' · '+r.units+'U',id)));
+    group('Optical distribution frames',frames.map(f=>new Option(f.brand+' '+f.name+' · '+f.part,'frame:'+f.id)));
+    picker.disabled=picker.options.length===1;
+    addEquipment.disabled=true;
+  }
+  picker.onchange=()=>{addEquipment.disabled=!picker.value;};
+  // Frame entries have a prefix that cannot occur in a saved rack ID.
+  addEquipment.onclick=()=>{
+    const id=picker.value;
+    if (!id) return;
+    if (id.startsWith('frame:')) return configureFrame(frameById(id.slice(6)));
+    try { add({id}); } catch(e) {status(e.message);}
   };
   // Edit the room alias and orientation independently of the linked project.
   $('placement').onsubmit=e=>{
@@ -303,27 +326,32 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
   $('open-linked').onclick=()=>openProject(currentPlace().id);
   $('bay-left').onclick=()=>openProject(currentPlace().bays[0]);
   $('bay-right').onclick=()=>openProject(currentPlace().bays[1]);
-  $('odf-spec').href=odf.source;
-  $('add-odf').textContent='+ Add '+odf.name+' ODF';
+  let chosenFrame;
   $('odf-cancel').onclick=()=>$('odf-dialog').close();
   // Offer unattached bay projects alongside newly created bays.
-  $('add-odf').onclick=()=>{
+  function configureFrame(odf) {
+    chosenFrame=odf;
     const f=$('odf-settings').elements;
     $('odf-heading').textContent=odf.brand+' '+odf.name;
+    $('odf-part').textContent='Part '+odf.part+' · Specifications ↗';
+    $('odf-part').href=odf.source;
     $('odf-size').textContent='2 × '+odf.bay.units+'U · '+[odf.width,odf.depth,odf.height].map(number).join(' × ')+' mm';
     $('odf-error').textContent='';
-    f.name.value=odf.name;
+    const names=new Set([...racks.values()].map(displayName));
+    let name=odf.name;
+    for (let i=2;names.has(name+' Incoming') || names.has(name+' Outgoing');i++) name=odf.name+' '+i;
+    f.name.value=name;
     const used=new Set(room().places.flatMap(linkedIds));
-    const available=[...racks].filter(([id,r])=>isBay(r) && !used.has(id));
+    const available=[...racks].filter(([id,r])=>isBay(r) && bayModel(r)===odf && !used.has(id));
     for (const select of [f.left,f.right]) {
       select.replaceChildren(new Option('Create new bay',''),...available.map(([id,r])=>new Option(displayName(r),id)));
     }
     $('odf-dialog').showModal();
-  };
+  }
   // Validate the entire frame before registering any new bay projects.
   $('odf-settings').onsubmit=e=>{
     e.preventDefault();
-    const f=e.target.elements, label=f.name.value.trim();
+    const odf=chosenFrame,f=e.target.elements,label=f.name.value.trim();
     try {
       if (!label) throw Error('Enter a frame name.');
       const created=new Map();
@@ -332,7 +360,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
         const name=label+(i?' Outgoing':' Incoming');
         if ([...racks.values()].some(r=>r.name===name)) throw Error('Select the existing bay or choose another frame name.');
         const id=crypto.randomUUID();
-        created.set(id,newBay(name));
+        created.set(id,newBay(name,odf));
         return id;
       });
       const candidate=new Map([...racks,...created]);

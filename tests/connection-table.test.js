@@ -1,12 +1,15 @@
 import test from 'node:test';
+import {frameById} from '../public/js/core/catalog.js';
 import assert from 'node:assert/strict';
 import {insert,newBay,readLayout} from '../public/js/core/rack.js';
 import {connectionPorts} from '../public/js/core/ports.js';
 import {fibre} from '../public/js/core/cables.js';
 import {updateLeads} from '../public/js/editor/connection-table.js';
 
+const odf=frameById('cdr1500');
+
 test('a custom insert survives export without changing slot numbers or adaptor polish',()=>{
-  const rack=insert(newBay('Bay'),'lisaRight7',1);
+  const rack=insert(newBay('Bay',odf),'lisaRight7',1);
   const chassis=rack.items[0];
   chassis.cassettes[4]='green';
   const tag={code:'A-05',service:'Lab',colour:'#aa1234'};
@@ -47,14 +50,14 @@ test('multi-row edits keep legacy links, original order and addresses intact',()
 
 test('bare fibres feed the ODF from the side and fall back to the rear on unmanaged racks',async()=>{
   const {roomRoutes}=await import('../public/js/core/routes.js');
-  const {newRoom,odf}=await import('../public/js/core/room.js');
+  const {newRoom}=await import('../public/js/core/room.js');
   const {newRack}=await import('../public/js/core/rack.js');
-  const bay=insert(newBay('Bay'),'lisaRight7',1);
+  const bay=insert(newBay('Bay',odf),'lisaRight7',1);
   bay.items[0].deviceId='chassis';
   bay.items[0].cassettes[0]='green';
   const rack=insert(newRack('Rack'),'ianos',5);
   rack.items[0].deviceId='panel';
-  const racks=new Map([['a',newBay('Left')],['b',bay],['c',rack]]);
+  const racks=new Map([['a',newBay('Left',odf)],['b',bay],['c',rack]]);
   const room={...newRoom('Lab'),places:[
     {odf:odf.id,x:600,z:400,turn:0,bays:['a','b'],doors:[false,false,false]},
     {id:'c',x:3100,z:400,turn:0}],

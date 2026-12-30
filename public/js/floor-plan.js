@@ -1,5 +1,6 @@
 import {$,mm,svg} from './ui.js';
-import {footprint,managerSize} from './core/room.js';
+import {footprint,managerSize,projectAt} from './core/room.js';
+import {frameById} from './core/catalog.js';
 import {cablePlan} from './editor/connection-editor.js';
 import {runwayPlan} from './editor/runway-editor.js';
 
@@ -40,13 +41,18 @@ export function floorPlan({room,active,map,selection,links,runway,select,openPro
     return layer;
   }
 
-  // A thin fibre can cross the centre of a rack on small screens. Keep
-  // double-click available on the footprint directly underneath that fibre.
+  // Use the footprint under a route as well as direct clicks on a bay.
+  function openAt(el,event) {
+    const rect=el.getBoundingClientRect();
+    const id=projectAt(room().places[el.dataset.place],
+      (event.clientX-rect.left)/rect.width,(event.clientY-rect.top)/rect.height);
+    if (id) openProject(id);
+    else select(Number(el.dataset.place));
+  }
   plan.addEventListener('dblclick',event=>{
-    if (!event.target.closest('.cable-route')) return;
-    const rack=document.elementsFromPoint(event.clientX,event.clientY)
-      .find(el=>el.parentElement===plan && el.dataset.rack);
-    if (rack) openProject(rack.dataset.rack);
+    const el=document.elementsFromPoint(event.clientX,event.clientY)
+      .find(node=>node.parentElement===plan && node.dataset.place!==undefined);
+    if (el) openAt(el,event);
   });
 
   // Draw selectable footprints and the optional runway overlay.
@@ -64,21 +70,22 @@ export function floorPlan({room,active,map,selection,links,runway,select,openPro
       el.setAttribute('aria-label',b.name);
       el.dataset.turn=p.turn;
       if (p.space) el.className='space';
-      if (p.odf) el.className='odf';
+      if (p.odf) {
+        const frame=frameById(p.odf);
+        el.className='odf';
+        el.style.setProperty('--bay',100*frame.bay.width/frame.width+'%');
+      }
       el.style.width=b.width/r.width*100+'%';
       el.style.height=b.depth/r.depth*100+'%';
       locate(el,p);
       // Handle keyboard activation separately from pointer selection.
       el.onclick=e=>{if (e.detail===0) select(i);};
-      if (p.id) {
-        el.dataset.rack=p.id;
-        el.title+=startDrag?' · Double-click to open':' · Open rack';
-        // Open the linked rack from its footprint.
-        el.ondblclick=()=>openProject(p.id);
-      }
+      el.dataset.place=i;
+      if (p.id) el.dataset.rack=p.id;
+      if (p.id || p.odf) el.title+=startDrag?' · Double-click to open':' · Open';
       // Capture the initial placement before starting a drag.
       if (startDrag) el.onpointerdown=e=>startDrag(e,el,p,i);
-      else el.onclick=()=>p.id?openProject(p.id):select(i);
+      else el.onclick=e=>p.odf && !e.detail?select(i):openAt(el,e);
       return el;
     }));
     if (r.places.some(p=>p.doorOpen)) plan.append(doorPlan(r));

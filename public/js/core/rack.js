@@ -1,5 +1,5 @@
 import {readCables} from './cables.js';
-import {devices,frameSpec,fullChassis} from './catalog.js';
+import {devices,frameSpec,fullChassis,bayModel} from './catalog.js';
 import {isBay,isComms,postDepth,span,pitch,clearance,address,itemAt,sameMount,sideOf,batteryPair,validateMounts} from './mounting.js';
 export {isBay,isComms,span,pitch,position,centreY,clearance,mountingPlane,footMargin,freeUnit,commsWidth,postDepth} from './mounting.js';
 export const {limits}=frameSpec;
@@ -25,13 +25,13 @@ export function newRack(name = 'Rack 1') {
 export const displayName=rack=>isBay(rack)?rack.name.replace(/ left$/i,' Incoming').replace(/ right$/i,' Outgoing'):rack.name;
 
 // Create a separately editable rack for one fixed distribution bay.
-export const newBay = name => ({name,style:'odf',...frameSpec.odf.bay,items:[]});
+export const newBay = (name,model) => ({name,style:'odf',frameId:model.id,...model.bay,items:[]});
 // The mounting origin is the lower edge of usable U1.
 export const fixedPlates = r => isComms(r) || !!r.endPlates;
 // Measure from the floor to the start of usable mounting space.
-export const baseHeight = rack => isBay(rack) ? frameSpec.odf.baseHeight : fixedPlates(rack) ? 2*pitch : 36;
+export const baseHeight = rack => isBay(rack) ? bayModel(rack).baseHeight : fixedPlates(rack) ? 2*pitch : 36;
 // Include fixed hardware above and below the usable units.
-export const frameHeight = rack => isBay(rack) ? frameSpec.odf.height : baseHeight(rack)+rack.units*pitch+(fixedPlates(rack) ? pitch : 24);
+export const frameHeight = rack => isBay(rack) ? bayModel(rack).height : baseHeight(rack)+rack.units*pitch+(fixedPlates(rack) ? pitch : 24);
 
 // Store the connection on the battery regardless of which end was selected.
 export function setBatteryLead(rack,location,connected) {
@@ -96,7 +96,8 @@ export function validate(rack) {
       !Array.isArray(rack.items)) throw Error('Invalid rack layout.');
   if (rack.endPlates!==undefined && typeof rack.endPlates!=='boolean') throw Error('Invalid frame plates.');
   if (rack.openRear!==undefined && typeof rack.openRear!=='boolean') throw Error('Invalid rear opening.');
-  if (isBay(rack) && (rack.endPlates || rack.openRear || Object.entries(frameSpec.odf.bay).some(([k,v])=>rack[k]!==v)))
+  const model=isBay(rack) && bayModel(rack);
+  if (isBay(rack) && (!model || rack.endPlates || rack.openRear || Object.entries(model.bay).some(([k,v])=>rack[k]!==v)))
     throw Error('The distribution frame has fixed bay dimensions.');
   if (rack.style !== 'four-post' && !isComms(rack) && !isBay(rack)) throw Error('Unknown rack style.');
   for (const [key,[min,max]] of Object.entries(limits)) {
@@ -176,6 +177,7 @@ export function readLayout(data) {
   const rack = validate({style:'four-post', ...data.rack});
   const {name, style, units, width, depth, inset, items} = rack;
   const layout={name,style,units,width,depth,inset,items:items.map(copyItem)};
+  if (isBay(rack) && rack.frameId!==undefined) layout.frameId=rack.frameId;
   if (rack.cables!==undefined) layout.cables=readCables(rack.cables);
   if (rack.endPlates) layout.endPlates=true;
   if (rack.openRear) layout.openRear=true;

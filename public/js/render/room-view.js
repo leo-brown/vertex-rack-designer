@@ -6,8 +6,8 @@ import {cameraMemory} from '../navigation.js';
 import * as T from '../../vendor/three.module.js';
 import {OrbitControls} from '../../vendor/OrbitControls.js';
 import {distributionFrame} from './fibre.js';
-import {footprint,managerMounts,odf} from '../core/room.js';
-import {devices} from '../core/catalog.js';
+import {footprint,managerMounts,projectAt} from '../core/room.js';
+import {devices,frameById} from '../core/catalog.js';
 import {baseHeight} from '../core/rack.js';
 import {placeModel,postOffset} from '../core/mounting.js';
 import {cableManager,frame,equipment,disposeFrame,setStatusLight,trayLabels,moduleLabels} from './models.js';
@@ -68,7 +68,7 @@ export function bindRoomPicking(canvas,pick,onSelect,onOpen) {
       return;
     }
     const hit=pick(e);
-    if (hit) onSelect(hit.index);
+    if (hit && !hit.traced) onSelect(hit.index);
     if (hit?.id && hit.id===previous) candidate=hit.id;
     previous=hit?.id;
   });
@@ -214,7 +214,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable) {
     root.add(grid);
     cleanup.push(()=>{geom.dispose();mat.dispose();});
     room.places.forEach((p,i)=>{
-      const b=footprint(p,racks),r=b.rack;
+      const b=footprint(p,racks),r=b.rack,odf=frameById(p.odf);
       const x=b.x+b.width/2,z=b.z+b.depth/2;
       const target=block(x,b.height/2+4,z,b.width,b.height||18,b.depth,0x146afa,0.10);
       target.visible=false;
@@ -275,6 +275,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable) {
         const dx=p.odf?(j-.5)*(odf.width-odf.bay.width):0,angle=p.turn*Math.PI/2;
         const label=badge(title,x+dx*Math.cos(angle),b.height+(p.odf?-40:120),z-dx*Math.sin(angle),!r && !p.odf);
         label.userData.index=i;
+        label.userData.project=p.bays?.[j]??p.id;
         label.visible=showLabels;
       });
     });
@@ -329,21 +330,23 @@ export function roomView(canvas,onSelect,onOpen,inspectCable) {
     const rect=canvas.getBoundingClientRect();
     const ray=new T.Raycaster();
     ray.setFromCamera(new T.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),camera);
-    const link=pickCable(ray,cables,camera,rect.height,e.pointerType==='touch'?13:6);
-    if (link) {
-      inspectCable(link);
-      return;
+    // Trace the cable on a single click. Still keep the underlying bay
+    // available to the double-click gesture in densely wired frames.
+    let link=pickCable(ray,cables,camera,rect.height,e.pointerType==='touch'?13:6);
+    if (!link) {
+      const lead=ray.intersectObjects(leads,false)[0];
+      if (lead && ray.intersectObjects(equipmentGroups,true)[0]?.object===lead.object)
+        link=lead.object.userData.link;
     }
-    const lead=ray.intersectObjects(leads,false)[0];
-    if (lead && ray.intersectObjects(equipmentGroups,true)[0]?.object===lead.object) {
-      inspectCable(lead.object.userData.link);
-      return;
-    }
+    if (link) inspectCable(link);
     const hit=ray.intersectObjects(tags.filter(t=>t.visible),false)[0] ||
       ray.intersectObjects([...targets,...doors],false)[0];
     if (!hit) return;
-    const {index}=hit.object.userData;
-    return {index,id:room.places[index].id};
+    const {index,project}=hit.object.userData;
+    const {position,scale}=targets[index];
+    const id=project??projectAt(room.places[index],.5+(hit.point.x-position.x)/scale.x,
+      .5+(hit.point.z-position.z)/scale.z);
+    return {index,id,traced:!!link};
   },onSelect,onOpen);
   return {draw,select,clear,
     // Show the selected path without redrawing the equipment.

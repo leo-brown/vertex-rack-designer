@@ -92,7 +92,7 @@ function showDesign({racks,rackIds,rooms}) {
     $('room-scene').hidden=$('room-fit').hidden=flat;
     $('floor').hidden=!flat;
     for (const b of document.querySelectorAll('[data-room]')) b.setAttribute('aria-pressed',b.dataset.room===mode);
-    $('room-hint').textContent=flat?'Select a rack to open it':'Double-click a rack to open · Drag to orbit · Scroll to zoom';
+    $('room-hint').textContent=flat?'Select a rack or bay to open it':'Double-click a rack or bay to open · Drag to orbit · Scroll to zoom';
     if (flat) return plan.draw();
     try {
       const {roomView}=await graphics('room');
@@ -106,7 +106,7 @@ function showDesign({racks,rackIds,rooms}) {
       roomScene.open(room.guid,mode);
     } catch {
       openRoom('plan');
-      $('room-hint').textContent='3D unavailable · Select a rack on the plan';
+      $('room-hint').textContent='3D unavailable · Select a rack or bay on the plan';
     }
   }
   // Change camera and shading independently of the underlying design.
