@@ -55,6 +55,7 @@ function jacketInfo(cable) {
 // Keep the selection inside the viewport, including full screen and mobile.
 // All labels originate in project data, so insert them as text only.
 export function cableInspector(workspace,highlight) {
+  let selected;
   const panel=document.createElement('div');
   panel.className='trace';
   panel.setAttribute('role','region');
@@ -64,6 +65,7 @@ export function cableInspector(workspace,highlight) {
   // Release the highlight before hiding or replacing a route.
   function close() {
     if (panel.hidden) return;
+    selected=undefined;
     panel.hidden=true;
     highlight(null);
   }
@@ -79,6 +81,7 @@ export function cableInspector(workspace,highlight) {
   },true);
   // Show both physical endpoints even in a cropped rack view.
   function show(link) {
+    selected=link;
     panel.replaceChildren();
     const heading=document.createElement('strong');
     heading.textContent=link.battery?.name || description(link.cable);
@@ -112,7 +115,7 @@ export function cableInspector(workspace,highlight) {
     dismiss.focus({preventScroll:true});
     if (panel.getBoundingClientRect().top<0) panel.scrollIntoView({block:'center'});
   }
-  return {show,close};
+  return {show,close,get selected(){return selected;}};
 }
 
 // A transparent hit stroke is wider than the visible line on touch screens.

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newRack,frameHeight,baseHeight,pitch,validate,growRack,readLayout} from '../public/js/core/rack.js';
-import {managerMounts,rackRow,fitManagers,newRoom,footprint,checkRoom,firstFree,projectionWarnings,roomFile,readRoom} from '../public/js/core/room.js';
+import {unplace,managerMounts,rackRow,fitManagers,newRoom,footprint,checkRoom,firstFree,projectionWarnings,roomFile,readRoom} from '../public/js/core/room.js';
 
 const racks=new Map([['a',newRack('First')],['b',{...newRack('Second'),style:'two-post'}]]);
 const first={id:'a',turn:1,x:0,z:0};
@@ -154,4 +154,16 @@ test('unequal feet keep cable managers centred on the uprights in every orientat
       assert.equal(managerMounts(next,map,m)[0].z,0);
     }
   }
+});
+
+test('unplacing a rack or either side of an ODF removes only incident room links',()=>{
+  const cable=(a,b)=>({ends:[{rack:a},{rack:b}]});
+  const frame={odf:'frame',bays:['left','right']};
+  const room={...layout,places:[first,frame,space],cables:[cable('a','left'),cable('right','b'),cable('b','c')]};
+  assert.deepEqual(unplace(room,0).cables,room.cables.slice(1));
+  assert.deepEqual(unplace(room,1).cables,room.cables.slice(2));
+  assert.deepEqual(unplace(room,2).cables,room.cables);
+  assert.equal(unplace(room,-1),room);
+  assert.equal(room.places.length,3);
+  assert.equal(room.cables.length,3);
 });

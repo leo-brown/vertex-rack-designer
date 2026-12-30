@@ -95,7 +95,7 @@ export function tagBatteryLead(object,rack,item) {
   const ports=[pair.battery,pair.ups].map(part=>({
     title:[rack.name,part.label || devices[part.type].name,'U'+part.u,'Battery port'].join(' · ')
   }));
-  const link={battery:pair.link,ports};
+  const link={battery:pair.link,batteryItem:pair.battery,ports};
   for (const mesh of object.children) if (mesh.userData.batteryLead) mesh.userData.link=link;
 }
 

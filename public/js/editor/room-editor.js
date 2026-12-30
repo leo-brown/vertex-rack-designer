@@ -7,7 +7,7 @@ import {setupRunway} from './runway-editor.js';
 import {fragment} from '../navigation.js';
 import {graphics} from '../render/graphics.js';
 import {newBay,isBay,displayName} from '../core/rack.js';
-import {odf,linkedIds,rackRow,fitManagers,managerSize,checkRoom,newRoom,footprint,readRoom,roomFile,firstFree,projectionWarnings,faces} from '../core/room.js';
+import {odf,unplace,linkedIds,rackRow,fitManagers,managerSize,checkRoom,newRoom,footprint,readRoom,roomFile,firstFree,projectionWarnings,faces} from '../core/room.js';
 
 // Count standalone racks separately from distribution frames.
 const count=room=>room.places.filter(p=>p.id).length;
@@ -19,7 +19,7 @@ function summary(r) {
 }
 
 // Share a single room selection between the plan, inspector and 3D scene.
-export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare}) {
+export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare,remember,historyButtons}) {
   const plan=$('plan'), canvas=$('room-scene');
   let links=[];
   const routes=preference('room-routes',paint);
@@ -159,6 +159,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
 
   // Refresh placement choices, dimensions and available projects.
   function controls() {
+    historyButtons();
     trace.close();
     runway.controls();
     links=roomRoutes(room(),racks);
@@ -235,10 +236,17 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
   // Validate the whole room before replacing the saved layout.
   function commit(next,index) {
     checkRoom(next,racks);
+    remember();
     rooms[current]=next;
-    selected=index;
-    status('');
     save();
+    refresh(index);
+  }
+
+  // A restored layout or a cable edit may have replaced a linked rack.
+  function refresh(index=selected) {
+    racks=rackMap();
+    selected=room().places[index]?index:-1;
+    status('');
     controls();
     dirty=true;
     paint();
@@ -281,11 +289,13 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     else delete p.label;
     try { commit(replace(p),selected); } catch(e) {status(e.message);}
   };
-  // Prevent removal of a rack while the room still references its ports.
-  $('unplace').onclick=()=>{
-    try { commit({...room(),places:room().places.filter((_,i)=>i!==selected)},-1); }
+  // Remove only this placement, even when the rack appears in other rooms.
+  function removeSelected() {
+    if (!currentPlace()) return;
+    try { commit(unplace(room(),selected),-1); }
     catch (err) { status(err.message); }
-  };
+  }
+  $('unplace').onclick=removeSelected;
   // Carry the current room view into the linked rack's return route.
   function openProject(id) {
     openRack([...racks.keys()].indexOf(id),{room:current+1,from:mode,roomGrid:grid.checked});
@@ -484,7 +494,10 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
   }
 
   return {
-    gallery,active,close,open,currentRoom:room,
+    gallery,active,close,open,currentRoom:room,refresh,removeSelected,status,
+    get index(){return current;},
+    get selection(){return selected;},
+    get cable(){return trace.selected;},
     // Store one-based room and placement numbers in the URL.
     hash:()=>fragment('room',current+1,mode,{
       place:selected<0?null:selected+1,grid:grid.checked?null:0,labels:labels.checked?null:0

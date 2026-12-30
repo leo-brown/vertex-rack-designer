@@ -89,8 +89,8 @@ form button { margin-left:auto }
 body:has(.full-screen) { overflow:hidden }
 .hint { display:flex; align-items:center; justify-content:space-between; padding:0 18px }
 .hint { gap:8px }
-#rack-history { pointer-events:auto; margin-left:auto }
-#rack-history button { border:0; font-size:12px; padding:5px 8px }
+:is(#rack-history,#room-history) { pointer-events:auto; margin-left:auto }
+:is(#rack-history,#room-history) button { border:0; font-size:12px; padding:5px 8px }
 .hint select { pointer-events:auto; font-size:12px; padding:6px }
 #rack-title { overflow-wrap:anywhere }
 #gallery { max-width:1500px; margin:auto; padding:32px }
@@ -189,7 +189,7 @@ dialog p,dialog .actions { margin-top:16px }
 #row-preview { font-weight:600; color:#126a70; overflow-wrap:anywhere }
 #row-order { overflow-wrap:anywhere }
 #plan .manager { background:#526487; font-size:clamp(8px,1vw,12px) }
-#room-hint { position:absolute; bottom:15px; left:5%; width:90%; text-align:center; pointer-events:none; color:#425975 }
+#room-hint { margin:auto; color:#425975 }
 #floor { position:absolute; inset:100px 45px 72px; display:grid; place-items:center }
 #plan { position:relative; background:white; box-shadow:0 0 0 3px #5c728f,0 10px 28px #1a345624 }
 #plan::before,#plan::after { position:absolute; font-size:12px; font-weight:600; color:#455e7c; white-space:nowrap }

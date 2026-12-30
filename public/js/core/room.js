@@ -12,6 +12,17 @@ export const newRoom = name=>({name,width:5000,depth:4000,height:2700,places:[]}
 export const linkedIds=p=>p.odf ? p.bays : p.id ? [p.id] : [];
 export const odf=frameSpec.odf;
 
+// Unplace a frame and its room leads together. Standalone rack projects,
+// including their local patching, stay available in the project browser.
+export function unplace(room,index) {
+  const placement=room.places[index];
+  if (!placement) return room;
+  const ids=linkedIds(placement);
+  const next={...room,places:room.places.filter(p=>p!==placement)};
+  if (room.cables) next.cables=room.cables.filter(c=>!c.ends.some(e=>ids.includes(e.rack)));
+  return next;
+}
+
 // Rotate the physical footprint and resolve its current linked project name.
 export function footprint(p,racks) {
   const r = racks.get(p.id);

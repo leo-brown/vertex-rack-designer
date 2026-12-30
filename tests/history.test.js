@@ -51,3 +51,30 @@ test('shortcuts respect text editing, controls and modified keys',()=>{
   assert.equal(key('y',{ctrlKey:true}),'redo');
   assert.equal(key('z',{ctrlKey:true,target:{closest:()=>true}}),undefined);
 });
+
+test('a cross-view deletion is one edit, undoable from either editor',()=>{
+  const edits=rackHistory();
+  const original={room:{cables:['a','b']},place:2},removed={room:{cables:['b']}};
+  edits.record(0,original,null,'rack');
+  assert.equal(edits.owner('rack','undo'),0);
+  assert.equal(edits.can(1,'undo'),false);
+  assert.throws(()=>edits.step('rack','undo',removed,()=>{throw Error('occupied');}),/occupied/);
+  assert.equal(edits.can(0,'undo'),true);
+  const restored=edits.step('rack','undo',removed,(_,state)=>assert.deepEqual(state,original));
+  assert.deepEqual(restored,original);
+  assert.equal(edits.can(0,'undo'),false);
+  assert.deepEqual(edits.step(0,'redo',restored,()=>{}),removed);
+  assert.equal(edits.can('rack','redo'),false);
+  assert.deepEqual(edits.step(0,'undo',removed,()=>{}),original);
+  edits.record(0,original);
+  assert.equal(edits.can('rack','redo'),false);
+});
+
+test('a stale cable shortcut cannot overwrite newer changes to its rack',()=>{
+  const edits=rackHistory();
+  edits.record(0,{room:{name:'before'}});
+  edits.record('other',{rack:newRack('old')},null,0);
+  edits.record('other',{rack:newRack('new')});
+  assert.equal(edits.owner(0,'undo'),0);
+  assert.equal(edits.owner('other','undo'),'other');
+});

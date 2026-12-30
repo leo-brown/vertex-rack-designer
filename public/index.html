@@ -210,7 +210,13 @@
         <button id="room-fullscreen" aria-pressed="false">Full screen</button>
       </div>
       <button id="door-action" hidden></button>
-      <p id="room-hint"></p>
+      <div class="hint">
+        <span id="room-hint"></span>
+        <div id="room-history" class="modes">
+          <button id="room-undo" title="Undo (⌘Z or Ctrl+Z)" aria-keyshortcuts="Meta+z Control+z" disabled>Undo</button>
+          <button id="room-redo" title="Redo (⇧⌘Z or Ctrl+Shift+Z)" aria-keyshortcuts="Meta+Shift+z Control+Shift+z Control+y" disabled>Redo</button>
+        </div>
+      </div>
     </div>
     <aside class="right">
       <details name="room-tools">

@@ -3,7 +3,7 @@ import {showConnections,preference,cableInspector} from './editor/connection-edi
 import {$,button,download,mm,quantity,setupFullscreen} from './ui.js';
 import {rackHistory,rackShortcut} from './editor/edit-history.js';
 import {fragment,navigation,initialPage} from './navigation.js';
-import {linkedIds,odf} from './core/room.js';
+import {checkRoom,linkedIds,odf} from './core/room.js';
 import {setupRooms} from './editor/room-editor.js';
 import {openWorkspace} from './workspace.js';
 import {devices,deviceFor,defaultDevice,variantsFor} from './core/catalog.js';
@@ -74,33 +74,58 @@ function start(storage,initial) {
   const current = () => itemAt(rack(),selected);
 
   const edits=rackHistory();
-  // Capture enough editor state to return to the same device and rail on undo.
-  const snapshot=()=>({rack:rack(),selected,socket,rail:$('mount-side').value,mode:view?.mode || pendingMode});
-  // Reflect the undo and redo stacks of the active rack only.
+  // Room indices are numeric and append-only. Rack IDs are always strings.
+  const scope=()=>designer.active()?designer.index:rackIds[index];
+
+  // Save UI state only for the visible project. A room cable can be picked
+  // from its rack and a local patch lead can be picked from the room.
+  function snapshot(id) {
+    const visible=id===scope();
+    if (typeof id==='number') return {room:rooms[id],place:visible?designer.selection:undefined};
+    const state={rack:racks[rackIds.indexOf(id)]};
+    if (visible) Object.assign(state,{selected,socket,rail:$('mount-side').value,mode:view?.mode || pendingMode});
+    return state;
+  }
+
+  // Reflect the active project's stacks in the normal and full-screen views.
   function historyButtons() {
-    for (const action of ['undo','redo']) $(action).disabled=!edits.can(rackIds[index],action);
+    const prefix=designer.active()?'room-':'';
+    for (const action of ['undo','redo']) $(prefix+action).disabled=!edits.can(scope(),action);
   }
 
   // Save the pre-edit layout, grouping keystrokes from the same field.
-  function remember(group) {
-    edits.record(rackIds[index],snapshot(),group);
+  function remember(group,id=scope()) {
+    edits.record(id,snapshot(id),group,scope());
     historyButtons();
   }
 
-  // Check the candidate against linked rooms before restoring the editor.
-  function restoreEdit(action) {
-    const id=rackIds[index];
-    try {
-      const state=edits.step(id,action,snapshot(),next=>designer.checkRack(id,validate(next)));
-      if (!state) return;
-      racks[index]=state.rack;
+  // Redraw the visible project after an edit to either end of a link.
+  function refreshEdit(state={}) {
+    save();
+    if (designer.active()) return designer.refresh(state.place);
+    trace.close();
+    routedRack=null;
+    if (state.mode) {
       selected=state.selected;
       socket=state.socket;
       $('mount-side').value=state.rail;
-      save();
-      render();
-      if (state.mode!==(view?.mode || pendingMode)) orient(state.mode);
-    } catch (error) { notify(error.message); }
+    }
+    if (!current()) selected=socket=null;
+    render();
+    if (state.mode && state.mode!==(view?.mode || pendingMode)) orient(state.mode);
+  }
+
+  // Check against the latest linked projects before moving either stack.
+  function restoreEdit(action) {
+    const id=edits.owner(scope(),action);
+    if (id===undefined) return;
+    const state=edits.step(scope(),action,snapshot(id),(rack,next)=>{
+      if (next.room) checkRoom(next.room,rackMap());
+      else designer.checkRack(id,validate(rack));
+    });
+    if (state.room) rooms[id]=state.room;
+    else racks[rackIds.indexOf(id)]=state.rack;
+    refreshEdit(id===scope()?state:undefined);
   }
 
   // Keep feedback visible when moving between the gallery and editor.
@@ -684,15 +709,53 @@ function start(storage,initial) {
     apply(removeDevice(rack(),item));
   }
   $('remove').onclick=removeSelected;
-  for (const action of ['undo','redo']) $(action).onclick=()=>restoreEdit(action);
+  // Resolve the actual saved lead by identity. A traced splice may highlight
+  // several other leads, but only the one the user picked is removed.
+  function removeCable(link) {
+    const {cable,batteryItem}=link;
+    const roomIndex=rooms.findIndex(r=>r.cables?.includes(cable));
+    if (roomIndex!==-1) {
+      const room=rooms[roomIndex];
+      const next={...room,cables:room.cables.filter(c=>c!==cable)};
+      checkRoom(next,rackMap());
+      remember(null,roomIndex);
+      rooms[roomIndex]=next;
+    } else {
+      const i=racks.findIndex(r=>batteryItem?r.items.includes(batteryItem):r.cables?.includes(cable));
+      if (i===-1) throw Error('Select the cable again.');
+      const r=racks[i];
+      const next=batteryItem?setBatteryLead(r,batteryItem,false):{...r,cables:r.cables.filter(c=>c!==cable)};
+      designer.checkRack(rackIds[i],validate(next));
+      remember(null,rackIds[i]);
+      racks[i]=next;
+    }
+    // Clear any selection behind the cable before another delete is possible.
+    selected=socket=null;
+    refreshEdit({place:-1});
+  }
+
+  // Buttons and keyboard shortcuts use the same active editor and validation.
+  function command(action) {
+    try {
+      if (action!=='remove') return restoreEdit(action);
+      const cable=designer.active()?designer.cable:trace.selected;
+      if (cable) removeCable(cable);
+      else if (designer.active()) designer.removeSelected();
+      else removeSelected();
+    } catch (error) {
+      if (designer.active()) designer.status(error.message);
+      else notify(error.message);
+    }
+  }
+  for (const action of ['undo','redo']) {
+    $(action).onclick=$('room-'+action).onclick=()=>command(action);
+  }
   document.addEventListener('keydown',event=>{
-    if (document.querySelector('main .trace:not([hidden])') || document.querySelector('main').hidden || document.querySelector('dialog[open]')) return;
+    if ((!designer.active() && document.querySelector('main').hidden) || document.querySelector('dialog[open]')) return;
     const action=rackShortcut(event);
     if (!action) return;
     event.preventDefault();
-    if (event.repeat) return;
-    if (action==='remove') removeSelected();
-    else restoreEdit(action);
+    if (!event.repeat) command(action);
   });
   for (const [id,mode] of [['inspect','detail'],['face','face']]) $(id).onclick=()=>chooseView(mode);
   for (const el of document.querySelectorAll('[data-view]')) el.onclick=()=>chooseView(el.dataset.view);
@@ -721,7 +784,7 @@ function start(storage,initial) {
       shareDialog(project,room,storage.share);
     };
   }
-  designer=setupRooms({rooms,rackMap,save,openRack,changed:pages.changed,canShare:!!storage.share,
+  designer=setupRooms({rooms,rackMap,save,openRack,remember,historyButtons,changed:pages.changed,canShare:!!storage.share,
     // Register both bay projects with the same IDs used by the room.
     addBays(entries) {
       for (const [id,bay] of entries) {
