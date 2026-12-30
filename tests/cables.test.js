@@ -232,7 +232,10 @@ test('LISA sockets run along the inward edge with duplex centres between simplex
 test('IEC inventory matches the numbered outlets and fitted AC supplies',()=>{
   const power=(type,extras)=>connectionPorts(rackWith(item(type,1,extras))).filter(p=>p.type==='power');
   for (const [type,bank,count] of [['pduC13','C13',12],['pduC19','C19',8]]) {
-    const ports=power(type,{side:'rear'});
+    const [feed,...ports]=power(type,{side:'rear'});
+    assert.equal(feed.end.bank,'C20');
+    assert.equal(feed.sign,type==='pduC13'?1:-1);
+    assert.equal(!!feed.captive,type==='pduC13');
     assert.deepEqual(ports.map(p=>p.end.port),Array.from({length:count},(_,i)=>i+1));
     assert.ok(ports.every(p=>p.end.bank===bank && p.sign===-1));
   }

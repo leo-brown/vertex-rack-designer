@@ -60,11 +60,12 @@ test('room catalogue supports no frames or several uniquely identified models',(
   assert.throws(()=>checkFrames([{...frame,width:500}],pitch),/dimensions/);
 });
 
-test('rack PDUs have numbered outlets separate from the C19 feed',()=>{
+test('rack PDUs have numbered outlets separate from the C20 feed',()=>{
   for (const [id,kind,count,face] of [['pduC13','C13',12,'rear'],['pduC19','C19',8,'front']]) {
     const d=devices[id],bank=d.geometry.outlets;
     assert.equal(d.units,1);
     assert.equal(d.socketFace,face);
+    assert.equal(d.iecInlet,'C20');
     assert.equal(d.sockets.length,1);
     assert.equal(bank.kind,kind);
     assert.equal(bank.x.length,count);

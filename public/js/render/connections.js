@@ -67,12 +67,18 @@ function plug(group,port,spec) {
 export function cableMeshes(routes) {
   const group=new T.Group();
   group.userData.links=routes;
+  // Track the installed items, never the catalogue type. Another copy of
+  // the same PDU in this room may still have its loose plug.
+  const feeds=group.userData.feeds=new Set();
   for (const link of routes) {
     const {points,ports,plugs=ports}=link;
     const start=group.children.length;
     if (!points || points.length<2) continue;
     const spec=cableSpec(link.cable);
-    for (const p of plugs) plug(group,p,spec);
+    for (const p of plugs) {
+      if (p.captive) feeds.add(p.item);
+      else plug(group,p,spec);
+    }
     const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
     const segments=Math.max(32,Math.min(600,points.length*2));
     const {normals}=path.computeFrenetFrames(segments,false);

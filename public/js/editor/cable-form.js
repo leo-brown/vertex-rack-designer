@@ -61,7 +61,7 @@ export function editCable(context,original,estimate,picks) {
   // Keep a selection across field changes only while it remains compatible.
   function populate(i,opening=false,resetEnd=false) {
     const f=fields[i];
-    const options=draft.available(i,{type:type.value,mode:mode.value,lead:powerLeads[lead.value]},fields[0].choice);
+    const options=draft.available(i,{type:type.value,mode:mode.value,lead:powerLeads[lead.value]},fields[1-i].choice);
     const target=opening?initial?.ends[i]:null;
     const key=target?portKey(target):f.port.value;
     const selected=options.find(p=>portKey(p.end)===key);
@@ -84,8 +84,9 @@ export function editCable(context,original,estimate,picks) {
     const bank=options.filter(p=>p.deviceKey===f.device.value);
     f.port.replaceChildren(new Option('Choose a port',''),...bank.map(p=>new Option(p.label,portKey(p.end))));
     f.port.disabled=!bank.length;
-    f.choice=bank.find(p=>portKey(p.end)===key);
-    f.port.value=f.choice?key:'';
+    // A single free IEC port needs no second selection, e.g. the UPS C19.
+    f.choice=type.value==='power' && bank.length===1?bank[0]:bank.find(p=>portKey(p.end)===key);
+    f.port.value=f.choice?portKey(f.choice.end):'';
     const optical=type.value==='fibre';
     f.end.parentElement.hidden=!optical;
     const fixed=f.choice?.fixed;
@@ -99,9 +100,12 @@ export function editCable(context,original,estimate,picks) {
   // Convert metres to millimetres at the form boundary.
   function candidate() {
     const chosen=fields.map(f=>f.choice);
+    if (type.value==='power' && chosen.some(p=>!p)) {
+      const {outlet,inlet}=powerLeads[lead.value];
+      throw Error('Choose a free '+outlet+' outlet and a '+inlet+' input on another device.');
+    }
     if (chosen.some(p=>!p)) throw Error(type.value==='bundle'?
       'Choose a fitted Outgoing tray and a rack module. Both ends are bare splices.':
-      draft.allowLocal(type.value)?'Choose a free outlet and compatible device input.':
       room?'Choose a free port in each of two racks or ODF bays.':'Choose two free ports in this rack.');
     const cable={type:type.value,length:Math.round(length.valueAsNumber*1000),
       jacket:type.value==='power'?colour.value:jacket.value,diameter:diameter.valueAsNumber};
@@ -112,11 +116,15 @@ export function editCable(context,original,estimate,picks) {
 
   // Validate against the same routes that will be drawn after saving.
   function preview() {
+    // A captive plug fits the same outlet without a separate extension.
+    const captive=fields[1].choice?.captive;
+    for (const [i,profile] of powerLeads.entries())
+      lead.options[i].text=captive && lead.selectedIndex===i?profile.inlet+' · captive lead':profile.name;
     manager.parentElement.hidden=type.value!=='bundle';
     try {
       const result=candidate();
       const {route}=result;
-      info.textContent=(route.via?route.via+' · ':'')+estimate(route);
+      info.textContent=(captive?'Direct captive lead · ':'')+(route.via?route.via+' · ':'')+estimate(route);
       info.className=route.spare<0?'short':'';
       $('cable-save').disabled=false;
       return result;
@@ -138,13 +146,14 @@ export function editCable(context,original,estimate,picks) {
       showFields();
     }
     if (field===type || field===mode || field===lead) {
+      fields[1].choice=null;
       populate(0,false,field===type);
       populate(1,false,field===type);
     }
     for (const [i,f] of fields.entries()) {
       if (field!==f.port && field!==f.device) continue;
       populate(i,false,true);
-      if (!i) populate(1);
+      if (!i || type.value==='power') populate(1-i);
     }
     preview();
   };
@@ -159,7 +168,10 @@ export function editCable(context,original,estimate,picks) {
     } catch (error) { info.textContent=error.message; }
   };
   showFields();
-  populate(0,true);populate(1,true);
+  populate(0,true);
+  populate(1,true);
+  // When starting at an inlet, remove its own device from the source list.
+  if (fields[1].choice?.type==='power') populate(0);
   preview();
   dialog.showModal();
 }

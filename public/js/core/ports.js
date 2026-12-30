@@ -93,10 +93,17 @@ export const powerBanks=['C13','C19','C14','C20'];
 // Use the same socket positions as the model, including optional AC supplies.
 function powerPorts(model,add) {
   const {geometry:g,iecInlet,sockets,depth}=model;
-  if (iecInlet) sockets.forEach((x,i)=>{
-    const label=(sockets.length>1?'PSU '+(i+1):'Power input')+' · '+iecInlet;
-    add(iecInlet,i+1,label,x,model.socketY??0,-depth-5,
-      {rear:true,vertical:g.kind==='storage',bootLength:55});
+  if (g.lead && iecInlet) {
+    // A captive cord can be picked at its loose plug. Measure from the
+    // strain relief on the chassis, which stays fixed when it is connected.
+    const {exitX,projection,relief}=g.lead;
+    add(iecInlet,1,'Captive lead · '+iecInlet,exitX,0,-depth,
+      {rear:true,captive:true,bootLength:relief,loose:[sockets[0],0,-depth-projection]});
+  } else if (iecInlet) sockets.forEach((x,i)=>{
+    const front=model.socketFace==='front';
+    const label=(sockets.length>1?'PSU '+(i+1):front?'Left input':'Power input')+' · '+iecInlet;
+    add(iecInlet,i+1,label,x,model.socketY??0,front?5:-depth-5,
+      {rear:!front,vertical:g.kind==='storage',bootLength:55});
   });
   if (!g.outlets) return;
   const {kind,x,y=[0]}=g.outlets;
@@ -118,11 +125,14 @@ export function connectionPorts(rack,id,{powerOnly=false}={}) {
   for (const item of rack.items) {
     const model=deviceFor(item),g=model.geometry,face=facing(item);
     const device=(item.label||model.name)+' · U'+item.u;
+    // Apply the same mount transform to all clickable parts of a port.
+    const at=(x,y,z)=>[face*x,centreY(item)+y,mountZ(rack,item)+face*z];
     function add(bank,port,label,x,y,z,options={}) {
       const end={device:item.deviceId,port};
       if (bank!=='QSFP28') end.bank=bank;
       if (id!==undefined) end.rack=id;
-      const point=[face*x,centreY(item)+y,mountZ(rack,item)+face*z];
+      const point=at(x,y,z);
+      if (options.loose) options.loose=at(...options.loose);
       const sign=face*(options.rear?-1:options.lateral??1);
       const type=powerBanks.includes(bank)?'power':bank==='trunk'?'bundle':copperBanks.includes(bank)?'ethernet':'fibre';
       ports.push({...options,type,end,item,sign,point,device,label,

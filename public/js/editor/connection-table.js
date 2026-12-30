@@ -81,7 +81,7 @@ export function bindTable(context,edit,description) {
         cell.append(p?.label??'');
       }
       const kind=row.insertCell();
-      kind.textContent=description(cable);
+      kind.textContent=description(cable,link.ports);
       for (const s of link.splices??[]) {
         const note=document.createElement('small');
         note.textContent='Via '+s.title;

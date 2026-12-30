@@ -211,9 +211,16 @@ export function createView(canvas,select,inspectCable,selectUnit,power) {
   function restoreCamera() {
     const detail=cameraMode==='detail' || cameraMode==='face';
     const rail=sideOf(selected);
-    const link=cameraMode==='detail' && batteryPair(rack,selected)?.battery.batteryLead;
+    const link=cameraMode==='detail' && (batteryPair(rack,selected)?.battery.batteryLead || cables?.userData.feeds.has(selected));
     const suffix=detail ? '/'+(rail==='front'?'':rail+'/')+selected?.u+'/'+(selectedSocket??'panel') : '';
     memory.restore('rack/'+project+'/'+cameraMode+suffix+(link?'/linked':''));
+  }
+
+  // Keep the inspection camera and marker on the loose plug or fixed gland.
+  function feedPosition(model,item,socket) {
+    const lead=cables?.userData.feeds.has(item) && model.geometry.lead;
+    if (lead) return [lead.exitX,model.depth+lead.relief];
+    return [model.sockets[socket],model.socketFace==='front'?0:fittedDepth(model)];
   }
 
   // Frame the selected equipment or rack before applying any saved pose.
@@ -263,8 +270,9 @@ export function createView(canvas,select,inspectCable,selectUnit,power) {
         // end of a captive lead. Rear-mounted equipment reverses both.
         const front=model.socketFace==='front';
         direction.z=facing(item)*(front?1:-1);
-        orbit.target.z=mountZ(rack,item)-facing(item)*(front?0:fittedDepth(model));
-        orbit.target.x = facing(item)*model.sockets[socket];
+        const [x,depth]=feedPosition(model,item,socket);
+        orbit.target.z=mountZ(rack,item)-facing(item)*depth;
+        orbit.target.x=facing(item)*x;
         orbit.target.y += model.socketY ?? 0;
         width = 120;
         height = 80;
@@ -327,7 +335,7 @@ export function createView(canvas,select,inspectCable,selectUnit,power) {
       object.children.forEach(mesh=>{if (mesh.isInstancedMesh) mesh.dispose();});
     }
     objects = rack.items.map(item=>{
-      const mesh = equipment(item.type,item).clone();
+      const mesh = equipment(item.type,item,cables?.userData.feeds.has(item)).clone();
       placeModel(mesh,rack,item);
       mesh.userData.item=item;
       tagBatteryLead(mesh,rack,item);
@@ -361,8 +369,9 @@ export function createView(canvas,select,inspectCable,selectUnit,power) {
       const z=mountZ(rack,item), sign=facing(item);
       active.position.set(0,centreY(item),z-sign*device.depth/2);
       if (marker.visible) {
-        const offset=device.socketFace==='front' ? 8 : -fittedDepth(device)-13;
-        marker.position.set(sign*device.sockets[socket],centreY(item)+(device.socketY ?? 0),z+sign*offset);
+        const [x,depth]=feedPosition(device,item,socket);
+        const offset=device.socketFace==='front' ? 8 : -depth-13;
+        marker.position.set(sign*x,centreY(item)+(device.socketY ?? 0),z+sign*offset);
       }
     }
     if (appearance !== 'colour') style(appearance);

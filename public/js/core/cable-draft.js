@@ -52,25 +52,25 @@ export function cableDraft({room,id,racks,rooms=[]},original,picks) {
     ends:picks.map(pick=>pick && ports.find(p=>samePort(p,pick))?.end)
   };
 
-  // Starting a lead in the room canvas also permits two sockets in one rack.
-  const allowLocal=type=>!!(room && picks && type==='power');
+  // New power leads can stay within a rack even when started from the room list.
+  const allowLocal=type=>!!(room && !original && type==='power');
 
   // Apply compatibility first, then reserve both halves of a duplex adaptor.
-  function available(index,{type,mode,lead},source) {
+  function available(index,{type,mode,lead},other) {
     const count=type==='fibre'?mode:undefined;
     return ports.filter(p=>{
       if (p.type!==type) return false;
       if (type==='power') {
         if (p.end.bank!==(index?lead.inlet:lead.outlet)) return false;
-        if (index && source?.item===p.item) return false;
+        if (other?.item===p.item) return false;
       }
       if (type==='bundle') {
         if (index && p.role!=='modular') return false;
         if (!index && (p.role!=='cassette' || !outgoing.has(p.rackId))) return false;
       }
-      if (index && source) {
-        if (room && !allowLocal(type) && source.rackId===p.rackId) return false;
-        if (!room && portKey(source.end)===portKey(p.end)) return false;
+      if (index && other) {
+        if (room && !allowLocal(type) && other.rackId===p.rackId) return false;
+        if (!room && portKey(other.end)===portKey(p.end)) return false;
       }
       return !socketKeys({...p.end,rack:p.rackId},count).some(key=>occupied.has(key));
     }).map(p=>forMode(p,count)).filter(Boolean);
@@ -104,5 +104,5 @@ export function cableDraft({room,id,racks,rooms=[]},original,picks) {
     return {next,pending,route,local,rackId};
   }
 
-  return {owner,initial,allowLocal,available,preview};
+  return {owner,initial,available,preview};
 }

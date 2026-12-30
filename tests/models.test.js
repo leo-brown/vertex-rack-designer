@@ -262,10 +262,16 @@ test('PDU sockets are visible on the correct face, including the end of the capt
     if (d.geometry.lead) {
       const depth=d.depth+d.geometry.lead.projection;
       assert.ok(Math.abs(hit(body,d.sockets[0],-3.5,-1)+depth)<.1);
+      assert.equal(equipment(type,{},true).getObjectByName('Captive lead'),undefined);
+      assert.equal(equipment(type),model);
       const tail=body.getObjectByName('Captive lead').geometry.parameters.path;
       assert.equal(tail.getPoint(0).y,0);
       assert.ok(Math.abs(tail.getPoint(1).y)<1e-6);
       assert.ok(tail.getPoint(.5).y<-10);
-    } else assert.ok(hit(body,d.sockets[0],0)>4);
+    } else {
+      // The centre is recessed behind the C20 contact and shroud.
+      assert.ok(hit(body,d.sockets[0],-3.5)>4);
+      assert.ok(hit(body,d.sockets[0],0)<4);
+    }
   }
 });

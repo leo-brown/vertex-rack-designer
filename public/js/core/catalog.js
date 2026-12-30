@@ -43,8 +43,9 @@ export function checkDevice(id,device) {
   }
   if (device.geometry.kind==='pdu') {
     const {outlets,lead,switchX}=device.geometry;
-    if (device.sockets.length!==1 || (switchX!==undefined && !Number.isFinite(switchX)) ||
+    if (!device.iecInlet || device.sockets.length!==1 || (switchX!==undefined && !Number.isFinite(switchX)) ||
         (lead ? device.socketFace!=='rear' || !Number.isFinite(lead.exitX) ||
+          !Number.isFinite(lead.relief) || lead.relief<=0 || lead.relief>=lead.projection ||
           !Number.isFinite(lead.projection) || lead.projection<100 :
           device.socketFace!=='front' || outlets.x.includes(device.sockets[0]))) invalid('PDU feed');
   }

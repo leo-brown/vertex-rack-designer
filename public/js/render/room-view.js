@@ -16,10 +16,10 @@ import {cableManager,frame,equipment,disposeFrame,setStatusLight,trayLabels,modu
 // Room selection uses rack footprints. Merge fixed parts per rack instead of
 // cloning a full set of instance buffers and draw calls for every device.
 // Labels, ports and status lights remain independently positioned.
-export function roomEquipment(rack) {
+export function roomEquipment(rack,feeds) {
   const group=new T.Group(), batches=new Map();
   for (const item of rack.items) {
-    const model=equipment(item.type,item);
+    const model=equipment(item.type,item,feeds?.has(item));
     const obj=placeModel(new T.Group(),rack,item);
     for (const mesh of model.children) {
       if (!mesh.isInstancedMesh) {
@@ -250,7 +250,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,power) {
         sockets?.add(r,id,g);
         anchors.push(...labelAnchors(r,g,i));
         cleanup.push(()=>disposeFrame(f));
-        const contents=roomEquipment(r);
+        const contents=roomEquipment(r,cables.userData.feeds);
         g.add(contents);
         equipmentGroups.push(contents);
         contents.traverse(mesh=>{if (mesh.userData.link) leads.push(mesh);});

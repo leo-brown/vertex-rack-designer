@@ -19,16 +19,16 @@ const renderers=new Map(Object.entries({
 const models=new Map();
 
 // Reuse meshes for identical physical configurations across racks.
-export function equipment(type,{modules,secondPsu,cassettes,batteryLead}={}) {
+export function equipment(type,{modules,secondPsu,cassettes,batteryLead}={},connected=false) {
   const device=deviceFor({type,secondPsu});
   if (device.module) modules??=fullChassis(device);
   // User labels and LED state belong to the instance. Cache only physical variants.
-  const key=JSON.stringify([type,!!secondPsu,!!batteryLead,cassettes,modules?.map(label=>label!==null)]);
+  const key=JSON.stringify([type,connected,!!secondPsu,!!batteryLead,cassettes,modules?.map(label=>label!==null)]);
   if (models.has(key)) return models.get(key);
   const draw=renderers.get(device.geometry.kind);
   if (!draw) throw Error('Unknown geometry for '+type);
   const b=builder();
-  draw(b,device,modules ?? cassettes);
+  draw(b,device,device.geometry.lead?{connected}:modules ?? cassettes);
   if (batteryLead) batteryCable(b,device);
   const model=b.finish();
   models.set(key,model);

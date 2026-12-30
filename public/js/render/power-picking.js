@@ -11,10 +11,10 @@ const materials=Object.fromEntries(Object.entries(colours).map(([key,color])=>
 
 // Room equipment is batched by material, so a triangle has no reliable device
 // identity. Instead project each actual cable endpoint onto a one-sided plane.
-export function socketTarget(port,frame) {
+export function socketTarget(port,frame,point=port.point) {
   const [w,h]=sizes[port.end.bank];
   const target=new T.Mesh(plane,materials.hover);
-  target.position.set(...port.point);
+  target.position.set(...point);
   target.rotation.y=port.sign<0?Math.PI:0;
   target.scale.set(port.vertical?h:w,port.vertical?w:h,1);
   if (frame) target.applyMatrix4(frame);
@@ -38,7 +38,7 @@ export function powerPicking(canvas,scene,camera,orbit,controller,render,obstacl
   function sync() {
     for (const target of targets) {
       const {port,outline,owner}=target.userData;
-      const state=hover===port?'hover':controller.state(port);
+      const state=hover===port?'hover':controller.active && controller.state(port);
       outline.visible=owner?.visible!==false && !!materials[state];
       if (outline.visible) outline.material=materials[state];
     }
@@ -49,7 +49,15 @@ export function powerPicking(canvas,scene,camera,orbit,controller,render,obstacl
   function add(rack,id,frame,owners) {
     frame?.updateWorldMatrix(true,false);
     for (const port of connectionPorts(rack,id,{powerOnly:true})) {
-      const target=socketTarget(port,frame?.matrixWorld);
+      if (port.captive) {
+        const [x,y,z]=port.point;
+        register(port,[x,y,z+port.sign*port.bootLength]);
+        if (controller.state(port)!=='occupied') register(port,port.loose);
+      } else register(port);
+    }
+    // Both ends of a loose cord refer to the same logical input.
+    function register(port,point) {
+      const target=socketTarget(port,frame?.matrixWorld,point);
       const outline=new T.Mesh(ring,materials.hover);
       outline.position.copy(target.position);
       outline.quaternion.copy(target.quaternion);

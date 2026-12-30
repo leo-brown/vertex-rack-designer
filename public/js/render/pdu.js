@@ -16,22 +16,32 @@ function c13({box,add},x) {
   for (const dy of [-6,0,6]) box(x+(dy? -2.5:3),dy,4.9,4.8,1.8,.2,black);
 }
 
-// The same contact pattern faces forwards on a panel and back on a cord.
-function c19({box},x,z=0,sign=1) {
+// The feed and the eight outlets share a rim. Recess the input pins
+// inside the shroud, both on a fixed inlet and on the loose plug.
+function rectangular({box},x,input=false,z=0,sign=1) {
   box(x,0,z+sign,35,27,2,0x505660);
   box(x,0,z+sign*2.9,31,23,2,black);
-  box(x,0,z+sign*4,26,18,.6,0x61666b);
-  for (const dx of [-7,0,7]) box(x+dx,dx?3.5:-3.5,z+sign*4.4,6,2.2,.2,0x07090b);
+  if (input) {
+    for (const side of [-1,1]) {
+      box(x+side*14,0,z+sign*4,2,22,2,dark);
+      box(x,side*10,z+sign*4,28,2,2,dark);
+    }
+    for (const dx of [-7,0,7]) box(x+dx,dx?3.5:-3.5,z+sign*4.4,6,1.6,1.2,metal);
+  } else {
+    box(x,0,z+sign*4,26,18,.6,0x61666b);
+    for (const dx of [-7,0,7]) box(x+dx,dx?3.5:-3.5,z+sign*4.4,6,2.2,.2,0x07090b);
+  }
 }
 
 // The bend is illustrative. The end face and the clearance calculation
 // share the same projection from the back of the case.
-function captiveLead(b,device) {
-  const {exitX,projection}=device.geometry.lead;
+function captiveLead(b,device,connected) {
+  const {exitX,projection,relief}=device.geometry.lead;
   const [x]=device.sockets, rear=-device.depth, end=rear-projection;
   const {box,disk,group}=b;
   disk(exitX,0,rear-3,10,6,black);
-  disk(exitX,0,rear-10,7,10,dark);
+  disk(exitX,0,rear-relief/2,7,relief,dark);
+  if (connected) return; // The route owns the jacket and plug from here on.
   const plan=new T.CubicBezierCurve3(
     new T.Vector3(exitX,0,rear-12),new T.Vector3(exitX,0,rear-80),
     new T.Vector3(x,0,end+110),new T.Vector3(x,0,end+50));
@@ -48,7 +58,7 @@ function captiveLead(b,device) {
   box(x,0,end+21,36,28,33,black);
   for (const side of [-1,1]) for (let i=0;i<5;i++)
     box(x+side*18,0,end+12+4*i,1,19,2,dark);
-  c19(b,x,end+4.5,-1);
+  rectangular(b,x,true,end+5,-1);
 }
 
 // A red rocker, status window and separate nameplate precede the first bank.
@@ -65,7 +75,7 @@ function rocker({box,group},x) {
 }
 
 // Keep the separately inspected supply connector out of the outlet count.
-export function pdu(b,device) {
+export function pdu(b,device,{connected=false}={}) {
   const {width,height,depth,geometry}=device;
   const {finish,switchX,outlets,lead}=geometry;
   const {box,group}=b;
@@ -77,11 +87,11 @@ export function pdu(b,device) {
     box(0,side*(height/2-.5),-depth+2,width,1,3,dark);
   }
   if (switchX!==undefined) rocker(b,switchX);
-  if (lead) captiveLead(b,device);
-  else c19(b,device.sockets[0]);
+  if (lead) captiveLead(b,device,connected);
+  else rectangular(b,device.sockets[0],true);
   for (const x of outlets.x) {
     if (outlets.kind==='C13') c13(b,x);
-    else c19(b,x);
+    else rectangular(b,x);
   }
   labels(group,2.2,false,'#eff3f6',text=>{
     if (switchX!==undefined) {

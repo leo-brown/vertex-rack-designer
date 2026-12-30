@@ -34,8 +34,9 @@ const metres=n=>Number((n/1000).toFixed(2))+' m';
 const estimate=link=>link.error || (metres(link.used)+' route · '+metres(Math.abs(link.spare))+(link.spare<0?' short':' spare'));
 
 // Share the same description between connection cards and the 3D inspector.
-function description(cable) {
+function description(cable,ports) {
   const spec=cableSpec(cable);
+  if (ports[1]?.captive) return 'IEC power · captive '+ports[1].end.bank;
   if (spec.type==='power') return 'IEC power · '+powerLead(spec.ends).name;
   if (spec.type==='ethernet') return 'Ethernet · RJ45';
   if (spec.type==='bundle') return '24F bundle · bare splices'+(spec.managerSide?' · '+spec.managerSide+' manager':'');
@@ -85,7 +86,7 @@ export function cableInspector(workspace,highlight) {
     selected=link;
     panel.replaceChildren();
     const heading=document.createElement('strong');
-    heading.textContent=link.battery?.name || description(link.cable);
+    heading.textContent=link.battery?.name || description(link.cable,link.ports);
     const dismiss=button('×',close);
     dismiss.setAttribute('aria-label','Close cable details');
     panel.append(dismiss,heading);
@@ -169,7 +170,7 @@ export function showConnections(context) {
     card.className='connection';
     const name=document.createElement('strong'),detail=document.createElement('span'),length=document.createElement('small');
     name.textContent=link.ports.map(p=>p?.title??'Disconnected').join(' ↔ ');
-    detail.textContent=metres(link.cable.length)+' · '+description(link.cable);
+    detail.textContent=metres(link.cable.length)+' · '+description(link.cable,link.ports);
     length.textContent=estimate(link);
     if (link.error || link.spare<0) length.className='short';
     card.append(name,detail,jacketInfo(link.cable),length);
