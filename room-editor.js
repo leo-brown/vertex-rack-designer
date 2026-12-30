@@ -82,7 +82,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     $('floor').hidden=!isPlan();
     $('room-fit').hidden=isPlan();
     for (const b of document.querySelectorAll('[data-room]')) b.setAttribute('aria-pressed',b.dataset.room===mode);
-    $('room-hint').textContent=isPlan()?'Drag to move · 10 mm snap · Teal edge faces front · Entrance below':'Drag to orbit · Scroll to zoom · Select a rack · Move racks in Plan';
+    $('room-hint').textContent=isPlan()?'Double-click a rack to open · Drag to move (10 mm) · Teal edge faces front':'Drag to orbit · Scroll to zoom · Select a rack · Move racks in Plan';
     if (!isPlan() && !view) {
       $('room-fit').disabled=true;
       $('room-hint').textContent='Loading 3D room…';
@@ -365,6 +365,35 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     el.style.left=p.x/room().width*100+'%';
     el.style.top=p.z/room().depth*100+'%';
   }
+  // Keep the button in place through both clicks. Only commit a drag once
+  // the pointer has travelled far enough to distinguish it from a click.
+  function startDrag(e,el,p,i) {
+    if (e.button!==0 || !e.isPrimary) return;
+    el.setPointerCapture(e.pointerId);
+    select(i);
+    let next;
+    const scale=room().width/plan.getBoundingClientRect().width;
+    const snap=(v,d)=>Math.round((v+d*scale)/10)*10;
+    el.onpointermove=move=>{
+      if (move.pointerId!==e.pointerId) return;
+      const dx=move.clientX-e.clientX,dz=move.clientY-e.clientY;
+      if (!next && Math.hypot(dx,dz)<3) return;
+      next={...p,x:snap(p.x,dx),z:snap(p.z,dz)};
+      locate(el,next);
+      $('pos-x').value=next.x;
+      $('pos-z').value=next.z;
+      try { checkRoom(replace(next),racks); status(''); el.classList.remove('invalid'); }
+      catch(err) { status(err.message); el.classList.add('invalid'); }
+    };
+    el.onlostpointercapture=()=>{
+      el.onpointermove=el.onpointerup=el.onlostpointercapture=null;
+      if (next) { locate(el,p); el.classList.remove('invalid'); inspector(); }
+    };
+    el.onpointerup=up=>{
+      if (up.pointerId!==e.pointerId || !next) return;
+      try { commit(replace(next),i); } catch(err) { status(err.message); }
+    };
+  }
   function drawPlan() {
     const r=room();
     plan.classList.toggle('lines',grid.checked);
@@ -384,33 +413,11 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
       el.style.height=b.depth/r.depth*100+'%';
       locate(el,p);
       el.onclick=e=>{if (e.detail===0) select(i);};
-      el.onpointerdown=e=>{
-        if (e.button!==0 || !e.isPrimary) return;
-        el.setPointerCapture(e.pointerId);
-        select(i);
-        let next;
-        const scale=r.width/plan.getBoundingClientRect().width;
-        const snap=(v,d)=>Math.round((v+d*scale)/10)*10;
-        el.onpointermove=move=>{
-          if (move.pointerId!==e.pointerId) return;
-          const dx=move.clientX-e.clientX,dz=move.clientY-e.clientY;
-          if (!next && Math.hypot(dx,dz)<3) return;
-          next={...p,x:snap(p.x,dx),z:snap(p.z,dz)};
-          locate(el,next);
-          $('pos-x').value=next.x;
-          $('pos-z').value=next.z;
-          try { checkRoom(replace(next),racks); status(''); el.classList.remove('invalid'); }
-          catch(err) { status(err.message); el.classList.add('invalid'); }
-        };
-        el.onlostpointercapture=()=>{
-          el.onpointermove=el.onlostpointercapture=null;
-          if (next) { locate(el,p); el.classList.remove('invalid'); inspector(); }
-        };
-        el.onpointerup=up=>{
-          if (up.pointerId!==e.pointerId || !next) return;
-          try { commit(replace(next),i); } catch(err) { status(err.message); }
-        };
-      };
+      if (p.id) {
+        el.title+=' · Double-click to open';
+        el.ondblclick=()=>openProject(p.id);
+      }
+      el.onpointerdown=e=>startDrag(e,el,p,i);
       return el;
     }));
     highlight();

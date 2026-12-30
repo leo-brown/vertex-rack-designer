@@ -345,6 +345,8 @@ function loadRackView() {
 
 function openRack(i,options={}) {
   stopCards?.();
+  if (document.fullscreenElement===$('room-stage')) document.exitFullscreen().catch(()=>{});
+  roomFull(false);
   designer.close();
   const room=rooms[options.room-1];
   const place=room?.places.findIndex(p=>linkedIds(p).includes(rackIds[i]));

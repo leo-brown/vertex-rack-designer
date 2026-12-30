@@ -44,7 +44,7 @@ Camera position, pan and zoom are saved locally for each view. **Fit view** clea
 
 Choose **New room** in Projects and enter the floor dimensions and ceiling height in millimetres. Add existing rack projects, or reserve a named rectangle of floor space. The room saves alongside its racks.
 
-- **Plan** shows the entrance at the bottom. Drag placements in 10 mm steps or enter exact offsets from the left and far walls to the top-left corner of the footprint. Choose the front direction and press **Apply**. Teal edges mark rack fronts.
+- **Plan** shows the entrance at the bottom. Double-click a rack to open its project. **Back to room** returns to the same plan with the rack selected. Drag placements in 10 mm steps or enter exact offsets from the left and far walls to the top-left corner of the footprint. Choose the front direction and press **Apply**. Teal edges mark rack fronts.
 - Select a rack and use **Cable managers for this row** to space touching racks of the same style, depth and orientation. Choose covered 120 mm or open 200 mm managers at the ends and between racks. Check the preview before applying. The row expands to the right or towards the entrance. The depth defaults to 300 mm. Choose **None** in all three fields to close the row again.
 - **3D** lets you orbit, zoom and select racks. **Aisle** looks in from the entrance. **Open rack** edits the linked project. **Back to room** shows the updated equipment. Removing a placement keeps the rack project.
 - Overlapping footprints, out-of-bounds placements and frames taller than the ceiling are rejected. Rear chassis projections produce warnings. These checks exclude service clearance, connectors and cable bends.
