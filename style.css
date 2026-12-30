@@ -175,7 +175,12 @@ dialog p,dialog .actions { margin-top:16px }
 #room-editor h2 { overflow-wrap:anywhere }
 #room-editor p,#placements { margin-top:9px }
 #room-count { font-weight:600; color:#126a70 }
-#room-error,#room-status { color:#b6313b }
+#runway-tools { margin-top:8px }
+#room-editor #runway-tools label { display:flex; align-items:center; gap:4px; margin:0; cursor:pointer }
+#room-editor #show-runway { width:auto; accent-color:var(--blue) }
+#runway-dialog .actions { flex-wrap:wrap }
+#plan .runway { position:absolute; inset:0; width:100%; height:100%; z-index:2; pointer-events:none }
+#runway-error,#room-error,#room-status { color:#b6313b }
 #projection { color:#915414 }
 #open-linked,#managers { width:100% }
 #room-editor #managers { margin:5px 0 9px }

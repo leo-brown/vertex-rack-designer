@@ -1,3 +1,4 @@
+import {setupRunway,runwayPlan} from './runway-editor.js';
 import {fragment} from './navigation.js';
 import {graphics} from './graphics.js';
 import {newBay,isBay} from './rack.js';
@@ -24,6 +25,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
   const active=()=>!$('room-editor').hidden;
   const currentPlace=()=>room().places[selected];
   const isPlan=()=>mode==='plan';
+  const runway=setupRunway(room,()=>room().places.map(p=>footprint(p,racks)),next=>commit(next,selected),paint);
   faces.forEach((name,i)=>$('facing').add(new Option(name,i)));
 
   function gallery() {
@@ -106,9 +108,9 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     if (isPlan()) drawPlan();
     else if (!view) return;
     else if (dirty) {
-      view.draw(room(),racks,selected,grid.checked,labels.checked);
+      view.draw(room(),racks,selected,grid.checked,labels.checked,runway.visible);
       dirty=false;
-    } else view.options(grid.checked,labels.checked);
+    } else view.options(grid.checked,labels.checked,runway.visible);
   }
   for (const b of document.querySelectorAll('[data-room]')) b.onclick=()=>changeView(b.dataset.room);
   grid.onchange=labels.onchange=()=>{paint();changed();};
@@ -122,6 +124,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
     changed();
   }
   function controls() {
+    runway.controls();
     const r=room();
     $('room-name').textContent=r.name;
     $('room-size').textContent=[r.width,r.depth,r.height].map(number).join(' × ')+' mm';
@@ -359,7 +362,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
   }
   new ResizeObserver(resizePlan).observe($('floor'));
   function highlight() {
-    [...plan.children].forEach((el,i)=>el.setAttribute('aria-pressed',i===selected));
+    plan.querySelectorAll('button').forEach((el,i)=>el.setAttribute('aria-pressed',i===selected));
   }
   function locate(el,p) {
     el.style.left=p.x/room().width*100+'%';
@@ -420,6 +423,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays}) {
       el.onpointerdown=e=>startDrag(e,el,p,i);
       return el;
     }));
+    if (r.runway && runway.visible) plan.append(runwayPlan(r));
     highlight();
   }
   return {

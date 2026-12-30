@@ -1,5 +1,6 @@
 {
   "frame": {
+    "runway": "generic/fibre-runway.json",
     "odf": "hubersuhner/cdr-1500.json",
     "filler": "blank",
     "pitch": 44.45,

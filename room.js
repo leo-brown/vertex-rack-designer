@@ -1,3 +1,4 @@
+import {readRunway,checkRunway} from './runway.js';
 import {projections} from './mounting.js';
 import {frameSpec} from './catalog.js';
 import {isBay,frameHeight,isComms,commsWidth,mountingPlane} from './rack.js';
@@ -63,6 +64,7 @@ export function checkRoom(room,racks) {
     if (other) throw Error(a.name+' overlaps '+other.name+'.');
     boxes.push(a);
   }
+  checkRunway(room,boxes);
   return room;
 }
 
@@ -130,7 +132,9 @@ export function readRoom(data,racks,stored=false) {
     } else Object.assign(place,{space:p.space,width:p.width,depth:p.depth});
     return place;
   });
-  return checkRoom({name,width,depth,height,places},racks);
+  const room={name,width,depth,height,places};
+  if (data.room.runway!==undefined) room.runway=readRunway(data.room.runway);
+  return checkRoom(room,racks);
 }
 
 export const managerSize = width=>width===120?'S':'M';

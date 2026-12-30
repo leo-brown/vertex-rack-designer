@@ -53,8 +53,9 @@ function definition(source) {
 
 async function load() {
   const {frame,devices}=await read('index.json');
-  const [odf,entries]=await Promise.all([
+  const [odf,runway,entries]=await Promise.all([
     definition(frame.odf),
+    definition(frame.runway),
     Promise.all(Object.entries(devices).map(async ([id,source])=>[id,checkDevice(id,await definition(source))]))
   ]);
   if (odf.width<=2*odf.bay.width || odf.depth<odf.bay.depth ||
@@ -62,6 +63,7 @@ async function load() {
       odf.doors.reduce((sum,door)=>sum+door.width,0)!==odf.width)
     throw Error('Invalid distribution frame dimensions');
   frame.odf=odf;
+  frame.runway=runway;
   if (!entries.length) throw Error('Empty equipment catalogue');
   const catalogue=Object.fromEntries(entries);
   if (!Object.hasOwn(catalogue,frame.filler) || catalogue[frame.filler].units!==1)

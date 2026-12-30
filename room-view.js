@@ -1,3 +1,4 @@
+import {fibreRunway,disposeRunway} from './render/runway.js';
 import {scheduleRender} from './graphics.js';
 import {cameraMemory} from './navigation.js';
 import * as T from './vendor/three.module.js';
@@ -96,7 +97,7 @@ export function roomView(canvas,onSelect,onOpen) {
 
   const root=new T.Group(), unit=new T.BoxGeometry(), plane=new T.PlaneGeometry();
   scene.add(root);
-  let room,grid,groups=[],targets=[],tags=[],cleanup=[],mode='orbit';
+  let room,grid,runway,groups=[],targets=[],tags=[],cleanup=[],mode='orbit';
   const materials=new Map();
   function block(x,y,z,w,h,d,color,opacity=1) {
     const key=color+':'+opacity;
@@ -142,12 +143,19 @@ export function roomView(canvas,onSelect,onOpen) {
     for (const fn of cleanup) fn();
     cleanup=[];groups=[];targets=[];tags=[];
     root.clear();
+    runway=null;
     room=null;
     renderer.renderLists.dispose();
   }
-  function draw(next,racks,selected,showGrid,showLabels) {
+  function draw(next,racks,selected,showGrid,showLabels,showRunway=true) {
     clear();
     room=next;
+    if (room.runway) {
+      runway=fibreRunway(room);
+      runway.visible=showRunway;
+      root.add(runway);
+      cleanup.push(()=>disposeRunway(runway));
+    }
     const {width:w,depth:d,height:h}=room;
     block(w/2,-40,d/2,w+36,72,d+36,0x586879);
     block(w/2,-2,d/2,w,4,d,0xc0cbd4);
@@ -283,9 +291,11 @@ export function roomView(canvas,onSelect,onOpen) {
       memory.restore('room/'+id+'/'+preset);
     },
     fit() { memory.reset(); fit(); },
-    options(showGrid,showLabels){
-    grid.visible=showGrid;
-    for(const tag of tags)tag.visible=showLabels;
-    render();
-  }};
+    options(showGrid,showLabels,showRunway=true) {
+      grid.visible=showGrid;
+      if (runway) runway.visible=showRunway;
+      for (const tag of tags) tag.visible=showLabels;
+      render();
+    }
+  };
 }

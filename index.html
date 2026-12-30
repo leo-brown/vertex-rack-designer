@@ -185,6 +185,10 @@
         <div class="heading"><h2 id="room-name"></h2><button class="link" id="edit-room">Edit</button></div>
         <p id="room-size"></p>
         <p id="room-count"></p>
+        <div class="heading" id="runway-tools">
+          <button class="link" id="edit-runway">+ Fibre runway</button>
+          <label hidden><input type="checkbox" id="show-runway" checked> Show</label>
+        </div>
       </section>
       <section>
         <h2>Add to room</h2>
@@ -297,6 +301,29 @@
       <p id="row-preview"></p>
       <p id="row-error" role="alert"></p>
       <div class="actions"><button type="button" id="row-cancel">Cancel</button><button class="primary">Apply to row</button></div>
+    </form>
+  </dialog>
+  <dialog id="runway-dialog">
+    <form id="runway-settings">
+      <h2>Fibre runway</h2>
+      <p>Enter centre line positions in mm from the left and far walls.</p>
+      <div class="fields">
+        <label>Left arm X<input type="number" name="left" required></label>
+        <label>Right arm X<input type="number" name="right" required></label>
+        <label>Cross run Z<input type="number" name="back" required></label>
+        <label>Arm ends Z<input type="number" name="end" required></label>
+        <label>Tray width<input type="number" name="width" required min="120" max="600"></label>
+        <label>Underside height<input type="number" name="base" required></label>
+      </div>
+      <label>Paired downward outlet X<input type="number" name="centre" placeholder="None"></label>
+      <label>Cross run exits X<input name="crossDrops" placeholder="Comma-separated positions"></label>
+      <label>Mirrored side exits Z<input name="sideDrops" placeholder="Comma-separated positions"></label>
+      <p id="runway-error" role="alert"></p>
+      <div class="actions">
+        <button type="button" id="remove-runway" class="danger">Remove</button>
+        <button type="button" id="runway-cancel">Cancel</button>
+        <button class="primary">Save runway</button>
+      </div>
     </form>
   </dialog>
   <dialog id="room-dialog">
