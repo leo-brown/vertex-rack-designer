@@ -1,8 +1,6 @@
 import {$} from '../ui.js';
-import {connectionPorts,forMode} from '../core/ports.js';
-import {cableSpec,defaults,powerLeads,terminations,portKey,socketKeys,readCables} from '../core/cables.js';
-import {roomRoutes,rackRoutes} from '../core/routes.js';
-import {linkedIds} from '../core/room.js';
+import {defaults,powerLead,powerLeads,terminations,portKey} from '../core/cables.js';
+import {cableDraft} from '../core/cable-draft.js';
 import {displayName} from '../core/rack.js';
 
 // Present the stock jacket colours by name, including in the connections table.
@@ -18,60 +16,21 @@ export function powerColours(select,profile,current) {
   select.disabled=!!profile.jacket;
 }
 
-// Collect sockets across the two scopes without assigning IDs to saved items.
-// A rack may occur in several room designs which share its local patch cords.
-function inventory(racks,projects,rooms,room,original) {
-  const occupied=new Set(),ids=new Map(),ports=[];
-  function mark(cable,rack) {
-    if (cable===original) return;
-    const spec=cableSpec(cable);
-    for (const end of spec.ends) for (const key of socketKeys({...end,rack:rack??end.rack},spec.mode))
-      occupied.add(key);
-  }
-  for (const layout of room?[room]:rooms) for (const c of layout.cables??[]) mark(c);
-  for (const rackId of projects) {
-    const rack=racks.get(rackId);
-    for (const c of rack.cables??[]) mark(c,rackId);
-    for (const port of connectionPorts(rack,room?rackId:undefined)) {
-      if (!port.end.device) {
-        if (!ids.has(port.item)) ids.set(port.item,crypto.randomUUID());
-        port.end.device=ids.get(port.item);
-      }
-      port.rackId=rackId;
-      port.deviceKey=JSON.stringify([rackId,port.end.device]);
-      ports.push(port);
-    }
-  }
-  return {ports,occupied,ids};
-}
-
-// Keep the two endpoint pickers small even in rooms with thousands of fibres.
-export function editCable({room,id,racks,rooms,commit,commitRack},original,estimate,picks) {
-  const owner=room||racks.get(id),saved=original && cableSpec(original);
-  const projects=room?room.places.flatMap(linkedIds):[id];
-  const {ports,occupied,ids}=inventory(racks,projects,rooms,room,original);
-  // New devices only receive persistent IDs on Save. Match the 3D picks
-  // to the temporary inventory by item identity, even on identical strips.
-  const preset=picks && {type:'power',...defaults.power,ends:picks.map(pick=>pick &&
-    ports.find(p=>p.item===pick.item && p.end.bank===pick.end.bank && p.end.port===pick.end.port)?.end)};
-  const initialCable=saved??preset;
+// Bind a temporary layout to the device, port and cable controls.
+export function editCable(context,original,estimate,picks) {
+  const {room,racks,commit,commitRack}=context;
+  const draft=cableDraft(context,original,picks);
+  const {owner,initial}=draft;
   const dialog=$('connection-dialog'),form=$('connection-form'),info=$('cable-estimate');
   const type=$('cable-type'),mode=$('cable-mode'),length=$('cable-length');
-  // A port picked in the room may connect to its own rack or another.
-  // Decide ownership after both choices, including the list fallback.
-  const anyRack=()=>!!(room && picks && type.value==='power');
   const lead=$('power-lead'),colour=$('power-colour');
   lead.replaceChildren(...powerLeads.map((l,i)=>new Option(l.name,String(i))));
-  if (initialCable?.type==='power') {
-    const [source,load]=initialCable.ends;
-    lead.value=String(powerLeads.findIndex(l=>source?l.outlet===source.bank:l.inlet===load.bank));
-  }
-  let stockColour=saved?.type==='power'?saved.jacket.toLowerCase():defaults.power.jacket;
+  if (initial?.type==='power') lead.value=String(powerLeads.indexOf(powerLead(initial.ends)));
+  let stockColour=initial?.type==='power'?initial.jacket.toLowerCase():defaults.power.jacket;
   const manager=$('cable-manager');
-  manager.value=saved?.managerSide??'';
+  manager.value=initial?.managerSide??'';
   const jacket=$('cable-colour'),diameter=$('cable-diameter');
   const fields=['a','b'].map(k=>({device:$('device-'+k),port:$('cable-'+k),end:$('end-'+k)}));
-  const outgoing=new Set(room?.places.filter(p=>p.odf).map(p=>p.bays[1]));
   $('cable-heading').textContent=original?'Edit cable':'Add cable';
   $('cable-remove').hidden=!original;
   $('cable-remove').onclick=()=>{
@@ -81,11 +40,11 @@ export function editCable({room,id,racks,rooms,commit,commitRack},original,estim
   $('cable-cancel').onclick=()=>dialog.close();
   const bundle=type.querySelector('[value="bundle"]');
   bundle.hidden=bundle.disabled=!room;
-  type.value=initialCable?.type??'fibre';
-  mode.value=saved?.mode??'duplex';
-  length.value=(initialCable?.length??(room?7000:1000))/1000;
-  jacket.value=saved?.jacket??defaults.fibre.jacket;
-  diameter.value=initialCable?.diameter??defaults.fibre.diameter;
+  type.value=initial?.type??'fibre';
+  mode.value=initial?.mode??'duplex';
+  length.value=(initial?.length??(room?7000:1000))/1000;
+  jacket.value=initial?.type==='power'?defaults.fibre.jacket:initial?.jacket??defaults.fibre.jacket;
+  diameter.value=initial?.diameter??defaults.fibre.diameter;
 
   // Preserve a custom length while switching media, otherwise use the stock length.
   let customLength=!!original;
@@ -99,32 +58,14 @@ export function editCable({room,id,racks,rooms,commit,commitRack},original,estim
       legend.textContent=power?(i?'Device input':'Power outlet'):(i?'End B':'End A');
   }
 
-  // A duplex occupies both panel sockets but only one pluggable optical cage.
-  function available(i) {
-    const a=fields[0].choice;
-    const count=type.value==='fibre'?mode.value:undefined;
-    return ports.filter(p=>{
-      if (p.type!==type.value) return false;
-      if (type.value==='power') {
-        const profile=powerLeads[lead.value];
-        if (p.end.bank!==(i?profile.inlet:profile.outlet) || (i && a?.item===p.item)) return false;
-      }
-      if (type.value==='bundle' && (i?p.role!=='modular':p.role!=='cassette' || !outgoing.has(p.rackId))) return false;
-      if (i && a) {
-        if (room && !anyRack() && a.rackId===p.rackId) return false;
-        if (!room && portKey(a.end)===portKey(p.end)) return false;
-      }
-      return !socketKeys({...p.end,rack:p.rackId},count).some(key=>occupied.has(key));
-    }).map(p=>forMode(p,count)).filter(Boolean);
-  }
-
-  // Rebuild only the affected end. Keep a selection when it remains compatible.
-  function populate(i,initial=false,resetEnd=false) {
-    const f=fields[i],options=available(i);
-    const target=initial?initialCable?.ends[i]:null;
+  // Keep a selection across field changes only while it remains compatible.
+  function populate(i,opening=false,resetEnd=false) {
+    const f=fields[i];
+    const options=draft.available(i,{type:type.value,mode:mode.value,lead:powerLeads[lead.value]},fields[0].choice);
+    const target=opening?initial?.ends[i]:null;
     const key=target?portKey(target):f.port.value;
     const selected=options.find(p=>portKey(p.end)===key);
-    const wanted=initial?selected?.deviceKey:f.device.value;
+    const wanted=opening?selected?.deviceKey:f.device.value;
     const devices=new Map(options.map(p=>[p.deviceKey,p]));
     const prompt=type.value==='bundle'?(i?'Rack module':'Outgoing tray'):'Choose a device';
     f.device.replaceChildren(new Option(devices.size?prompt:'No compatible free ports',''));
@@ -148,48 +89,25 @@ export function editCable({room,id,racks,rooms,commit,commitRack},original,estim
     const optical=type.value==='fibre';
     f.end.parentElement.hidden=!optical;
     const fixed=f.choice?.fixed;
-    const previous=initial?target?.termination:resetEnd?null:f.end.value;
+    const previous=opening?target?.termination:resetEnd?null:f.end.value;
     f.end.replaceChildren(...terminations.map(t=>new Option(t,t)));
     f.end.value=fixed || previous || f.choice?.defaultEnd || 'LC/UPC';
     f.end.disabled=!!fixed || !f.choice;
     f.end.title=fixed?'Fixed panel adaptor':'Select the connector and polish for this end';
   }
 
-  // Preview temporary copies. Cancel must not create device IDs or change layouts.
+  // Convert metres to millimetres at the form boundary.
   function candidate() {
     const chosen=fields.map(f=>f.choice);
     if (chosen.some(p=>!p)) throw Error(type.value==='bundle'?
       'Choose a fitted Outgoing tray and a rack module. Both ends are bare splices.':
-      anyRack()?'Choose a free outlet and compatible device input.':
+      draft.allowLocal(type.value)?'Choose a free outlet and compatible device input.':
       room?'Choose a free port in each of two racks or ODF bays.':'Choose two free ports in this rack.');
-    const pending=new Map(chosen.filter(p=>ids.has(p.item)).map(p=>[p.item,p.end.device]));
     const cable={type:type.value,length:Math.round(length.valueAsNumber*1000),
-      jacket:type.value==='power'?colour.value:jacket.value,diameter:diameter.valueAsNumber,ends:chosen.map(p=>({...p.end}))};
-    if (original?.guid) cable.guid=original.guid;
+      jacket:type.value==='power'?colour.value:jacket.value,diameter:diameter.valueAsNumber};
     if (cable.type==='bundle' && manager.value) cable.managerSide=manager.value;
-    if (cable.type==='fibre') {
-      cable.mode=mode.value;
-      cable.ends.forEach((end,i)=>{end.termination=fields[i].end.value;});
-    }
-    const local=anyRack() && chosen[0].rackId===chosen[1].rackId;
-    const rackId=local?chosen[0].rackId:id;
-    const layout=local?racks.get(rackId):owner;
-    if (local) for (const end of cable.ends) delete end.rack;
-    // Keep the edited row in place when returning to the connections table.
-    const cables=original?owner.cables.map(c=>c===original?cable:c):[...(layout.cables??[]),cable];
-    readCables(cables,room && !local?key=>key:undefined);
-    const preview=new Map(racks);
-    for (const key of new Set(chosen.map(p=>p.rackId))) {
-      const rack=racks.get(key);
-      const items=rack.items.map(item=>pending.has(item)?{...item,deviceId:pending.get(item)}:item);
-      preview.set(key,{...rack,items});
-    }
-    const next={...(rackId?preview.get(rackId):room),cables};
-    if (rackId) preview.set(rackId,next);
-    const routes=rackId?rackRoutes(rackId,preview,[]):roomRoutes(next,preview);
-    const route=routes.find(r=>r.cable===cable);
-    if (route.error) throw Error(route.error);
-    return {next,pending,route,local,rackId};
+    if (cable.type==='fibre') cable.mode=mode.value;
+    return draft.preview(chosen,cable,fields.map(f=>f.end.value));
   }
 
   // Validate against the same routes that will be drawn after saving.

@@ -145,6 +145,10 @@ export function connectionPorts(rack,id,{powerOnly=false}={}) {
   return ports;
 }
 
+// Match a canvas pick to its inventory entry before the device has a saved ID.
+// A bank and port number are unique only within the same mounted item.
+export const samePort=(a,b)=>a.item===b.item && a.end.bank===b.end.bank && a.end.port===b.end.port;
+
 // Resolve a paired adaptor to its centre and include both numbers in labels.
 export function forMode(p,mode) {
   if (!p || mode!=='duplex' || p.end.bank!=='panel') return p;

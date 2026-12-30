@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Group,Raycaster,Vector3} from '../public/vendor/three.module.js';
 import {newRack} from '../public/js/core/rack.js';
-import {connectionPorts} from '../public/js/core/ports.js';
+import {connectionPorts,samePort} from '../public/js/core/ports.js';
 import {socketTarget} from '../public/js/render/power-picking.js';
-import {powerPair,powerLinker,samePort} from '../public/js/editor/power-link.js';
+import {powerPair} from '../public/js/core/cables.js';
+import {powerLinker} from '../public/js/editor/power-link.js';
 
 // Deliberately omit IDs. Picking and cancelling must leave new devices alone.
 function fixture() {

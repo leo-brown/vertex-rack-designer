@@ -1,17 +1,9 @@
 import {button} from '../ui.js';
-import {powerLeads} from '../core/cables.js';
+import {powerLead,powerPair} from '../core/cables.js';
+import {samePort} from '../core/ports.js';
 
-// Temporary picks must also work for devices that have never been cabled.
-export const samePort=(a,b)=>a?.item===b.item && a.end.bank===b.end.bank && a.end.port===b.end.port;
-
-// Normalise either click order to supply first, equipment second.
-export function powerPair(first,second) {
-  if (first.item===second?.item) return;
-  for (const {outlet,inlet} of powerLeads) {
-    if (first.end.bank===outlet && (!second || second.end.bank===inlet)) return [first,second];
-    if (first.end.bank===inlet && (!second || second.end.bank===outlet)) return [second,first];
-  }
-}
+// Occupancy is keyed by the mounted item, then by its physical socket.
+const socketKey=port=>port.end.bank+'/'+port.end.port;
 
 // Each editable canvas owns one draft. Selection stays out of history and
 // storage until the normal connection form validates and saves the lead.
@@ -44,11 +36,11 @@ export function powerLinker(workspace,trace,prepare) {
     for (const link of links) for (const p of link.ports) {
       if (p?.type!=='power') continue;
       if (!occupied.has(p.item)) occupied.set(p.item,new Map());
-      occupied.get(p.item).set(p.end.bank+'/'+p.end.port,link);
+      occupied.get(p.item).set(socketKey(p),link);
     }
   }
 
-  const connection=p=>occupied.get(p.item)?.get(p.end.bank+'/'+p.end.port);
+  const connection=p=>occupied.get(p.item)?.get(socketKey(p));
   // Finish a draft before opening a modal, so Cancel cannot leave it armed.
   function finish(pair) {
     cancel();
@@ -74,8 +66,8 @@ export function powerLinker(workspace,trace,prepare) {
       return;
     }
     first=port;
-    const [out]=powerPair(first);
-    const profile=powerLeads.find(p=>out?p.outlet===port.end.bank:p.inlet===port.end.bank);
+    const [out,load]=powerPair(first);
+    const profile=powerLead([out?.end,load?.end]);
     caption.textContent=port.title;
     status.textContent='Click a green '+(out?profile.inlet+' input':profile.outlet+' outlet')+' or choose from the list.';
     panel.hidden=false;

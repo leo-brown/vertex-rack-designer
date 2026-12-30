@@ -16,7 +16,20 @@ export const powerLeads=[
   {outlet:'C13',inlet:'C14',name:'C14 → C13'},
   {outlet:'C19',inlet:'C20',name:'C20 → C19',jacket:defaults.power.jacket}
 ];
-export const powerLead=ends=>powerLeads.find(l=>l.outlet===ends[0].bank && l.inlet===ends[1].bank);
+
+// Accept one missing end while picking. Saved cables always have both ends
+// and must match the supply-to-equipment order validated by readCables.
+export function powerLead([source,load]) {
+  if (!source && !load) return;
+  return powerLeads.find(l=>(!source || l.outlet===source.bank) && (!load || l.inlet===load.bank));
+}
+
+// Clicking either socket first should produce the same ordered form fields.
+export function powerPair(first,second) {
+  if (first.item===second?.item) return;
+  if (powerLead([first.end,second?.end])) return [first,second];
+  if (powerLead([second?.end,first.end])) return [second,first];
+}
 
 // The first release wrote only the type, length and two QSFP28 port numbers.
 export function cableSpec(cable) {
@@ -37,9 +50,14 @@ export function socketKeys(end,mode) {
 }
 
 // Use a common rack-qualified address when checking rack and room links together.
-export function reserve(occupied,cable,rack) {
+export function cableSockets(cable,rack) {
   const {mode,ends}=cableSpec(cable);
-  for (const end of ends) for (const key of socketKeys({...end,rack:rack??end.rack},mode)) {
+  return ends.flatMap(end=>socketKeys({...end,rack:rack??end.rack},mode));
+}
+
+// A layout must have exclusive use of every physical socket on both ends.
+export function reserve(occupied,cable,rack) {
+  for (const key of cableSockets(cable,rack)) {
     if (occupied.has(key)) throw Error('A port can only carry one cable.');
     occupied.add(key);
   }
