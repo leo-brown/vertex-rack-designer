@@ -1,8 +1,8 @@
-import {frameSpec} from './catalog.js';
+import {frameSpec,terminations} from './catalog.js';
 import {copperBanks,opticalBanks} from './ports.js';
 
 export const fibre=frameSpec.fibre;
-export const terminations=['LC/UPC','LC/APC','SC/UPC','SC/APC'];
+export {terminations};
 export const defaults={
   fibre:{mode:'duplex',diameter:3.2,jacket:fibre.jacket},
   ethernet:{diameter:6,jacket:'#3275cd'},

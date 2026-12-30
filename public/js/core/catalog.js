@@ -11,6 +11,9 @@ async function read(path) {
   return response.json();
 }
 
+// The cable editor and catalogue must recognise the same fibre finishes.
+export const terminations=['LC/UPC','LC/APC','SC/UPC','SC/APC'];
+
 // Reject incomplete geometry or inconsistent equipment options at load time.
 export function checkDevice(id,device) {
   // Include the model identifier so a bad catalogue entry can be located.
@@ -38,7 +41,8 @@ export function checkDevice(id,device) {
     const {levels,guideLevels,hand,labels,patchEdge,pairs}=device.geometry;
     if (!(patchEdge?.offset>0 && patchEdge.offset<device.width/2 && patchEdge.pitch>0 &&
         patchEdge.firstZ<0 && patchEdge.firstZ-(pairs-1)*patchEdge.pitch>-device.depth)) invalid('patch edge');
-    if (!Number.isInteger(levels) || levels<1 || !Number.isInteger(guideLevels) || guideLevels<2 ||
+    if (!Number.isInteger(pairs) || pairs<1 || !Number.isInteger(levels) || levels<1 ||
+        !Number.isInteger(guideLevels) || guideLevels<2 ||
         !['left','right'].includes(hand) || !labels || !Object.keys(labels).length) invalid('cassette layout');
   }
   if (device.status && !Object.hasOwn(device.status.modes,device.status.default)) invalid('status');
@@ -100,6 +104,27 @@ export function checkFrames(frames,pitch) {
   }
 }
 
+// Positions are counted from the bottom, including unoccupied slots.
+// The upper and lower lips each take 5 mm from the available height.
+export const cassettePitch=({height,geometry})=>(height-10)/geometry.levels;
+
+// A slot can expose several trays, each with the same number of pairs.
+// Validate only options offered by this chassis, including their vertical fit.
+export function checkAdaptors(device,profiles) {
+  const {labels}=device.geometry;
+  const halfPitch=cassettePitch(device)/2;
+  const hex=/^#[a-f0-9]{6}$/i;
+  for (const [id,insert] of Object.entries(labels)) {
+    const profile=profiles?.[id],rows=profile?.offsets;
+    if (!terminations.includes(profile?.termination) ||
+        (profile.fixed!==undefined && typeof profile.fixed!=='boolean') ||
+        !hex.test(profile.colour) || !hex.test(insert) ||
+        !Array.isArray(rows) || !rows.length || rows.some((dy,i)=>
+          !Number.isFinite(dy) || Math.abs(dy)+4>halfPitch || (i>0 && dy-rows[i-1]<8)))
+      throw Error('Invalid cassette adaptor '+id+' in '+device.model);
+  }
+}
+
 // Validate cross-references after loading frame and device definitions together.
 async function load() {
   const index=await read('index.json');
@@ -109,6 +134,8 @@ async function load() {
   ]);
   if (!entries.length) throw Error('Empty equipment catalogue');
   const catalogue=Object.fromEntries(entries);
+  for (const device of Object.values(catalogue))
+    if (device.geometry.kind==='cassette') checkAdaptors(device,frame.cassetteAdaptors);
   if (!Object.hasOwn(catalogue,frame.filler) || catalogue[frame.filler].units!==1)
     throw Error('Choose a 1U filler in the frame definition');
   return {frame,devices:catalogue};

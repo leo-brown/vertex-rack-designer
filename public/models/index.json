@@ -1,6 +1,7 @@
 {
   "frame": {
     "fibre": "generic/duplex-lc-upc.json",
+    "cassetteAdaptors": "generic/cassette-adaptors.json",
     "managers": "generic/cable-managers.json",
     "runway": "generic/fibre-runway.json",
     "distributionFrames": ["hubersuhner/cdr-1500.json"],

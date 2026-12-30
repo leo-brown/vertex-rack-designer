@@ -1,3 +1,4 @@
+import {cassettePair,fittedSlots} from './cassettes.js';
 import {devices,fullChassis} from './catalog.js';
 import {centreY,mountZ,facing} from './mounting.js';
 
@@ -5,12 +6,6 @@ import {centreY,mountZ,facing} from './mounting.js';
 export function pairCentre(g,x,pair) {
   const offset=g.kind==='modular'?(pair<g.pairs/2?-9:9):0;
   return x+(pair-(g.pairs-1)/2)*(g.spacing??16)+offset;
-}
-
-// LISA pairs run front to back on the edge facing the centre spools.
-export function cassettePair({hand,patchEdge},pair) {
-  const sign=hand==='right'?-1:1;
-  return {sign,x:sign*patchEdge.offset,z:patchEdge.firstZ-pair*patchEdge.pitch};
 }
 
 // Bank names disambiguate ports numbered from one on the same device.
@@ -47,8 +42,8 @@ function networkPorts(g,add) {
 // Leave stable gaps for empty bays so removing one cannot shift another.
 function panelPorts(model,item,add) {
   const g=model.geometry;
-  function row(index,title,x,y,z,defaultEnd=g.termination,fixed=g.termination) {
-    const tag=item.trayLabels?.[index%g.levels];
+  // Expand one physical row into a splice feed and numbered patch sockets.
+  function row(index,title,x,y,z,{defaultEnd=g.termination,fixed=g.termination,tag}={}) {
     // The bare feed and patch sockets enter opposite edges of a tray.
     // Rack splice modules still take their trunk through the rear panel.
     if (g.pairs===12 && g.kind==='cassette' && g.spliceEntry) {
@@ -82,19 +77,12 @@ function panelPorts(model,item,add) {
       row(index,'Bay '+(index+1),(j-(g.bays-1)/2)*108,((g.rows-1)/2-i)*13.8,10);
     }
   } else if (g.kind==='cassette') {
-    const step=(model.height-10)/g.levels;
-    item.cassettes?.forEach((fitted,i)=>{
-      if (!fitted) return;
-      const tag=item.trayLabels?.[i];
-      const title=['Cassette '+(i+1),tag?.code,tag?.service].filter(Boolean).join(' · ');
-      const y=5-model.height/2+(i+.5)*step;
-      // Tray A retains the original socket addresses. B occupies a second
-      // bank beyond every slot so empty positions never renumber a patch.
-      if (fitted===g.paired) {
-        row(i,title+' · Tray A',0,y-4.5,0,'LC/APC','LC/APC');
-        row(i+g.levels,title+' · Tray B',0,y+4.5,0,'LC/APC','LC/APC');
-      } else row(i,title,0,y,0,fitted==='green'?'LC/APC':'LC/UPC');
-    });
+    for (const {slot,rows,termination,fixed} of fittedSlots(model,item.cassettes)) {
+      const tag=item.trayLabels?.[slot];
+      const title=['Cassette '+(slot+1),tag?.code,tag?.service].filter(Boolean).join(' · ');
+      for (const {index,y,suffix} of rows)
+        row(index,title+suffix,0,y,0,{defaultEnd:termination,fixed,tag});
+    }
   }
 }
 

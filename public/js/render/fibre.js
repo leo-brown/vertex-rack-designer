@@ -1,6 +1,6 @@
-import {cassettePair} from '../core/ports.js';
+import {cassettePair,fittedSlots} from '../core/cassettes.js';
 import * as T from '../../vendor/three.module.js';
-import {frameSpec} from '../core/catalog.js';
+import {frameSpec,cassettePitch} from '../core/catalog.js';
 import {builder,black,metal} from './parts.js';
 
 const drum=new T.CylinderGeometry(1,1,1,32).rotateX(Math.PI/2);
@@ -46,7 +46,7 @@ export function cassette({box,add,disk},device,cassettes=[]) {
       disk(side*frameSpec.fixingX,y,back+7,4,2,metal);
     }
   }
-  const step=(height-10)/levels;
+  const step=cassettePitch(device);
   for (const [x,w] of [[-96,132],[79,142]]) {
     const length=depth-48;
     box(sign*x,0,back+10,w,height-8,8,black);
@@ -59,27 +59,23 @@ export function cassette({box,add,disk},device,cassettes=[]) {
   }
   // Leave the full front for the two printed inserts. Patching is on
   // the inner edge, with the splice feed on the opposite side.
-  cassettes.forEach((fitted,i)=>{
-    if (!fitted) return;
-    const y=5-h+(i+.5)*step;
+  for (const {y,insert,colour,rows} of fittedSlots(device,cassettes)) {
     box(sign*2,y,-137,290,step-4,198,0x444c55);
     box(sign*4,y,-25,302,step-2,22,0xd4d9dd);
-    box(0,y,-13,284,step-3,3,device.geometry.labels[fitted]);
+    box(0,y,-13,284,step-3,3,insert);
     box(-sign*64,y,-11.4,1.6,step-3,.3,0x7d8991);
     disk(sign*149,y,-13,4,3,0x34558a);
-    const paired=fitted===device.geometry.paired;
-    const colour=paired||fitted==='green'?0x26985c:0x24559b;
-    for (const dy of paired?[-4.5,4.5]:[0]) {
+    for (const {y:rowY} of rows) {
       for (let j=0;j<device.geometry.pairs;j++) {
         const {x,z}=cassettePair(device.geometry,j);
-        box(x+sign*7,y+dy,z,14,8,13.2,colour);
+        box(x+sign*7,rowY,z,14,8,13.2,colour);
         for (const dz of [-3.2,3.2]) {
-          box(x,y+dy,z+dz,.6,5,5.2,black);
-          box(x,y+dy+2.8,z+dz,.6,1,2.6,black);
+          box(x,rowY,z+dz,.6,5,5.2,black);
+          box(x,rowY+2.8,z+dz,.6,1,2.6,black);
         }
       }
     }
-  });
+  }
   for (const x of [-28,4,154]) box(sign*x,0,back+depth*.44,3,height-6,depth*.84,finish);
   // Service loop and alternating guide fingers on the handed end.
   const guide=-sign*174;
@@ -168,11 +164,16 @@ export function distributionFrame(odf,doors) {
 
 // Share one disposable texture across all the printed inserts on this chassis.
 // The adaptor bank sits alongside it, so patch cords never obscure the text.
-export function trayLabels(model,labels,{height,geometry}) {
-  const step=(height-10)/geometry.levels;
+export function trayLabels(model,labels,device) {
+  const {geometry}=device;
+  const step=cassettePitch(device);
   const canvas=document.createElement('canvas');
   canvas.width=2048;
   canvas.height=geometry.levels*120;
+  // The short fibre range insert faces the central spools on either hand.
+  // Swap the two inserts without reversing their text.
+  const codeX=geometry.hand==='left'?canvas.width-320:320;
+  const serviceX=geometry.hand==='left'?canvas.width-1337:1337;
   const ctx=canvas.getContext('2d');
   ctx.textAlign='center';
   ctx.textBaseline='middle';
@@ -182,14 +183,14 @@ export function trayLabels(model,labels,{height,geometry}) {
     ctx.fillStyle='#f6f7fa';
     ctx.fillRect(0,y-49,2048,98);
     ctx.fillStyle=tag.colour;
-    ctx.fillRect(14,y-43,612,86);
-    ctx.fillRect(640,y-43,1394,86);
+    ctx.fillRect(codeX-306,y-43,612,86);
+    ctx.fillRect(serviceX-697,y-43,1394,86);
     const [r,g,b]=tag.colour.slice(1).match(/../g).map(v=>parseInt(v,16));
     ctx.fillStyle=r*.299+g*.587+b*.114>105?'#101828':'#fff';
     ctx.font='bold 52px Arial';
-    ctx.fillText(tag.code,320,y+2,570);
+    ctx.fillText(tag.code,codeX,y+2,570);
     ctx.font='bold 56px Arial';
-    ctx.fillText(tag.service,1336,y+2,1330);
+    ctx.fillText(tag.service,serviceX,y+2,1330);
   });
   const map=new T.CanvasTexture(canvas);
   map.colorSpace=T.SRGBColorSpace;

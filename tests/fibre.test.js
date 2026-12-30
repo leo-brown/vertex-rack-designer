@@ -1,11 +1,12 @@
 import test from 'node:test';
-import {frameById} from '../public/js/core/catalog.js';
+import {adaptorName,fittedSlots} from '../public/js/core/cassettes.js';
+import {frameById,devices,frameSpec,cassettePitch,checkAdaptors} from '../public/js/core/catalog.js';
 import assert from 'node:assert/strict';
 import {Box3,Raycaster,Vector3} from '../public/vendor/three.module.js';
 import {newBay,newRack,validate,insert,readLayout,frameHeight,clearance} from '../public/js/core/rack.js';
 import {projectAt,newRoom,footprint,checkRoom,roomFile,readRoom,linkedIds} from '../public/js/core/room.js';
 import {equipment,frame,disposeFrame} from '../public/js/render/models.js';
-import {distributionFrame} from '../public/js/render/fibre.js';
+import {distributionFrame,trayLabels} from '../public/js/render/fibre.js';
 
 const odf=frameById('cdr1500');
 
@@ -111,4 +112,48 @@ test('bay projects retain the chosen model and reject unknown frame IDs',()=>{
   assert.throws(()=>validate({...rack,frameId:'absent'}),/fixed/);
   const {frameId,...byDimensions}=rack;
   assert.equal(frameHeight(validate(byDimensions)),odf.height);
+});
+
+test('cassette codes face the spools on either hand and keep empty slots',t=>{
+  const marks=[];
+  const ctx={fillRect(){},fillText(value,x,y){marks.push({value,x,y});}};
+  globalThis.document={createElement:()=>({getContext:()=>ctx})};
+  t.after(()=>{delete globalThis.document;});
+  const tag={code:'01–24',service:'Example',colour:'#5382aa'};
+  for (const hand of ['left','right']) {
+    marks.length=0;
+    trayLabels({add(){}},[tag,null,tag],{height:90,geometry:{levels:3,hand}});
+    const [code,service,upper]=marks;
+    assert.equal(code.value,tag.code);
+    assert.equal(service.value,tag.service);
+    assert.equal(code.x>service.x,hand==='left');
+    assert.equal(code.y-upper.y,240);
+    assert.equal(marks.length,4);
+  }
+});
+
+test('slot offsets, labels and socket addresses agree across empty and paired positions',()=>{
+  const device=devices.lisaLeft;
+  const slots=[...fittedSlots(device,['white',null,'pairedApc','green'])];
+  const [first,pair,last]=slots;
+  assert.equal(slots.length,3);
+  assert.equal(first.termination,'LC/UPC');
+  assert.equal(first.fixed,undefined);
+  assert.equal(last.termination,'LC/APC');
+  assert.equal(pair.fixed,'LC/APC');
+  assert.deepEqual(pair.rows.map(row=>row.index),[2,14]);
+  assert.ok(Math.abs(pair.y-first.y-2*cassettePitch(device))<1e-8);
+  assert.equal(pair.rows[1].y-pair.rows[0].y,9);
+  assert.equal(adaptorName(device.geometry,'pairedApc'),'2 × 24F LC/APC');
+  assert.equal(adaptorName({...device.geometry,pairs:6},'pairedApc'),'2 × 12F LC/APC');
+});
+
+test('cassette models reject unknown profiles and overlapping or protruding trays',()=>{
+  const profiles=frameSpec.cassetteAdaptors;
+  const device=devices.lisaRight7;
+  assert.throws(()=>checkAdaptors(device,{}),/adaptor/);
+  for (const offsets of [[],[-1,1],[0,12],[NaN]]) {
+    const pairedApc={...profiles.pairedApc,offsets};
+    assert.throws(()=>checkAdaptors(device,{...profiles,pairedApc}),/adaptor/);
+  }
 });

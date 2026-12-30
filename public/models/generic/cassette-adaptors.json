@@ -1,0 +1,5 @@
+{
+  "white": {"termination": "LC/UPC", "colour": "#24559b", "offsets": [0]},
+  "green": {"termination": "LC/APC", "colour": "#26985c", "offsets": [0]},
+  "pairedApc": {"termination": "LC/APC", "colour": "#26985c", "offsets": [-4.5, 4.5], "fixed": true}
+}

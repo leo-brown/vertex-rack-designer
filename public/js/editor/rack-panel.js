@@ -1,3 +1,4 @@
+import {adaptorName} from '../core/cassettes.js';
 import {$,button,mm,quantity} from '../ui.js';
 import {devices,variantsFor} from '../core/catalog.js';
 import {usedUnits,unitRange} from '../core/rack.js';
@@ -98,7 +99,7 @@ export function showCassettes(item,device,onChange) {
   $('cassette-slots').replaceChildren(...slots.map((fitted,i)=>{
     const tag=item.trayLabels?.[i];
     const el=button(String(i+1),()=>edit(i));
-    el.title=['Cassette '+(i+1),tag?.code,tag?.service,fitted || 'empty'].filter(Boolean).join(' · ');
+    el.title=['Cassette '+(i+1),tag?.code,tag?.service,fitted?adaptorName(device.geometry,fitted):'empty'].filter(Boolean).join(' · ');
     el.setAttribute('aria-label',el.title);
     if (fitted) el.style.borderBottom='5px solid '+(tag?.colour??device.geometry.labels[fitted]);
     return el;
@@ -117,7 +118,7 @@ function editTrays(item,device,slots,index,onChange) {
     const fit=document.createElement('select');
     fit.add(new Option('Empty',''));
     for (const name of Object.keys(device.geometry.labels))
-      fit.add(new Option(name===device.geometry.paired?'2 × 24F LC/APC':name==='green'?'LC/APC':name==='white'?'LC/UPC':name,name));
+      fit.add(new Option(adaptorName(device.geometry,name),name));
     fit.value=fitted??'';
     const [code,service,colour]=Array.from({length:3},()=>document.createElement('input'));
     code.maxLength=16;

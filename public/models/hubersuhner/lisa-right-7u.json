@@ -20,7 +20,6 @@
     "guideLevels": 30,
     "finish": "#9fa3a6",
     "labels": {"white": "#eff1f0", "green": "#a1d6a6", "pairedApc": "#a1d6a6"},
-    "paired": "pairedApc",
     "clip": "#34428b"
   }
 }
