@@ -154,3 +154,30 @@ test('both tray feeds use the paired waterfall, rack front and manager backplate
   room.cables.forEach(c=>c.ends.reverse());
   assert.deepEqual(roomRoutes(room,racks).map(l=>l.used),links.map(l=>l.used));
 });
+
+test('pinned bundles follow the rack face, survive export, and report a removed manager',()=>{
+  const racks=new Map([
+    ['a',newBay('Incoming')],
+    ['b',{...newBay('Outgoing'),items:[item('lisaRight7',1,{cassettes:['green',...Array(14).fill(null)]})]}],
+    ['c',{...rackWith(item('ianos',10)),style:'two-post',depth:560,width:500}]
+  ]);
+  const left={manager:true,width:120,height:2100,depth:300,x:3900,z:1000,turn:3};
+  const right={...left,width:200,z:1620};
+  const room={...newRoom('Lab'),places:[
+    {odf:odf.id,x:600,z:400,turn:0,bays:['a','b'],doors:[false,false,false]},
+    {id:'c',x:3770,z:1120,turn:3},left,right],
+    cables:[{type:'bundle',managerSide:'left',diameter:6,length:10000,jacket:'#ffa012',ends:[
+      {rack:'b',device:'lisaRight7',bank:'trunk',port:1},{rack:'c',device:'ianos',bank:'trunk',port:1}]}]};
+  assert.deepEqual(readRoom(roomFile(room,racks),racks).cables,room.cables);
+  const link=()=>roomRoutes(room,racks)[0];
+  const closed=link();
+  assert.ok(closed.points.some(([x,y,z])=>x>3900 && x<4200 && z>1000 && z<1120 && y<2100));
+  left.doorOpen=true;
+  assert.deepEqual(link().points,closed.points);
+  room.cables[0].managerSide='right';
+  assert.ok(link().points.some(([x,y,z])=>x>3900 && x<4200 && z>1620 && z<1820 && y<2100));
+  room.places.pop();
+  assert.match(link().error,/No right manager/);
+  room.cables[0].managerSide='other';
+  assert.throws(()=>readCables(room.cables,id=>id),/manager/);
+});

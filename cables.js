@@ -48,6 +48,11 @@ export function readCables(input,resolve) {
       throw Error(legacy?'Invalid duplex fibre.':'Invalid cable.');
     const optical=legacy || c.type==='fibre';
     const result={type:c.type,length:c.length};
+    if (c.managerSide!==undefined) {
+      if (!resolve || c.type!=='bundle' || !['left','right'].includes(c.managerSide))
+        throw Error('Choose a left or right rack manager for a room bundle.');
+      result.managerSide=c.managerSide;
+    }
     if (!legacy) {
       if (!Number.isFinite(c.diameter) || c.diameter<0.1 || c.diameter>30 ||
           typeof c.jacket!=='string' || !/^#[0-9a-f]{6}$/i.test(c.jacket))

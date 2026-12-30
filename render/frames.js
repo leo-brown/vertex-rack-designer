@@ -239,7 +239,11 @@ export function cableManager({width,depth,height:h,doorOpen=false},mounts=[]) {
       box(x-side*11,y,front-26,4,22,10,steel);
     }
     const y=side===1?h-8:8;
-    box(0,y,0,width,16,depth,steel);
+    // Leave a top opening behind the door for the waterfall feeds.
+    if (covered && side===1) {
+      for (const edge of [-1,1]) box(edge*(width/2-7),y,0,14,16,depth,steel);
+      box(0,y,front-8,width-28,16,16,steel);
+    } else box(0,y,0,width,16,depth,steel);
     for (const sign of [-1,1]) disk(sign*(width/2-11),y,front-1,3,2,0x66707c);
   }
   return finish();

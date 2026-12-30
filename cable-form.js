@@ -39,6 +39,8 @@ export function editCable({room,id,racks,rooms,commit},original,estimate) {
   const {ports,occupied,ids}=inventory(racks,projects,rooms,room,original);
   const dialog=$('connection-dialog'),form=$('connection-form'),info=$('cable-estimate');
   const type=$('cable-type'),mode=$('cable-mode'),length=$('cable-length');
+  const manager=$('cable-manager');
+  manager.value=saved?.managerSide??'';
   const jacket=$('cable-colour'),diameter=$('cable-diameter');
   const fields=['a','b'].map(k=>({device:$('device-'+k),port:$('cable-'+k),end:$('end-'+k)}));
   const outgoing=new Set(room?.places.filter(p=>p.odf).map(p=>p.bays[1]));
@@ -115,6 +117,7 @@ export function editCable({room,id,racks,rooms,commit},original,estimate) {
     const pending=new Map(chosen.filter(p=>ids.has(p.item)).map(p=>[p.item,p.end.device]));
     const cable={type:type.value,length:Math.round(length.valueAsNumber*1000),
       jacket:jacket.value,diameter:diameter.valueAsNumber,ends:chosen.map(p=>({...p.end}))};
+    if (cable.type==='bundle' && manager.value) cable.managerSide=manager.value;
     if (cable.type==='fibre') {
       cable.mode=mode.value;
       cable.ends.forEach((end,i)=>{end.termination=fields[i].end.value;});
@@ -138,6 +141,7 @@ export function editCable({room,id,racks,rooms,commit},original,estimate) {
 
   // Validate against the same routes that will be drawn after saving.
   function preview() {
+    manager.parentElement.hidden=type.value!=='bundle';
     try {
       const result=candidate();
       const {route}=result;

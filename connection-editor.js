@@ -37,7 +37,7 @@ const estimate=link=>link.error || (metres(link.used)+' route · '+metres(Math.a
 function description(cable) {
   const spec=cableSpec(cable);
   if (spec.type==='ethernet') return 'Ethernet · RJ45';
-  if (spec.type==='bundle') return '24F bundle · bare splices';
+  if (spec.type==='bundle') return '24F bundle · bare splices'+(spec.managerSide?' · '+spec.managerSide+' manager':'');
   return (spec.mode==='simplex'?'Simplex':'Duplex')+' · '+spec.ends.map(e=>e.termination).join(' ↔ ');
 }
 
