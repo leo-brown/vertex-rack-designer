@@ -35,7 +35,9 @@ export function checkDevice(id,device) {
           !Number.isFinite(bank.y) || !Number.isFinite(bank.width) || bank.width<=0) invalid('port bank');
   }
   if (device.geometry.kind==='cassette') {
-    const {levels,guideLevels,hand,labels}=device.geometry;
+    const {levels,guideLevels,hand,labels,patchEdge,pairs}=device.geometry;
+    if (!(patchEdge?.offset>0 && patchEdge.offset<device.width/2 && patchEdge.pitch>0 &&
+        patchEdge.firstZ<0 && patchEdge.firstZ-(pairs-1)*patchEdge.pitch>-device.depth)) invalid('patch edge');
     if (!Number.isInteger(levels) || levels<1 || !Number.isInteger(guideLevels) || guideLevels<2 ||
         !['left','right'].includes(hand) || !labels || !Object.keys(labels).length) invalid('cassette layout');
   }

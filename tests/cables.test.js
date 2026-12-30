@@ -97,7 +97,19 @@ test('routed ODF patch and rear splice share a cassette and trace corresponding 
   assert.match(link.splices[0].title,/23–24/);
   assert.equal(link.splices[0].cable,trunk.cable);
   assert.ok(trunk.points);
-  assert.equal(link.ports[0].normal[0],1);
+  // Both sockets face the spools, including when the frame turns.
+  for (const [turn,[dx,dz]] of [[1,0],[0,-1],[-1,0],[0,1]].entries()) {
+    const places=[{...restored.places[0],turn},restored.places[1]];
+    const [cross]=roomRoutes({...restored,places},racks);
+    for (const [i,p] of cross.ports.entries()) {
+      const sign=i?-1:1;
+      assert.equal(p.normal[0]+0,sign*dx+0);
+      assert.equal(p.normal[1]+0,sign*dz+0);
+      assert.deepEqual(p.boot,i?cross.points.at(-1):cross.points[0]);
+      const next=cross.points.at(i?-2:1);
+      assert.ok(sign*((next[0]-p.boot[0])*dx+(next[2]-p.boot[2])*dz)>0);
+    }
+  }
   assert.equal(rackRoutes('b',racks,[room])[0].plugs[0].termination,'LC/APC');
   const group=cableMeshes([link,trunk]);
   assert.equal(group.children.filter(m=>m.isMesh).length,3);
@@ -180,4 +192,23 @@ test('pinned bundles follow the rack face, survive export, and report a removed 
   assert.match(link().error,/No right manager/);
   room.cables[0].managerSide='other';
   assert.throws(()=>readCables(room.cables,id=>id),/manager/);
+});
+
+test('LISA sockets run along the inward edge with duplex centres between simplex ends',()=>{
+  for (const [type,sign,slots] of [['lisaLeft',1,12],['lisaRight',-1,12],['lisaRight7',-1,15]]) {
+    const bay={...newBay('Bay'),items:[item(type,1,{cassettes:['pairedApc',...Array(slots-1).fill(null)]})]};
+    const ports=connectionPorts(bay);
+    for (const name of ['Tray A','Tray B']) {
+      const tray=ports.filter(p=>p.label.includes(name));
+      assert.equal(tray.find(p=>p.type==='bundle').sign,-sign);
+      const fibres=tray.filter(p=>p.type==='fibre');
+      for (const [i,p] of fibres.entries()) {
+        assert.equal(p.sign,sign);
+        assert.equal(p.point[0],sign*155);
+        if (i) assert.ok(p.point[2]<fibres[i-1].point[2]);
+        const pair=forMode(p,'duplex');
+        if (!(i%2)) assert.equal(pair.point[2],(p.point[2]+fibres[i+1].point[2])/2);
+      }
+    }
+  }
 });

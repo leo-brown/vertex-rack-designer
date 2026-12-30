@@ -1,4 +1,4 @@
-import {pairCentre} from '../core/ports.js';
+import {cassettePair} from '../core/ports.js';
 import * as T from '../../vendor/three.module.js';
 import {frameSpec} from '../core/catalog.js';
 import {builder,black,metal} from './parts.js';
@@ -57,40 +57,45 @@ export function cassette({box,add,disk},device,cassettes=[]) {
       box(sign*(x+w/2-3),y+2,back+length/2,4,5,length-28,black);
     }
   }
-  // Cassette occupancy is recorded bottom to top. The face represents
-  // a bank of adaptors next to a separate two-part printed insert.
+  // Leave the full front for the two printed inserts. Patching is on
+  // the inner edge, with the splice feed on the opposite side.
   cassettes.forEach((fitted,i)=>{
     if (!fitted) return;
     const y=5-h+(i+.5)*step;
     box(sign*2,y,-137,290,step-4,198,0x444c55);
-    box(sign*4,y,-25,302,step-2,22,black);
-    box(sign*94,y,-13,130,step-3,3,device.geometry.labels[fitted]);
+    box(sign*4,y,-25,302,step-2,22,0xd4d9dd);
+    box(0,y,-13,284,step-3,3,device.geometry.labels[fitted]);
+    box(-sign*64,y,-11.4,1.6,step-3,.3,0x7d8991);
+    disk(sign*149,y,-13,4,3,0x34558a);
     const paired=fitted===device.geometry.paired;
+    const colour=paired||fitted==='green'?0x26985c:0x24559b;
     for (const dy of paired?[-4.5,4.5]:[0]) {
       for (let j=0;j<device.geometry.pairs;j++) {
-        const x=pairCentre(device.geometry,-sign*52,j);
-        box(x,y+dy,-8.5,13.2,8,6,paired||fitted==='green'?0x227954:0x24559b);
-        for (const dx of [-3.2,3.2]) box(x+dx,y+dy,-5,5.2,5,1,black);
+        const {x,z}=cassettePair(device.geometry,j);
+        box(x+sign*7,y+dy,z,14,8,13.2,colour);
+        for (const dz of [-3.2,3.2]) {
+          box(x,y+dy,z+dz,.6,5,5.2,black);
+          box(x,y+dy+2.8,z+dz,.6,1,2.6,black);
+        }
       }
     }
-    disk(sign*155,y,-11,2,1.5,0x5880a9);
   });
   for (const x of [-28,4,154]) box(sign*x,0,back+depth*.44,3,height-6,depth*.84,finish);
   // Service loop and alternating guide fingers on the handed end.
   const guide=-sign*174;
-  add(wheel,black,guide,0,-39,31,height-8,31);
+  add(wheel,black,guide,0,-32,21,height-8,21);
   for (let i=0;i<guideLevels;i++) {
     const y=5-h+i*(height-10)/(guideLevels-1);
-    add(wheel,0x373b42,guide,y,-39,39,1.8,39);
-    box(guide+sign*26,y,-68,54,2,16,finish);
+    add(wheel,0x373b42,guide,y,-32,29,1.8,29);
+    box(guide+sign*26,y,-53,54,2,12,finish);
   }
   for (let i=0;i<levels;i++) {
     const y=(i+.5)*height/levels-h;
     box(sign*178,y,back+56,50,3,104,finish);
     box(sign*202,y+5,back+106,3,13,5,finish);
     if (i%2===0) {
-      box(-sign*183,y,back+58,35,4,108,clip);
-      box(-sign*200,y+6,back+110,5,16,6,clip);
+      box(-sign*183,y,back+23,35,4,22,clip);
+      box(-sign*200,y+6,back+34,5,16,6,clip);
     }
   }
 }
@@ -166,7 +171,7 @@ export function distributionFrame(odf,doors) {
 export function trayLabels(model,labels,{height,geometry}) {
   const step=(height-10)/geometry.levels;
   const canvas=document.createElement('canvas');
-  canvas.width=1024;
+  canvas.width=2048;
   canvas.height=geometry.levels*120;
   const ctx=canvas.getContext('2d');
   ctx.textAlign='center';
@@ -175,23 +180,23 @@ export function trayLabels(model,labels,{height,geometry}) {
     if (!tag) return;
     const y=canvas.height-(i+.5)*120;
     ctx.fillStyle='#f6f7fa';
-    ctx.fillRect(0,y-49,1024,98);
+    ctx.fillRect(0,y-49,2048,98);
     ctx.fillStyle=tag.colour;
-    ctx.fillRect(7,y-43,306,86);
-    ctx.fillRect(320,y-43,697,86);
+    ctx.fillRect(14,y-43,612,86);
+    ctx.fillRect(640,y-43,1394,86);
     const [r,g,b]=tag.colour.slice(1).match(/../g).map(v=>parseInt(v,16));
     ctx.fillStyle=r*.299+g*.587+b*.114>105?'#101828':'#fff';
     ctx.font='bold 52px Arial';
-    ctx.fillText(tag.code,160,y+2,285);
+    ctx.fillText(tag.code,320,y+2,570);
     ctx.font='bold 56px Arial';
-    ctx.fillText(tag.service,668,y+2,665);
+    ctx.fillText(tag.service,1336,y+2,1330);
   });
   const map=new T.CanvasTexture(canvas);
   map.colorSpace=T.SRGBColorSpace;
   map.anisotropy=4;
-  const mesh=new T.Mesh(new T.PlaneGeometry(120,step*geometry.levels),
+  const mesh=new T.Mesh(new T.PlaneGeometry(280,step*geometry.levels),
     new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}));
-  mesh.position.set(geometry.hand==='right'?91:-91,0,-11.1);
+  mesh.position.set(0,0,-11.1);
   mesh.name='Module labels';
   model.add(mesh);
 }

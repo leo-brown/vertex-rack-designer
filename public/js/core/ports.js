@@ -3,9 +3,14 @@ import {centreY,mountZ,facing} from './mounting.js';
 
 // Keep the centres of LC pairs identical in the renderer and the patch list.
 export function pairCentre(g,x,pair) {
-  if (g.kind==='cassette') return x+((pair+.5)/g.pairs-.5)*162;
   const offset=g.kind==='modular'?(pair<g.pairs/2?-9:9):0;
   return x+(pair-(g.pairs-1)/2)*(g.spacing??16)+offset;
+}
+
+// LISA pairs run front to back on the edge facing the centre spools.
+export function cassettePair({hand,patchEdge},pair) {
+  const sign=hand==='right'?-1:1;
+  return {sign,x:sign*patchEdge.offset,z:patchEdge.firstZ-pair*patchEdge.pitch};
 }
 
 // Bank names disambiguate ports numbered from one on the same device.
@@ -44,21 +49,24 @@ function panelPorts(model,item,add) {
   const g=model.geometry;
   function row(index,title,x,y,z,defaultEnd=g.termination,fixed=g.termination) {
     const tag=item.trayLabels?.[index%g.levels];
-    // A side feed and the front patch sockets belong to the same tray.
+    // The bare feed and patch sockets enter opposite edges of a tray.
     // Rack splice modules still take their trunk through the rear panel.
     if (g.pairs===12 && g.kind==='cassette' && g.spliceEntry) {
       const {x:edge,z:inset,relief}=g.spliceEntry;
-      add('trunk',index+1,title+' · 24F',edge,y,inset,{role:g.kind,tag,lateral:true,bootLength:relief});
+      const sign=g.hand==='right'?1:-1;
+      add('trunk',index+1,title+' · 24F',sign*edge,y,inset,{role:g.kind,tag,lateral:sign,bootLength:relief});
     } else if (g.pairs===12 && g.kind==='modular') {
       add('trunk',index+1,title+' · 24F',x,y,-model.depth,{rear:true,role:g.kind,tag});
     }
     const dx=g.kind==='patch'?3.4:3.2;
     for (let i=0;i<g.pairs;i++) {
-      const centre=pairCentre(g,x,i);
+      const pair=g.kind==='cassette'?cassettePair(g,i):{x:pairCentre(g,x,i),z};
       for (let side=0;side<2;side++) {
         const n=2*i+side+1;
-        add('panel',index*g.pairs*2+n,title+' · '+n,centre+(side?dx:-dx),y,z,
-          {fixed,defaultEnd,pairX:centre,number:n,tag});
+        const delta=side?-dx:dx;
+        add('panel',index*g.pairs*2+n,title+' · '+n,
+          pair.sign?pair.x:pair.x-delta,y,pair.sign?pair.z+delta:pair.z,
+          {fixed,defaultEnd,lateral:pair.sign,pairX:pair.x,pairZ:pair.z,number:n,tag});
       }
     }
   }
@@ -79,13 +87,13 @@ function panelPorts(model,item,add) {
       if (!fitted) return;
       const tag=item.trayLabels?.[i];
       const title=['Cassette '+(i+1),tag?.code,tag?.service].filter(Boolean).join(' · ');
-      const x=g.hand==='right'?-52:52,y=5-model.height/2+(i+.5)*step;
+      const y=5-model.height/2+(i+.5)*step;
       // Tray A retains the original socket addresses. B occupies a second
       // bank beyond every slot so empty positions never renumber a patch.
       if (fitted===g.paired) {
-        row(i,title+' · Tray A',x,y-4.5,-5,'LC/APC','LC/APC');
-        row(i+g.levels,title+' · Tray B',x,y+4.5,-5,'LC/APC','LC/APC');
-      } else row(i,title,x,y,-5,fitted==='green'?'LC/APC':'LC/UPC');
+        row(i,title+' · Tray A',0,y-4.5,0,'LC/APC','LC/APC');
+        row(i+g.levels,title+' · Tray B',0,y+4.5,0,'LC/APC','LC/APC');
+      } else row(i,title,0,y,0,fitted==='green'?'LC/APC':'LC/UPC');
     });
   }
 }
@@ -102,10 +110,11 @@ export function connectionPorts(rack,id) {
       if (bank!=='QSFP28') end.bank=bank;
       if (id!==undefined) end.rack=id;
       const point=[face*x,centreY(item)+y,mountZ(rack,item)+face*z];
-      const sign=options.rear?-face:face;
+      const sign=face*(options.rear?-1:options.lateral??1);
       const type=bank==='trunk'?'bundle':copperBanks.includes(bank)?'ethernet':'fibre';
       ports.push({...options,type,end,item,sign,point,device,label,
         pairX:options.pairX===undefined?undefined:face*options.pairX,
+        pairZ:options.pairZ===undefined?undefined:mountZ(rack,item)+face*options.pairZ,
         title:(id===undefined?'':rack.name+' · ')+device+' · '+label});
     }
     if (g.kind==='network') networkPorts(g,add);
@@ -125,5 +134,5 @@ export function forMode(p,mode) {
   if (!p || mode!=='duplex' || p.end.bank!=='panel') return p;
   if (p.number%2===0) return null;
   const suffix='–'+(p.number+1);
-  return {...p,title:p.title+suffix,label:p.label+suffix,point:[p.pairX,...p.point.slice(1)]};
+  return {...p,title:p.title+suffix,label:p.label+suffix,point:[p.pairX,p.point[1],p.pairZ]};
 }

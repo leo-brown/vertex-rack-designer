@@ -13,6 +13,7 @@
   "geometry": {
     "kind": "cassette",
     "pairs": 12,
+    "patchEdge": {"offset": 155, "firstZ": -69, "pitch": 13.5},
     "spliceEntry": {"x": 155, "z": -25, "relief": 17},
     "hand": "right",
     "levels": 15,

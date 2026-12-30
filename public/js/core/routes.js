@@ -395,9 +395,9 @@ function spoolPatch(a,b) {
     const sign=p.frame.index===0?1:-1;
     const h=frameSpec.odf.baseHeight;
     const gap=p.frame.world([sign*p.frame.width/2,
-      Math.max(18,Math.min(p.frame.top-h-50,(p.point[1]+end[1])/2-h-40)),96]);
-    const inward=[p.normal[1]*sign,-p.normal[0]*sign];
-    return curve(p.boot,offset(p.boot,p.normal,100),offset(gap,inward,-65),gap)
+      Math.max(18,Math.min(p.frame.top-h-50,(p.point[1]+end[1])/2-h-40)),p.lateral?55:96]);
+    const inward=[p.frame.normal[1]*sign,-p.frame.normal[0]*sign];
+    return curve(p.boot,offset(p.boot,p.normal,50),offset(gap,inward,-45),gap)
       .concat(curve(gap,offset(gap,inward,55),offset(end,p.normal,0,-75),end).slice(1));
   }
   return lead(a,arc[0]).concat(arc.slice(1,-1),lead(b,arc.at(-1)).reverse());
