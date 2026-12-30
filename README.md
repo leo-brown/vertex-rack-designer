@@ -2,15 +2,23 @@
 
 A standalone fork of [Vertex](https://github.com/leo-brown/vertex) for planning 19-inch equipment racks in a browser. It uses the original viewer's bundled Three.js and orbit controls. The rack and device geometry is generated in millimetres.
 
-## Run
+## Run a shared workspace
 
-Serve the repository root with a static web server. For a local session:
+Use PHP 8.2+ with PDO MySQL and MariaDB on an HTTPS host. Deploy the root HTML, CSS, JavaScript, `vendor/` and `workspace.php`. Keep configuration, backups and SQL outside the web root.
 
-```sh
-python3 -m http.server 8080 --bind 127.0.0.1
-```
+1. Create a private database and load [schema.sql](schema.sql). Give the app SELECT and INSERT on `revisions`, plus SELECT, INSERT, UPDATE and DELETE on `browsers`. The default is a local Unix socket and a dedicated system and MariaDB user named `vertexrack` with socket authentication. Alternatively supply `RACK_DSN`, `RACK_USER` and `RACK_PASSWORD` to the PHP process and CLI outside the web root.
+2. Use a dedicated PHP-FPM pool and serve the endpoint from the same origin. Disable caching for the endpoint. Check that a direct unauthenticated request receives HTTP 403.
+3. Choose **Connect browser** in the browser holding the desired layouts. Approve only its pending ID by running `php workspace.php approve XXXX-XXXX-XXXX` as the app user. Browser IDs expire after ten minutes pending approval. A separate secure cookie grants access for 180 days.
+4. On an empty database, review the rack names, download a backup, then explicitly save the local workspace. This leaves the original local copy untouched. Once populated, the server is the sole project source. Other browser profiles never merge their old projects.
+5. To add a browser, choose **Connect browser** on it, then click **Saved** on a connected browser, enter the new ID and select **Approve browser**. All approved browsers can view and edit the same workspace and approve other browsers. Use **Saved** to sign out or download the entire workspace. An administrator can revoke access by deleting that browser's ID from `browsers`.
 
-Open http://127.0.0.1:8080/ in a browser with WebGL 2. No build step, external assets or application server are needed.
+The application saves a complete JSON document per SQL revision, preserving rack IDs and room references together. Check for changes on focus and every 15 seconds while idle. If another browser wins a simultaneous save, download your unsaved copy before reloading. Keep independent database backups and monitor disk usage as revision history grows.
+
+As the app user, `php workspace.php export` outputs the current revision and workspace. To restore a trusted full workspace download, run `php workspace.php restore CURRENT_REVISION < workspace.json`. Use the bare workspace object, extracting the `workspace` field first for a CLI export. This appends a revision only if the expected version still matches. The rack and room import buttons are for individual layouts.
+
+### Browser-only mode
+
+For a standalone static installation, set `data-storage="local"` on the HTML root before serving. No PHP is needed in this mode. Browser-only layouts remain specific to that profile and origin. Server mode never falls back to local designs on connection failures.
 
 ## Design a rack
 
@@ -21,7 +29,7 @@ Open http://127.0.0.1:8080/ in a browser with WebGL 2. No build step, external a
 - Select a device, choose a vacant U and press **Add device**. Select a row or click a device to label it, move it, remove it or inspect its panels. The designer checks occupancy in both styles and chassis depth between the rails on four-post racks. It does not assess load capacity or mounting hardware.
 - Switch between colour, shaded and wireframe views, toggle the floor grid, fit the view or open full screen. The front and rear rails show each U position.
 - **View front** and **View rear** isolate a device. Select a power inlet to inspect it. The socket meshes have local coordinates and a socket index for future cable connections.
-- Layouts save in browser storage for the current origin. **Export JSON** saves one layout to a file. **Import** validates a file and creates a separate rack. **Paste JSON** does the same for layout text in the gallery. A JSON array of exported layouts adds multiple projects at once. Keep these files outside the repository.
+- Layouts save automatically. **Export JSON** saves one layout to a file. **Import** validates a file and creates a separate rack. **Paste JSON** does the same for layout text in the gallery. A JSON array of exported layouts adds multiple projects at once. Keep these files outside the repository.
 
 Height counts usable positions. Two-post frames have a fixed 2U base and 1U top plate outside that count. Four-post frames offer these plates as an option. When growing a rack, choose the first new position and whether to fill the gap with blanking plates. Devices at and above that position shift up together.
 
@@ -29,17 +37,17 @@ Height counts usable positions. Two-post frames have a fixed 2U base and 1U top 
 
 The URL fragment identifies the current project, view and selection. For example, `#room/1/plan` opens the first room in plan view. Refresh to resume a view, or use the browser's Back and Forward buttons to move between panes. Opening the plain site address resumes the last page in this browser. The logo and `#projects` open the gallery.
 
-Camera position, pan and zoom are saved locally for each view. **Fit view** clears the saved camera for that view. Full screen resumes inside the browser window after a reload. Links refer to local projects and do not transfer layouts or camera coordinates to another browser.
+Camera position, pan and zoom are saved locally for each view. **Fit view** clears the saved camera for that view. Full screen resumes inside the browser window after a reload. Project links work across approved browsers. Camera coordinates stay on each device.
 
 ## Design a data room
 
-Choose **New room** in Projects and enter the floor dimensions and ceiling height in millimetres. Add existing rack projects, or reserve a named rectangle of floor space. Changes save locally in the same browser as the racks.
+Choose **New room** in Projects and enter the floor dimensions and ceiling height in millimetres. Add existing rack projects, or reserve a named rectangle of floor space. The room saves alongside its racks.
 
 - **Plan** shows the entrance at the bottom. Drag placements in 10 mm steps or enter exact offsets from the left and far walls to the top-left corner of the footprint. Choose the front direction and press **Apply**. Teal edges mark rack fronts.
 - Select a rack and use **Cable managers for this row** to space touching racks of the same style, depth and orientation. Choose covered 120 mm or open 200 mm managers at the ends and between racks. Check the preview before applying. The row expands to the right or towards the entrance. The depth defaults to 300 mm. Choose **None** in all three fields to close the row again.
 - **3D** lets you orbit, zoom and select racks. **Aisle** looks in from the entrance. **Open rack** edits the linked project. **Back to room** shows the updated equipment. Removing a placement keeps the rack project.
 - Overlapping footprints, out-of-bounds placements and frames taller than the ceiling are rejected. Rear chassis projections produce warnings. These checks exclude service clearance, connectors and cable bends.
-- Export the room and each linked rack separately for backup. A room file references racks by project name. On another browser, import the racks first, making sure each referenced name occurs exactly once, then import the room.
+- Export the room and each linked rack separately for backup. A room file references racks by project name. When restoring individual files to an empty workspace, import the racks first, making sure each referenced name occurs exactly once, then import the room.
 
 ## Equipment
 

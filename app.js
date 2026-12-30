@@ -1,11 +1,14 @@
 import {fragment,navigation} from './navigation.js';
 import {setupRooms} from './room-editor.js';
-import {readRoom} from './room.js';
+import {openWorkspace} from './workspace.js';
 import {devices, growRack, deviceFor, setOltPower, statusModes, defaultStatus, newRack, span, usedUnits, unitRange, limits, clearance, isComms, postDepth, footMargin, setModule, moduleLabelLimit, validate, freeUnit, insert, move, readLayout} from './rack.js';
 import {createView, previews} from './view.js';
 
 const $ = id => document.getElementById(id);
-const key = 'vertex-rack-designer-v1';
+const storage=await openWorkspace();
+if (storage) start(storage);
+
+function start(storage) {
 const mm = n => n.toLocaleString('en-GB') + ' mm';
 const styleName = rack => isComms(rack) ? '2-post comms' : '4-post standard';
 let racks = [newRack()], index = 0, selected = null, socket = null, type = 'olt';
@@ -29,7 +32,7 @@ function notify(message='') {
 function save() {
   try {
     rackMap();
-    localStorage.setItem(key,JSON.stringify({racks,index,rackIds,rooms}));
+    storage.save({racks,rackIds,rooms});
     notify();
   } catch {
     notify('Local storage unavailable. Export your layout to keep it.');
@@ -255,7 +258,7 @@ function openRack(i,options={}) {
   $('browse').hidden = $('export').hidden = false;
   window.scrollTo(0,0);
   index = i;
-  save();
+  if (!rackIds[i]) save();
   view?.setProject(rackIds[i]);
   selected=rack().items.some(item=>item.u===options.u) ? options.u : null;
   const mode=!current() && ['face','detail'].includes(options.mode) ? 'iso' : options.mode || 'iso';
@@ -528,21 +531,8 @@ function setupFullscreen(workspace,button) {
 const rackFull=setupFullscreen(document.querySelector('main .workspace'),$('fullscreen'));
 const roomFull=setupFullscreen($('room-stage'),$('room-fullscreen'));
 
-try {
-  const saved = JSON.parse(localStorage.getItem(key));
-  if (saved) {
-    const restored = saved.racks.map(rack=>readLayout({version:1,rack}));
-    if (restored[saved.index]) {
-      racks = restored;
-      index = saved.index;
-      rackIds=saved.rackIds ?? [];
-      const map=rackMap();
-      rooms=(saved.rooms ?? []).map(room=>readRoom({version:1,room},map,true));
-    }
-  }
-} catch {
-  notify('Could not restore the saved racks. Import a layout to continue.');
-}
+if (storage.workspace) ({racks,rackIds,rooms}=storage.workspace);
+document.body.classList.remove('loading');
 designer=setupRooms({rooms,rackMap,save,openRack,changed:pages.changed});
 try {
   view = createView($('scene'),select);
@@ -551,3 +541,4 @@ try {
   notify('3D view requires WebGL. Rack editing and export are available.');
 }
 pages.restore();
+}

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-storage="server">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,10 +8,36 @@
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
 </head>
-<body>
+<body class="loading">
+  <section id="connect" aria-labelledby="connect-title">
+    <h1 id="connect-title">Vertex Rack Designer</h1>
+    <p id="connect-message" role="status">Opening workspace…</p>
+    <strong id="browser-id"></strong>
+    <button class="primary" id="connect-action" hidden></button>
+    <button class="link" id="local-backup" hidden>Download original browser backup</button>
+  </section>
+  <dialog id="access">
+    <form id="approve-browser">
+      <h2>Workspace access</h2>
+      <p id="this-browser"></p>
+      <label>New browser ID<input id="approval-id" required maxlength="16" autocomplete="off" placeholder="XXXX-XXXX-XXXX"></label>
+      <p>Only enter an ID shown on your own device. Approval gives that browser read and edit access for 180 days.</p>
+      <p id="access-result" role="status"></p>
+      <div class="actions"><button type="button" id="access-close">Close</button><button class="primary">Approve browser</button></div>
+    </form>
+    <button id="server-backup" class="link">Download all designs</button>
+    <button id="disconnect" class="link">Sign out of this browser</button>
+  </dialog>
+  <section id="save-warning" role="alert" hidden>
+    <span></span>
+    <button id="retry">Retry save</button>
+    <button id="rescue">Download unsaved copy</button>
+    <button id="refresh">Reload server copy</button>
+  </section>
   <header>
     <a class="brand" href="./" aria-label="Vertex Rack Designer projects"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Vertex <span>Rack Designer</span></a>
     <div class="actions">
+      <button id="sync" title="Workspace access and browser pairing" hidden>Saved</button>
       <button id="browse" hidden>All projects</button>
       <button id="back-room" hidden>Back to room</button>
       <button id="new-room">+ New room</button>
