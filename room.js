@@ -1,4 +1,4 @@
-import {frameHeight,footMargin,devices,isComms} from './rack.js';
+import {frameHeight,footMargin,devices,isComms,commsWidth,mountingPlane} from './rack.js';
 
 export const faces = ['Towards entrance','Right','Towards far wall','Left'];
 export const newRoom = name=>({name,width:5000,depth:4000,height:2700,places:[]});
@@ -114,6 +114,25 @@ function managerOffset(p,r,depth) {
   const across=p.turn%2;
   const offset=isComms(r) ? (r.depth-depth)/2 : p.turn<2 ? r.depth-depth : 0;
   return (across?p.x:p.z)+Math.round(offset);
+}
+
+// Return mounting positions in the manager's own coordinates. Only show
+// fixings where a post physically touches the side of the channel.
+export function managerMounts(room,racks,manager) {
+  const [along,cross]=manager.turn%2 ? ['z','x'] : ['x','z'];
+  const mounts=[];
+  for (const p of room.places) {
+    const rack=racks.get(p.id);
+    if (!rack || p.turn!==manager.turn || (isComms(rack) && rack.width!==commsWidth)) continue;
+    const before=p[along]+rack.width===manager[along];
+    if (!before && p[along]!==manager[along]+manager.width) continue;
+    const side=(before?-1:1)*([1,2].includes(p.turn)?-1:1);
+    const centre=p[cross]+rack.depth/2-manager[cross]-manager.depth/2;
+    const z=(p.turn<2?centre:-centre)+(isComms(rack)?0:mountingPlane(rack)-13);
+    if (Math.abs(z)+9<=manager.depth/2)
+      mounts.push({side,z,height:Math.min(manager.height,frameHeight(rack))});
+  }
+  return mounts;
 }
 
 export function rackRow(room,racks,index) {

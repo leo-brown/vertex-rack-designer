@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newRack,frameHeight,baseHeight,pitch,validate,growRack,readLayout} from '../rack.js';
-import {rackRow,fitManagers,newRoom,footprint,checkRoom,firstFree,projectionWarnings,roomFile,readRoom} from '../room.js';
+import {managerMounts,rackRow,fitManagers,newRoom,footprint,checkRoom,firstFree,projectionWarnings,roomFile,readRoom} from '../room.js';
 
 const racks=new Map([['a',newRack('First')],['b',{...newRack('Second'),style:'two-post'}]]);
 const first={id:'a',turn:1,x:0,z:0};
@@ -91,4 +91,22 @@ test('a reserved gap ends a row and invalid expansions leave the layout unchange
   assert.throws(()=>fitManagers({...room,width:2300},map,2,settings),/outside/);
   assert.throws(()=>fitManagers(room,map,2,{...settings,end:300}),/manager/);
   assert.equal(room.places[3].x,1600);
+});
+
+
+test('flush cable managers meet the posts on either side in all orientations',()=>{
+  const map=new Map(['a','b'].map(id=>[id,{...newRack(id),width:500,style:'two-post'}]));
+  for (const turn of [0,1,2,3]) {
+    const axis=turn%2?'z':'x';
+    const places=['a','b'].map((id,i)=>({id,x:0,z:0,turn,[axis]:500*i}));
+    const room=fitManagers({...newRoom('Room'),places},map,0,{start:120,between:200,end:120,depth:300});
+    const [first,middle,last]=room.places.filter(p=>p.manager);
+    const sides=p=>managerMounts(room,map,p).map(m=>m.side);
+    const direction=[1,2].includes(turn)?-1:1;
+    assert.deepEqual(sides(first),[direction]);
+    assert.deepEqual(sides(middle),[-direction,direction]);
+    assert.deepEqual(sides(last),[-direction]);
+    assert.ok(managerMounts(room,map,middle).every(m=>m.z===0));
+    assert.deepEqual(sides({...first,[axis]:first[axis]-1}),[]);
+  }
 });

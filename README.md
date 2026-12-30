@@ -31,7 +31,7 @@ For a standalone static installation, set `data-storage="local"` on the HTML roo
 - **View front** and **View rear** isolate a device. Select a power inlet to inspect it. The socket meshes have local coordinates and a socket index for future cable connections.
 - Layouts save automatically. **Export JSON** saves one layout to a file. **Import** validates a file and creates a separate rack. **Paste JSON** does the same for layout text in the gallery. A JSON array of exported layouts adds multiple projects at once. Keep these files outside the repository.
 
-Height counts usable positions. Two-post frames have a fixed 2U base and 1U top plate outside that count. Four-post frames offer these plates as an option. When growing a rack, choose the first new position and whether to fill the gap with blanking plates. Devices at and above that position shift up together.
+Height counts usable positions. Two-post frames have a fixed 2U base and 1U header outside that count. Two full-width plates at the top extend 75 mm beyond the front and rear post faces, independently of the foot depth. Four-post frames offer these plates as an option. When growing a rack, choose the first new position and whether to fill the gap with blanking plates. Devices at and above that position shift up together.
 
 ## Returning to a view
 

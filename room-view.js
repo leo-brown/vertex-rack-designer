@@ -2,7 +2,7 @@ import {scheduleRender} from './graphics.js';
 import {cameraMemory} from './navigation.js';
 import * as T from './vendor/three.module.js';
 import {OrbitControls} from './vendor/OrbitControls.js';
-import {footprint} from './room.js';
+import {footprint,managerMounts} from './room.js';
 import {baseHeight,centreY,mountingPlane} from './rack.js';
 import {cableManager,frame,equipment,disposeFrame,setStatusLight,moduleLabels} from './models.js';
 
@@ -156,7 +156,7 @@ export function roomView(canvas,onSelect) {
       const highlight=block(x,5,z,b.width+38,8,b.depth+38,0x2070ee);
       groups.push({target,highlight});
       if (p.manager) {
-        const channel=cableManager(p);
+        const channel=cableManager(p,managerMounts(room,racks,p));
         channel.position.set(x,0,z);
         channel.rotation.y=p.turn*Math.PI/2;
         root.add(channel);

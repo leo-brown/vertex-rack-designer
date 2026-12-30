@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Matrix4, Raycaster, Vector3} from '../vendor/three.module.js';
 import {cableManager, frame, equipment, disposeFrame, setStatusLight} from '../models.js';
-import {deviceFor,newRack,position,mountingPlane} from '../rack.js';
+import {deviceFor,newRack,position,mountingPlane,pitch,frameHeight,baseHeight} from '../rack.js';
 
 // The rail number texture is incidental to the geometry being tested.
 function testFrame(rack) {
@@ -92,6 +92,29 @@ test('two-post feet span the centre and both sides, forward and back',()=>{
     assert.ok(Math.abs(ray.intersectObject(model)[0]?.point.y+2*44.45-8)<0.001);
   }
   disposeFrame(model);
+});
+
+test('two-post top ears span the rack and extend 75 mm beyond each post face',()=>{
+  for (const [units,width,depth] of [[3,500,350],[45,600,560],[48,800,1000]]) {
+    const rack={...newRack(),style:'two-post',units,width,depth};
+    const model=testFrame(rack);
+    model.updateMatrixWorld(true);
+    const top=frameHeight(rack)-baseHeight(rack);
+    const edge=mountingPlane(rack)+75;
+    const through=(x,y,z,direction)=>new Raycaster(
+      new Vector3(x,y,z),new Vector3(0,direction,0)
+    ).intersectObject(model)[0]?.point.y;
+    for (const side of [-1,1]) {
+      for (const x of [1-width/2,0,width/2-1]) {
+        const z=side*(edge-25);
+        assert.ok(Math.abs(through(x,top+10,z,-1)-top)<0.001);
+        assert.ok(Math.abs(through(x,units*pitch,z,1)-(top-4))<0.001);
+      }
+      assert.ok(Math.abs(through(0,top+10,side*(edge-0.1),-1)-top)<0.001);
+      assert.ok(through(0,top+10,side*(edge+0.1),-1)<0);
+    }
+    disposeFrame(model);
+  }
 });
 
 test('CCR2004 has two independent rear inlets and two banks of eight copper ports',()=>{

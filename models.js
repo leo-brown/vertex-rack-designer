@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.module.js';
-import {defaultStatus, deviceFor, pitch, position, mountingPlane, isComms, postDepth, fullChassis} from './rack.js';
+import {defaultStatus, deviceFor, pitch, position, mountingPlane, isComms, commsWidth, postDepth, fullChassis} from './rack.js';
 
 const cube = new THREE.BoxGeometry();
 // Orient the axis before instance scaling so depth never flattens the circular face.
@@ -840,9 +840,10 @@ function railNumbers(units) {
   return new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false});
 }
 
-// Two full-width feet meet under the centre crossbar of the same base.
-function commsBase(group,width,depth,steel) {
-  const half = depth/2, w = width/2;
+// Each pair meets at the centre of the frame. The top ears have a fixed
+// projection from the posts, independent of the adjustable foot depth.
+function commsPlates(group,steel,width,half,y,thickness) {
+  const w = width/2;
   const plate = new THREE.Shape();
   plate.moveTo(-w,0);
   for (const [x,y] of [[-w,half-8],[8-w,half],[w-8,half],[w,half-8],[w,0]]) plate.lineTo(x,y);
@@ -852,13 +853,13 @@ function commsBase(group,width,depth,steel) {
     hole.absarc(side*(w-35),half-28,8,0,Math.PI*2,true);
     plate.holes.push(hole);
   }
-  const geometry = new THREE.ExtrudeGeometry(plate,{depth:8,bevelEnabled:false});
+  const geometry = new THREE.ExtrudeGeometry(plate,{depth:thickness,bevelEnabled:false});
   geometry.rotateX(-Math.PI/2);
   for (const end of [-1,1]) {
-    const foot = new THREE.Mesh(geometry,material(steel));
-    foot.position.y = -2*pitch;
-    if (end>0) foot.rotation.y = Math.PI;
-    group.add(foot);
+    const mesh = new THREE.Mesh(geometry,material(steel));
+    mesh.position.y = y;
+    if (end>0) mesh.rotation.y = Math.PI;
+    group.add(mesh);
   }
 }
 
@@ -871,10 +872,13 @@ export function frame(rack) {
   const comms = isComms(rack);
   const steel = comms ? 0x242b35 : 0x333e4b;
   if (comms) {
-    commsBase(group,width,depth,steel);
-    // The lower fixed plate and the feet share the bottom two U.
-    for (const [y,height] of [[4-pitch,2*pitch-8],[h+pitch/2,pitch]]) {
-      box(0,y,0,500,height,postDepth,steel);
+    const earProjection=75, earThickness=4, footThickness=8;
+    commsPlates(group,steel,width,depth/2,-2*pitch,footThickness);
+    commsPlates(group,steel,width,postDepth/2+earProjection,h+pitch-earThickness,earThickness);
+    // Allow for the plates within the fixed 2U base and 1U header.
+    const header=pitch-earThickness;
+    for (const [y,height] of [[footThickness/2-pitch,2*pitch-footThickness],[h+header/2,header]]) {
+      box(0,y,0,commsWidth,height,postDepth,steel);
       for (const side of [-1,1]) for (const end of [-1,1]) {
         for (const sign of [-1,1])
           disk(side*233,y+sign*(height/2-9),end*(postDepth/2+1),5,2,0x65707a);
@@ -884,7 +888,7 @@ export function frame(rack) {
   for (const side of [-1,1]) {
     const x = side*(width/2-12);
     // Each comms upright is a single channel with a flange on either face.
-    if (comms) box(side*248,h/2,0,4,h,postDepth-8,steel);
+    if (comms) box(side*(commsWidth/2-2),h/2,0,4,h,postDepth-8,steel);
     for (const end of [-1,1]) {
       const z = end*mountingPlane(rack);
       if (!comms) {
@@ -954,9 +958,23 @@ function managerPanel() {
 }
 const perforated=managerPanel();
 
-export function cableManager({width,depth,height:h}) {
+const sideFastener=cylinder.clone().rotateY(Math.PI/2);
+
+export function cableManager({width,depth,height:h},mounts=[]) {
   const {add,box,disk,finish}=builder();
   const steel=0x242933, edge=0x343a44, front=depth/2, back=-front;
+  // A folded side strip meets each adjacent post. Screw heads face into
+  // the channel and stay within the manager's floor footprint.
+  for (const {side,z,height} of mounts) {
+    const edgeX=side*width/2;
+    box(edgeX-side*4,height/2,z,8,height-32,18,steel);
+    for (const fraction of [.08,.36,.64,.92]) {
+      const y=height*fraction;
+      add(sideFastener,black,edgeX-side*9,y,z,2,15,15);
+      add(sideFastener,0x7e8790,edgeX-side*11,y,z,3,10,10);
+      box(edgeX-side*12.6,y,z,0.6,6,1.5,black);
+    }
+  }
   const covered=width===120;
   if (covered) {
     box(0,h/2,back+2,width-4,h,4,steel);

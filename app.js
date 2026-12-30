@@ -1,7 +1,7 @@
 import {fragment,navigation,initialPage} from './navigation.js';
 import {setupRooms} from './room-editor.js';
 import {openWorkspace} from './workspace.js';
-import {devices, growRack, deviceFor, setOltPower, statusModes, defaultStatus, newRack, span, usedUnits, unitRange, limits, clearance, isComms, postDepth, footMargin, setModule, moduleLabelLimit, validate, freeUnit, insert, move, readLayout} from './rack.js';
+import {devices, growRack, deviceFor, setOltPower, statusModes, defaultStatus, newRack, span, usedUnits, unitRange, limits, clearance, isComms, commsWidth, postDepth, footMargin, setModule, moduleLabelLimit, validate, freeUnit, insert, move, readLayout} from './rack.js';
 import {graphics} from './graphics.js';
 
 const $ = id => document.getElementById(id);
@@ -332,15 +332,20 @@ function restorePage(page) {
   } else showGallery();
 }
 
-function showStyle() {
+function showStyle(event) {
   const form = $('configure').elements;
   const comms = form.rackStyle.value === 'two-post';
+  if (event) {
+    // Remember the two styles separately if the user toggles back.
+    form.width.dataset[comms?'four':'two']=form.width.value;
+    form.width.value=form.width.dataset[comms?'two':'four'] ?? (comms?commsWidth:newRack().width);
+  }
   $('width-label').textContent = comms ? 'Base width (mm)' : 'Width (mm)';
   $('depth-label').textContent = comms ? 'Foot depth (mm)' : 'Depth (mm)';
   $('plates-field').hidden = $('open-field').hidden = comms;
   $('inset-field').hidden = form.inset.disabled = comms;
   $('style-hint').textContent = comms
-    ? 'Usable height excludes the fixed 2U base and 1U top plate. Devices mount on the front and can extend past the feet.'
+    ? 'A 500 mm base sits flush with the posts for side cable managers. The fixed 2U base and 1U header are outside the usable height.'
     : 'Front and rear rails are set in equally from the frame edges.';
   $('error').textContent = '';
 }
@@ -352,6 +357,8 @@ function configure(isNew) {
   $('title').textContent = isNew ? 'New rack' : 'Edit rack';
   const inputs = $('configure').elements;
   inputs.name.value = values.name;
+  delete inputs.width.dataset.two;
+  delete inputs.width.dataset.four;
   for (const [field,[min,max]] of Object.entries(limits)) {
     Object.assign(inputs[field],{min,max,value:values[field]});
   }

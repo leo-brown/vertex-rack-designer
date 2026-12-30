@@ -100,6 +100,8 @@ export function newRack(name = 'Rack 1') {
 }
 
 export const limits = {units:[1,60], width:[500,1200], depth:[200,1500], inset:[0,200]};
+// Outside edges of the upright channels, around a 19-inch equipment face.
+export const commsWidth = 500;
 export const postDepth = 76;
 export const isComms = rack => rack.style === 'two-post';
 // The mounting origin is the lower edge of usable U1.
