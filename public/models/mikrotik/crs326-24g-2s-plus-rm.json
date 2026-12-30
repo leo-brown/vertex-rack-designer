@@ -24,7 +24,7 @@
         "width": 15
       },
       {"kind": "stack", "interface": "SFP+", "x": [32], "y": 7, "width": 14},
-      {"kind": "RJ45", "interface": "console", "x": [72], "y": 0, "width": 15, "labels": ["Console"]}
+      {"kind": "RJ45", "interface": "console", "x": [72], "y": 0, "width": 15, "labels": ["CONSOLE"]}
     ],
     "reset": [108, 0, 1.8, 0.8],
     "powerLight": [98, 0],
@@ -34,7 +34,7 @@
       ["PWR", 98, -6, 3],
       ["RES", 108, -6, 3],
       ["$brand", 166, 8, 10, true],
-      ["Cloud Router Switch", 166, -3, 5.4, true],
+      ["CLOUD ROUTER SWITCH", 166, -3, 5.4, true],
       ["$model", 166, -12, 4.6]
     ],
     "rear": {"supply": "barrel", "vents": [-145, 96]}
