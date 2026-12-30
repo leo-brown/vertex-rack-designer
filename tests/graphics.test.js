@@ -55,6 +55,25 @@ test('room batches keep every device transform without modifying the shared mode
   original.forEach((m,i)=>assert.deepEqual(m.instanceMatrix.array,buffers[i]));
 });
 
+test('a double-click must hit the same physical tray twice',()=>{
+  const canvas=new EventTarget(),opened=[];
+  bindRoomPicking(canvas,e=>e.hit,()=>{},(id,tray)=>opened.push({id,tray}));
+  const item={};
+  function double(slots) {
+    for (const slot of slots) {
+      const event={button:0,pointerId:1,isPrimary:true,clientX:0,clientY:0,
+        hit:{index:0,id:'bay',tray:{id:'bay',item,slot}}};
+      canvas.dispatchEvent(Object.assign(new Event('pointerdown'),event));
+      canvas.dispatchEvent(Object.assign(new Event('pointerup'),event));
+    }
+    canvas.dispatchEvent(new Event('dblclick'));
+  }
+  double([6,7]);
+  assert.deepEqual(opened,[]);
+  double([6,6]);
+  assert.deepEqual(opened,[{id:'bay',tray:{id:'bay',item,slot:6}}]);
+});
+
 test('3D double-click opens only two matching rack picks and ignores orbit drags',()=>{
   const canvas=new EventTarget(),selected=[],opened=[];
   bindRoomPicking(canvas,e=>e.hit,i=>selected.push(i),id=>opened.push(id));

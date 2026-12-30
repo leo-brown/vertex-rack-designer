@@ -16,6 +16,7 @@ const bay=(name,type)=>({...newBay(name,odf),items:[{type,u:1,deviceId:name,
 
 test('tray numbers are local to each row, while duplex and simplex use physical addresses',()=>{
   const rack=bay('Left','lisaLeft'),other=bay('Right','lisaRight7');
+  other.items[0].trayLabels=[{code:'Y3 - 2',service:'OLT',colour:'#ffcc00'},...Array(14).fill(null)];
   const racks=new Map([['a',rack],['b',other]]);
   const ends=(a,b)=>[{rack:'a',device:'Left',port:a},{rack:'b',device:'Right',port:b}]
     .map(end=>({...end,bank:'panel',termination:'LC/APC'}));
@@ -27,7 +28,7 @@ test('tray numbers are local to each row, while duplex and simplex use physical 
   assert.equal(rows[0].fibres[1].link,rows[0].fibres[0].link);
   assert.equal(rows[1].fibres[1].link.cable,room.cables[1]);
   assert.equal(rows[1].fibres[0].link,undefined);
-  assert.match(fibreLabel(rows[0].fibres[1],{},labelDefaults),/\/4$/);
+  assert.equal(fibreLabel(rows[0].fibres[1],{},labelDefaults),'Y3-2 A/4');
   assert.equal(fibreLabel(rows[1].fibres[1],{format:'code',code:'Y1'},labelDefaults),'Y1 · 2');
   const draft=cableDraft({room,racks},null,[{...rows[0].fibres[3].port,singleFibre:true}]);
   assert.equal(draft.initial.mode,'simplex');

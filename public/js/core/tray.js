@@ -41,6 +41,16 @@ export function fibreLabel(fibre,tag,settings) {
   if (!remote) return 'Disconnected';
   // Resolve the far fibre within a duplex panel pair, keeping the real port
   // address on the saved connection and using the tray-local number on paper.
+  if (remote.item?.cassettes && settings.port==='compact') {
+    const {cassettes,u}=remote.item;
+    const row=Math.floor((remote.end.port-1)/24);
+    const slot=row%cassettes.length;
+    const code=remote.tag?.code.trim().replace(/\s*-\s*/g,'-');
+    const bank=cassettes[slot]==='pairedApc'?(row<cassettes.length?'A':'B'):'';
+    const rack=settings.rack?(link.localName??remote.rackName):'';
+    const name=code||'U'+u+' C'+(slot+1);
+    return [rack,name,bank].filter(Boolean).join(' ')+'/'+(remote.number+offset);
+  }
   const port=remote.end.bank==='panel' && remote.number
     ?{...remote,label:remote.label.replace(/\d+(?:–\d+)?$/,String(remote.number+offset))}
     :remote;

@@ -23,7 +23,7 @@ export function setupTrayView({context,save,connect,edit,trace}) {
       el.lastChild.textContent=legend(fibre) || 'Free';
       el.setAttribute('aria-pressed',String(i===number-1));
       el.classList.toggle('patched',!!fibre.link);
-      el.setAttribute('aria-label','Fibre '+fibre.number+' · '+(fibre.link?'Connected':'Free')+' · '+el.lastChild.textContent);
+      el.setAttribute('aria-label','Fibre '+fibre.number+' · '+(fibre.link?'Connected · ':'')+el.lastChild.textContent);
     }
     const fibre=selected(),link=fibre.link;
     $('fibre-title').textContent='Fibre '+number;
