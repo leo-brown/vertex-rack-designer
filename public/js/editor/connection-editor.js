@@ -147,9 +147,14 @@ export function showConnections(context) {
   const inspect=link=>{
     const toggle=$(scope+'-routes');
     if (!toggle.checked && !link.error) toggle.click();
+    context.power?.cancel();
     context.inspect(link);
   };
-  const edit=original=>editCable(context,original,estimate);
+  context.power?.reset(links,picks=>editCable(context,null,estimate,picks),inspect);
+  const edit=original=>{
+    context.power?.cancel();
+    editCable(context,original,estimate);
+  };
   bindTable({...context,inspect},edit,description);
   const list=$(scope+'-connections');
   list.replaceChildren();

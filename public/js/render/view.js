@@ -1,4 +1,5 @@
 import {pickRail,stripZ} from './frames.js';
+import {powerPicking} from './power-picking.js';
 import {callouts,labelAnchors} from './callouts.js';
 import {cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
 import {scheduleRender} from './graphics.js';
@@ -128,7 +129,7 @@ export function previews(racks=Object.keys(devices),cards=[...document.querySele
 }
 
 // Bind rack rendering, device picking and camera controls to a canvas.
-export function createView(canvas,select,inspectCable,selectUnit) {
+export function createView(canvas,select,inspectCable,selectUnit,power) {
   const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
   const scene = new THREE.Scene();
@@ -198,6 +199,7 @@ export function createView(canvas,select,inspectCable,selectUnit) {
   const render=scheduleRender(()=>{
     if (rack && canvas.clientWidth) {
       if (cables) cables.visible=showRoutes && structure.visible;
+      sockets?.sync();
       renderer.render(scene,camera);
       labels(anchors,showNames && structure.visible,selected);
     }
@@ -338,6 +340,8 @@ export function createView(canvas,select,inspectCable,selectUnit) {
       scene.add(mesh);
       return mesh;
     });
+    sockets?.clear();
+    sockets?.add(rack,undefined,null,new Map(objects.map(obj=>[obj.userData.item,obj])));
     if (flashing.length) {
       let on = true;
       flashTimer = setInterval(()=>{
@@ -389,6 +393,8 @@ export function createView(canvas,select,inspectCable,selectUnit) {
     return ray;
   }
 
+  const sockets=power && powerPicking(canvas,scene,camera,orbit,power,render,
+    ()=>[structure,...objects].filter(obj=>obj.visible));
   let start;
   // The printed U numbers can be tiny when the whole rack fits on screen.
   if (selectUnit) {
@@ -407,7 +413,7 @@ export function createView(canvas,select,inspectCable,selectUnit) {
       if (event.pointerType==='touch' || event.buttons || !structure?.visible) return;
       const rect=canvas.getBoundingClientRect();
       const rail=pickRail(rack,pointerRay(event,rect).ray);
-      if (!rail || rail.item) return hideTip();
+      if (!rail || rail.item) { if (!tip.hidden) hideTip(); return; }
       canvas.style.cursor='pointer';
       tip.textContent='+ U'+rail.location.u+' · '+railNames[sideOf(rail.location)];
       tip.style.left=Math.min(rect.width-145,event.clientX-rect.left+14)+'px';
@@ -423,10 +429,14 @@ export function createView(canvas,select,inspectCable,selectUnit) {
     start=null;
     const rect=canvas.getBoundingClientRect();
     const ray=pointerRay(event,rect);
+    if (sockets?.pick(ray)) return;
     const hit=ray.intersectObjects(objects.filter(obj=>obj.visible),true)[0];
     const link=hit?.object.userData.link || (showRoutes && structure.visible &&
       pickCable(ray,cables,camera,rect.height,event.pointerType==='touch'?13:6,hit?.distance));
-    if (link) return inspectCable(link);
+    if (link) {
+      power?.cancel();
+      return inspectCable(link);
+    }
     const rail=selectUnit && structure.visible && pickRail(rack,ray.ray,hit?.distance);
     if (!rail && !hit) return;
     canvas.focus({preventScroll:true});

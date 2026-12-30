@@ -58,7 +58,7 @@ The right-hand groups start closed. Choose a heading to expand its tools. Select
 - Use **Undo** (⌘Z or Ctrl+Z) and **Redo** (⇧⌘Z or Ctrl+Shift+Z). The current tab remembers the last 50 edits per rack or room until reload. Restored layouts save normally. Text fields keep their native shortcuts.
 - Switch between colour, shaded and wireframe views, toggle the floor grid, fit the view or open full screen. The front and rear rails show each U position.
 - To fit a battery lead, mount a compatible UPS directly above its battery on the same rails. Select either unit and tick **Connect battery lead**. **View battery lead** frames both plugs. Moving the units apart disconnects the lead. The overhang readout includes the loop. Its dimensions are visual estimates.
-- **View front** and **View rear** isolate a device. Select a power inlet to inspect it. The socket meshes have local coordinates and a socket index for future cable connections.
+- **View front** and **View rear** isolate a device. Select a power inlet to inspect it. Use **Choose from list** to find the other end while a device is isolated.
 - Layouts save automatically. **Export JSON** saves one layout to a file. **Import** validates a file and creates a separate rack. **Paste JSON** does the same for layout text in the gallery. A JSON array of exported layouts adds multiple projects at once. Keep these files outside the repository.
 
 Height counts usable positions. Two-post frames have a fixed 2U base and 1U header outside that count. Two full-width plates at the top extend 75 mm beyond the front and rear post faces, independently of the foot depth. Four-post frames offer these plates as an option. When growing a rack, choose the first new position and whether to fill the gap with blanking plates. Devices at and above that position shift up together.
@@ -81,6 +81,8 @@ Choose **New room** in Projects and enter the floor dimensions and ceiling heigh
 - Export the room and each linked rack separately for backup. A room file references racks by project name. When restoring individual files to an empty workspace, import the racks first, making sure each referenced name occurs exactly once, then import the room.
 
 ### Cable connections and device labels
+
+For power, click a free IEC socket in the 3D rack or room. Start at either end. The selected socket turns blue and compatible free sockets have a green outline. Click one or **Choose from list**, check the lead and select **Save cable**. Press Escape or click the first socket again to cancel. Clicking an occupied socket traces its cable. Leads within one rack are saved with that rack, even when created in the room.
 
 Choose **Connections → + Add cable** in a rack to patch locally, or in the room to link different racks or ODF bays. Select the cable type, then each device and free port. Set the length in metres, jacket colour and outside diameter in millimetres. **Edit cable** changes or removes a link in the view where it was created.
 

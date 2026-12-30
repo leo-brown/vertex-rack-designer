@@ -397,3 +397,21 @@ body.viewer { display:flex; flex-direction:column; height:100dvh }
   .viewer #floor { inset:170px 30px 60px }
 }
 .viewer #notice:not(:empty) { color:#193956 }
+
+/* A pending lead follows the canvas into full screen and leaves orbit gestures free. */
+.power-link { position:absolute; z-index:5; bottom:56px; left:50%; transform:translateX(-50%);
+  display:grid; grid-template-columns:1fr auto auto; gap:2px 12px; align-items:center;
+  padding:12px 16px; width:max-content; max-width:calc(100% - 24px); background:white;
+  border:1px solid #b4cbe7; border-radius:12px; box-shadow:0 5px 22px #14274126; font-size:13px }
+.power-link strong,.power-link span { grid-column:1; overflow-wrap:anywhere }
+.power-link span { color:#42607b; font-size:12px }
+.power-link button { grid-row:1 / 3; padding:7px 10px }
+.power-link button:first-of-type { grid-column:2; color:var(--blue) }
+.power-link button:last-of-type { grid-column:3 }
+.power-tip { z-index:5; max-width:calc(100% - 12px) }
+@media(max-width:1050px) {
+  .power-link { grid-template-columns:1fr auto; gap:4px 8px; padding:10px 12px; bottom:44px }
+  .power-link strong,.power-link span { grid-column:1 / -1 }
+  .power-link button:first-of-type { grid-area:3 / 1 }
+  .power-link button:last-of-type { grid-area:3 / 2 }
+}

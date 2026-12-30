@@ -1,3 +1,4 @@
+import {powerLinker} from './editor/power-link.js';
 import {rackRoutes} from './core/routes.js';
 import {showConnections,preference,cableInspector} from './editor/connection-editor.js';
 import {$,button,download,mm,quantity,setupFullscreen} from './ui.js';
@@ -37,6 +38,7 @@ function start(storage,initial) {
     if (link) closeSlot();
     view?.highlight(link);
   });
+  const power=powerLinker(workspace,trace,closeSlot);
   // Honour older links on the first visit, then use the browser's choice.
   if (initial.labels===false || initial.roomLabels===false) $('rack-labels').checked=false;
   const labels=preference('rack-labels',overlays,'room-labels');
@@ -55,7 +57,7 @@ function start(storage,initial) {
     routedRack=rack();
     const racks=rackMap(),id=rackIds[index];
     links=rackRoutes(id,racks,rooms);
-    showConnections({id,racks,rooms,links,inspect:trace.show,
+    showConnections({id,racks,rooms,links,power,inspect:trace.show,
       // Rack patching participates in the ordinary undo and room checks.
       commit(next) {
         designer.checkRack(id,validate(next));
@@ -161,6 +163,7 @@ function start(storage,initial) {
 
   // Select by mounting address and clear any previous socket focus.
   function select(location) {
+    power.cancel();
     trace.close();
     if (!location || !selected || location.u!==selected.u || sideOf(location)!==sideOf(selected)) {
       for (const panel of document.querySelectorAll('main .right details')) panel.open=false;
@@ -190,12 +193,13 @@ function start(storage,initial) {
   }
   compact.addEventListener('change',dockSlot);
   groupCatalogue($('slot-item'));
-  workspace.querySelector('.hint span').textContent='Drag to orbit · Scroll to zoom · Click an empty U to add';
-  $('scene').setAttribute('aria-label',$('scene').getAttribute('aria-label')+' Click an empty rail number to add equipment.');
+  workspace.querySelector('.hint span').textContent='Click a power port to link · Click an empty U to add';
+  $('scene').setAttribute('aria-label',$('scene').getAttribute('aria-label')+' Click a power port to link or an empty rail number to add equipment.');
 
   // Both pickers use the original placement form. Pin its bottom U until
   // the user explicitly changes the position or leaves the selection.
   function selectUnit(location) {
+    power.cancel();
     if (selected) select(null);
     else trace.close();
     for (const panel of sidebar.querySelectorAll('details')) panel.open=false;
@@ -396,6 +400,7 @@ function start(storage,initial) {
 
   // Return to project browsing and refresh the preview cards.
   function showGallery() {
+    power.cancel();
     trace.close();
     designer.gallery();
     returnRoom=null;
@@ -449,7 +454,7 @@ function start(storage,initial) {
     loadingView=graphics('rack').then(({createView,previews})=>{
       const canvas=$('scene');
       if (document.querySelector('main').hidden) return;
-      view=createView(canvas,select,trace.show,selectUnit);
+      view=createView(canvas,select,trace.show,selectUnit,power);
       view.connections(links);
       overlays();
       view.setProject(rackIds[index]);
@@ -501,6 +506,7 @@ function start(storage,initial) {
   $('back-room').onclick=()=>{
     if (!returnRoom) return;
     view?.stopFlashing();
+    power.cancel();
     designer.open(returnRoom.id-1,returnRoom.place,returnRoom.mode,returnRoom);
   };
 
@@ -527,6 +533,7 @@ function start(storage,initial) {
     roomFull(!!(roomPage && page.full));
     rackFull(!!(rackPage && page.full));
     if (roomPage) {
+      power.cancel();
       designer.open(page.id-1,page.place-1,page.mode,page);
     } else if (rackPage) {
       openRack(rackIds.indexOf(page.id),{...page,library:page.library || defaultDevice});
@@ -824,8 +831,13 @@ function start(storage,initial) {
   }
   document.addEventListener('keydown',event=>{
     if ((!designer.active() && document.querySelector('main').hidden) || document.querySelector('dialog[open]')) return;
-    if (event.key==='Escape' && !slot.hidden && !designer.active()) $('slot-close').click();
     const action=rackShortcut(event);
+    const draft=designer.active()?designer.power:power;
+    if ((event.key==='Escape' || action==='remove') && draft.cancel()) {
+      event.preventDefault();
+      return;
+    }
+    if (event.key==='Escape' && !slot.hidden && !designer.active()) $('slot-close').click();
     if (!action) return;
     event.preventDefault();
     if (!event.repeat) command(action);
@@ -861,6 +873,13 @@ function start(storage,initial) {
     };
   }
   designer=setupRooms({rooms,rackMap,save,openRack,remember,historyButtons,changed:pages.changed,canShare:!!storage.share,
+    // Edits made in the room use the same history owner as the rack editor.
+    commitRack(id,next) {
+      designer.checkRack(id,validate(next));
+      remember(null,id);
+      racks[rackIds.indexOf(id)]=next;
+      refreshEdit();
+    },
     // Register both bay projects with the same IDs used by the room.
     addBays(entries) {
       for (const [id,bay] of entries) {

@@ -1,3 +1,4 @@
+import {powerPicking} from './power-picking.js';
 import {callouts,labelAnchors} from './callouts.js';
 import {cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
 import {fibreRunway,disposeRunway} from './runway.js';
@@ -79,7 +80,7 @@ export function bindRoomPicking(canvas,pick,onSelect,onOpen) {
 }
 
 // Bind camera, picking and drawing to the shared room canvas.
-export function roomView(canvas,onSelect,onOpen,inspectCable) {
+export function roomView(canvas,onSelect,onOpen,inspectCable,power) {
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
   renderer.setPixelRatio(Math.min(2,devicePixelRatio));
   const scene=new T.Scene();
@@ -90,14 +91,16 @@ export function roomView(canvas,onSelect,onOpen,inspectCable) {
   orbit.screenSpacePanning=true;
   const labels=callouts(canvas,camera);
   let anchors=[],cables,names,focus;
-  const leads=[],doors=[],equipmentGroups=[];
+  const leads=[],doors=[],equipmentGroups=[],solids=[];
   const render=scheduleRender(()=>{
     if (room && canvas.clientWidth) {
+      sockets?.sync();
       renderer.render(scene,camera);
       labels(anchors,names,focus,tags);
     }
   });
   orbit.addEventListener('change',render);
+  const sockets=power && powerPicking(canvas,scene,camera,orbit,power,render,()=>solids);
   const memory=cameraMemory(camera,orbit,render);
   scene.add(new T.HemisphereLight(0xffffff,0xbfcde2,2.2));
   for (const [x,y,z,power] of [[-4,6,3,2.1],[4,3,-2,1.6]]) {
@@ -163,8 +166,9 @@ export function roomView(canvas,onSelect,onOpen,inspectCable) {
   function clear() {
     for (const fn of cleanup) fn();
     cleanup=[];groups=[];targets=[];tags=[];
+    sockets?.clear();
     root.clear();
-    leads.length=doors.length=equipmentGroups.length=0;
+    leads.length=doors.length=equipmentGroups.length=solids.length=0;
     anchors=[];
     labels(anchors,false);
     cables=null;
@@ -228,6 +232,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable) {
         channel.position.set(x,0,z);
         channel.rotation.y=p.turn*Math.PI/2;
         root.add(channel);
+        solids.push(channel);
         for (const mesh of channel.children) if (mesh.name==='Manager door') {
           mesh.userData.index=i;
           doors.push(mesh);
@@ -237,11 +242,12 @@ export function roomView(canvas,onSelect,onOpen,inspectCable) {
       }
 
       // Place a complete rack relative to its enclosing footprint.
-      function mount(parent,r,dx,dy) {
+      function mount(parent,r,id,dx,dy) {
         const g=new T.Group(),f=frame(r);
         g.add(f);
         g.position.set(dx,baseHeight(r),dy);
         parent.add(g);
+        sockets?.add(r,id,g);
         anchors.push(...labelAnchors(r,g,i));
         cleanup.push(()=>disposeFrame(f));
         const contents=roomEquipment(r);
@@ -260,10 +266,11 @@ export function roomView(canvas,onSelect,onOpen,inspectCable) {
         placement.position.set(x,0,z);
         placement.rotation.y=p.turn*Math.PI/2;
         root.add(placement);
-        if (r) mount(placement,r,0,postOffset(r));
+        solids.push(placement);
+        if (r) mount(placement,r,p.id,0,postOffset(r));
         else {
           cleanup.push(()=>placement.children.forEach(mesh=>{ if (mesh.isInstancedMesh) mesh.dispose(); }));
-          p.bays.forEach((id,index)=>mount(placement,racks.get(id),
+          p.bays.forEach((id,index)=>mount(placement,racks.get(id),id,
             (index-.5)*(odf.width-odf.bay.width),(odf.bay.depth-odf.depth)/2));
         }
       } else {
@@ -334,6 +341,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable) {
     const rect=canvas.getBoundingClientRect();
     const ray=new T.Raycaster();
     ray.setFromCamera(new T.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),camera);
+    if (sockets?.pick(ray)) return;
     // Trace the cable on a single click. Still keep the underlying bay
     // available to the double-click gesture in densely wired frames.
     let link=pickCable(ray,cables,camera,rect.height,e.pointerType==='touch'?13:6);
@@ -342,7 +350,10 @@ export function roomView(canvas,onSelect,onOpen,inspectCable) {
       if (lead && ray.intersectObjects(equipmentGroups,true)[0]?.object===lead.object)
         link=lead.object.userData.link;
     }
-    if (link) inspectCable(link);
+    if (link) {
+      power?.cancel();
+      inspectCable(link);
+    }
     const hit=ray.intersectObjects(tags.filter(t=>t.visible),false)[0] ||
       ray.intersectObjects([...targets,...doors],false)[0];
     if (!hit) return;

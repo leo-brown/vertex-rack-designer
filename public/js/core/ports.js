@@ -113,7 +113,7 @@ function powerPorts(model,add) {
 
 // Work in rack coordinates, reversing rear jacks independently of the mount.
 // QSFP28 keeps the original unqualified address for existing 100G leads.
-export function connectionPorts(rack,id) {
+export function connectionPorts(rack,id,{powerOnly=false}={}) {
   const ports=[];
   for (const item of rack.items) {
     const model=deviceFor(item),g=model.geometry,face=facing(item);
@@ -130,6 +130,8 @@ export function connectionPorts(rack,id) {
         pairZ:options.pairZ===undefined?undefined:mountZ(rack,item)+face*options.pairZ,
         title:(id===undefined?'':rack.name+' · ')+device+' · '+label});
     }
+    // A pointer target list never needs to expand thousands of fibre cores.
+    if (powerOnly) { powerPorts(model,add); continue; }
     if (g.kind==='network') networkPorts(g,add);
     if (g.kind==='storage') g.networkPorts.forEach((x,i)=>add('LAN',i+1,'Rear LAN '+(i+1),x,-9,-model.depth,{rear:true}));
     if (g.kind==='coupler') for (let i=0;i<g.count;i++) {
