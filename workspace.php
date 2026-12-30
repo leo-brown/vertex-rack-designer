@@ -111,7 +111,12 @@ function handleRequest(): never {
     }
     if (!$browser) reply(401);
     if (!$browser['approved']) reply(200,['pending'=>$browser['id']]);
-    if ($method==='GET') reply(200,latest($db)+['browser'=>$browser['id']]);
+    if ($method==='GET') {
+        if (isset($_GET['revision'])) {
+            reply(200,['revision'=>(int)query($db,'SELECT MAX(revision) FROM revisions')->fetchColumn()]);
+        }
+        reply(200,latest($db)+['browser'=>$browser['id']]);
+    }
     if ($action==='approve' && is_string($data->id ?? null)) reply(approve($db,$data->id)?200:404);
     if ($action==='logout') {
         query($db,'DELETE FROM browsers WHERE id=?',[$browser['id']]);

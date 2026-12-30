@@ -26,8 +26,8 @@ function localWorkspace() {
   return {racks:saved.racks,rackIds:saved.rackIds,rooms:saved.rooms};
 }
 
-async function api(data) {
-  const response=await fetch('workspace.php',{
+async function api(data,revisionOnly=false) {
+  const response=await fetch(revisionOnly?'workspace.php?revision':'workspace.php',{
     method:data?'POST':'GET',cache:'no-store',credentials:'same-origin',
     headers:{'X-Vertex-Workspace':'1','Content-Type':'application/json'},
     body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(15000)
@@ -91,7 +91,7 @@ function requestAccess(id) {
   gate('On a connected device, choose Saved → Approve browser and enter this ID. For the first device, ask the server administrator. This request expires in 10 minutes.');
   const timer=setInterval(async()=>{
     try {
-      if (!(await api()).pending) location.reload();
+      if (!(await api(null,true)).pending) location.reload();
     } catch (error) {
       if (error.status===401) {
         clearInterval(timer);
@@ -162,10 +162,12 @@ function syncServer(session,workspace) {
     if (checking || busy()) return;
     checking=true;
     try {
-      const result=await api();
+      const result=await api(null,true);
+      if (!queue.dirty) $('sync').textContent='Saved';
       if (!busy() && (result.pending || result.revision>queue.revision)) location.reload();
     } catch (error) {
       if (error.status===401 && !queue.dirty) location.reload();
+      else if (!queue.dirty) $('sync').textContent='Offline';
     } finally { checking=false; }
   }
   document.addEventListener('visibilitychange',check);
@@ -191,7 +193,7 @@ export async function openWorkspace() {
       }
       const summary=workspace.racks.map(r=>r.name).join(', ');
       gate(local?'Empty server workspace. This browser has '+workspace.racks.length+' racks and '+
-        workspace.rooms.length+' rooms. '+summary+'. Your browser copy will be kept.':'The server workspace is empty.',
+        workspace.rooms.length+(workspace.rooms.length===1?' room. ':' rooms. ')+summary+'. Your browser copy will be kept.':'The server workspace is empty.',
         local?'Save this browser’s designs to server':'Start new workspace',async()=>{
           const result=await api({action:'save',revision:0,workspace});
           if (result.revision!==1) throw Error('Save not confirmed.');
