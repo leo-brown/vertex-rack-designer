@@ -3,17 +3,56 @@ import {defaults,powerLead,powerLeads,pairStart,terminations,portKey} from '../c
 import {cableDraft} from '../core/cable-draft.js';
 import {displayName} from '../core/rack.js';
 
-// Present the stock jacket colours by name, including in the connections table.
-const jackets={Black:'#23262c',White:'#f5f5f5',Blue:'#3275cd',Orange:'#ee6622',Red:'#db283e'};
-export function powerColours(select,profile,current) {
-  if (profile.jacket) current=profile.jacket;
-  const options=Object.entries(jackets)
-    .filter(([,value])=>!profile.jacket || profile.jacket===value)
-    .map(([name,value])=>new Option(name,value));
-  if (!Object.values(jackets).includes(current)) options.push(new Option(current,current));
-  select.replaceChildren(...options);
-  select.value=current;
-  select.disabled=!!profile.jacket;
+const colours={
+  Black:defaults.power.jacket, White:'#f5f5f5', Blue:defaults.ethernet.jacket,
+  Orange:'#ee6622', Red:'#db283e', Yellow:defaults.fibre.jacket, Green:'#22995a',
+  Grey:'#8a929c', Purple:'#a377cd', Pink:'#e277ac'
+};
+const fibreColours={
+  'Yellow · OS1 / OS2':colours.Yellow,
+  'Orange · OM1 / OM2':colours.Orange,
+  'Aqua · OM3 / OM4':'#21bda8',
+  'Violet · OM4 (EU)':'#c04b95',
+  'Lime · OM5':'#86c83a',
+  'Grey · OM1 (EU)':colours.Grey,
+  'Black · Outdoor':colours.Black
+};
+const palettes={
+  fibre:fibreColours, bundle:fibreColours,
+  ethernet:colours,
+  power:{Black:colours.Black,White:colours.White,Blue:colours.Blue,Orange:colours.Orange,
+    Red:colours.Red,Green:colours.Green,Grey:colours.Grey,Yellow:colours.Yellow}
+};
+
+// The swatch holds the saved hex value, including colours imported from older layouts.
+export function jacketControl(type,current,locked,editable,label) {
+  const control=document.createElement('span');
+  control.className='jacket-control';
+  const select=document.createElement('select');
+  const custom=new Option();
+  select.setAttribute('aria-label',label);
+  const picker=document.createElement('input');
+  picker.type='color';
+  picker.value=locked??current;
+  picker.title='Override jacket colour';
+  picker.setAttribute('aria-label',picker.title+' · '+label);
+  const options=Object.entries(palettes[type]).filter(([,value])=>!locked || value===locked);
+  select.replaceChildren(...options.map(([name,value])=>new Option(name,value)));
+  select.disabled=picker.disabled=!!locked || !editable;
+  function sync() {
+    select.value=picker.value;
+    if (select.selectedIndex<0) {
+      custom.text='Custom · '+picker.value;
+      custom.value=picker.value;
+      select.append(custom);
+      select.value=picker.value;
+    }
+  }
+  picker.oninput=sync;
+  select.oninput=()=>{picker.value=select.value;};
+  sync();
+  control.append(select,picker);
+  return control;
 }
 
 // Bind a temporary layout to the device, port and cable controls.
@@ -23,13 +62,13 @@ export function editCable(context,original,estimate,picks) {
   const {owner,initial}=draft;
   const dialog=$('connection-dialog'),form=$('connection-form'),info=$('cable-estimate');
   const type=$('cable-type'),mode=$('cable-mode'),length=$('cable-length');
-  const lead=$('power-lead'),colour=$('power-colour');
+  const lead=$('power-lead'),colour=$('cable-colour');
   lead.replaceChildren(...powerLeads.map((l,i)=>new Option(l.name,String(i))));
   if (initial?.type==='power') lead.value=String(powerLeads.indexOf(powerLead(initial.ends)));
   let stockColour=initial?.type==='power'?initial.jacket.toLowerCase():defaults.power.jacket;
   const manager=$('cable-manager');
   manager.value=initial?.managerSide??'';
-  const jacket=$('cable-colour'),diameter=$('cable-diameter');
+  const diameter=$('cable-diameter');
   const fields=['a','b'].map(k=>({device:$('device-'+k),port:$('cable-'+k),end:$('end-'+k)}));
   $('cable-heading').textContent=original?'Edit cable':'Add cable';
   $('cable-remove').hidden=!original;
@@ -43,17 +82,19 @@ export function editCable(context,original,estimate,picks) {
   type.value=initial?.type??'fibre';
   mode.value=initial?.mode??'duplex';
   length.value=(initial?.length??(room?7000:1000))/1000;
-  jacket.value=initial?.type==='power'?defaults.fibre.jacket:initial?.jacket??defaults.fibre.jacket;
+  let jacket;
   diameter.value=initial?.diameter??defaults.fibre.diameter;
 
   // Preserve a custom length while switching media, otherwise use the stock length.
   let customLength=!!original;
-  function showFields() {
+  function showFields(current=defaults[type.value].jacket) {
     const power=type.value==='power';
     mode.parentElement.hidden=type.value!=='fibre';
-    lead.parentElement.hidden=colour.parentElement.hidden=!power;
-    jacket.parentElement.hidden=power;
-    if (power) powerColours(colour,powerLeads[lead.value],stockColour);
+    lead.parentElement.hidden=!power;
+    const control=jacketControl(type.value,power?stockColour:current,
+      power?powerLeads[lead.value].jacket:null,true,'Jacket colour');
+    colour.replaceChildren('Jacket colour',control);
+    jacket=control.querySelector('input');
     for (const [i,legend] of form.querySelectorAll('legend').entries())
       legend.textContent=power?(i?'End B · Device input':'End A · Power outlet'):(i?'End B':'End A');
   }
@@ -117,7 +158,7 @@ export function editCable(context,original,estimate,picks) {
     if (room && !customLength && type.value==='fibre')
       length.value=chosen[0].rackId===chosen[1].rackId?1:7;
     const cable={type:type.value,length:Math.round(length.valueAsNumber*1000),
-      jacket:type.value==='power'?colour.value:jacket.value,diameter:diameter.valueAsNumber};
+      jacket:jacket.value,diameter:diameter.valueAsNumber};
     if (cable.type==='bundle' && manager.value) cable.managerSide=manager.value;
     if (cable.type==='fibre') cable.mode=mode.value;
     return draft.preview(chosen,cable,fields.map(f=>f.end.value));
@@ -146,12 +187,11 @@ export function editCable(context,original,estimate,picks) {
   form.oninput=event=>{
     const field=event.target;
     if (field===length) customLength=true;
-    if (field===colour) stockColour=colour.value;
+    if (type.value==='power' && colour.contains(field)) stockColour=jacket.value;
     if (field===lead) showFields();
     if (field===type) {
       if (!customLength) length.value=(defaults[type.value].length??(room?7000:1000))/1000;
       diameter.value=defaults[type.value].diameter;
-      jacket.value=defaults[type.value].jacket;
       showFields();
     }
     if (field===type || field===mode || field===lead) {
@@ -176,7 +216,7 @@ export function editCable(context,original,estimate,picks) {
       dialog.close();
     } catch (error) { info.textContent=error.message; }
   };
-  showFields();
+  showFields(initial?.jacket);
   populate(0,true);
   populate(1,true);
   // When starting at an inlet, remove its own device from the source list.

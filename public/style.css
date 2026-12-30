@@ -357,7 +357,12 @@ button.connection strong { color:var(--blue) }
 #connection-dialog legend { color:#2254a0; padding:0 5px; font-size:13px; font-weight:650 }
 #connection-dialog fieldset .fields { grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) }
 #connection-dialog fieldset .fields:has(label[hidden]) { grid-template-columns:minmax(0,1fr) }
-.cable-size { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:6px }
+.cable-size { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:10px; margin-top:6px }
+#cable-colour { grid-column:1/-1; display:grid; gap:5px; margin-top:8px; font-size:12px; color:#465b74 }
+.jacket-control { display:grid; grid-template-columns:minmax(0,1fr) 44px; gap:6px; align-items:center }
+.sheet .jacket-control { min-width:230px }
+.jacket-control select { min-width:0; text-overflow:ellipsis }
+#connection-dialog .jacket-control input:disabled,.sheet .jacket-control input:disabled { cursor:default }
 .cable-info { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
 .jacket { display:inline-block; width:17px; height:9px; border-radius:4px; border:1px solid #12274350 }
 #connection-dialog #cable-estimate { margin-top:12px; min-height:18px }

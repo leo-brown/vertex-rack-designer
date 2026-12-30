@@ -1,6 +1,6 @@
 import {$,button,quantity} from '../ui.js';
 import {cableSpec,readCables,powerLead} from '../core/cables.js';
-import {powerColours} from './cable-form.js';
+import {jacketControl} from './cable-form.js';
 import {displayName} from '../core/rack.js';
 
 // Change only the physical lead properties. Preserve untouched legacy records,
@@ -88,21 +88,26 @@ export function bindTable(context,edit,description) {
         kind.append(note);
       }
       for (const [name,initial,label] of [['jacket',spec.jacket,'Jacket'],['diameter',spec.diameter,'Diameter in mm'],['length',spec.length/1000,'Length in m']]) {
-        const palette=name==='jacket' && spec.type==='power';
-        const input=document.createElement(palette?'select':'input');
-        if (palette) powerColours(input,powerLead(spec.ends),initial.toLowerCase());
-        else input.type=name==='jacket'?'color':'number';
-        if (input.type==='number') {
-          input.min=name==='diameter'?'0.1':'0.001';
-          if (name==='diameter') input.max='30';
-          input.step=name==='diameter'?'any':'0.001';
-          input.required=true;
+        const cell=row.insertCell();
+        const caption=label+' · row '+(rows.length+1);
+        if (name==='jacket') {
+          const locked=spec.type==='power'?powerLead(spec.ends).jacket:null;
+          const control=jacketControl(spec.type,initial,locked,editable,caption);
+          cell.append(control);
+          fields.push(control.querySelector('input'));
+          continue;
         }
+        const input=document.createElement('input');
+        input.type='number';
+        input.min=name==='diameter'?'0.1':'0.001';
+        if (name==='diameter') input.max='30';
+        input.step=name==='diameter'?'any':'0.001';
+        input.required=true;
         input.name=name;
-        input.setAttribute('aria-label',label+' · row '+(rows.length+1));
-        if (!palette) input.value=initial;
-        if (!editable) input.disabled=true;
-        row.insertCell().append(input);
+        input.setAttribute('aria-label',caption);
+        input.value=initial;
+        input.disabled=!editable;
+        cell.append(input);
         fields.push(input);
       }
       const route=row.insertCell(),tools=row.insertCell();
@@ -138,7 +143,8 @@ export function bindTable(context,edit,description) {
         measure(length);
         status();
       };
-      rows.push({row,type:spec.type,text:normalise([...row.cells].map(c=>c.textContent).join(' '))});
+      const text=[...row.cells].map(cell=>cell.querySelector('select')?.selectedOptions[0].text??cell.textContent);
+      rows.push({row,type:spec.type,text:normalise(text.join(' '))});
     }
     search.oninput=type.onchange=filter;
     const form=$('table-form');
