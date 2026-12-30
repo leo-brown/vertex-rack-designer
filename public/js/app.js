@@ -1,4 +1,4 @@
-import {powerLinker} from './editor/power-link.js';
+import {portLinker} from './editor/port-link.js';
 import {rackRoutes} from './core/routes.js';
 import {showConnections,preference,cableInspector} from './editor/connection-editor.js';
 import {$,button,download,mm,quantity,setupFullscreen} from './ui.js';
@@ -38,7 +38,7 @@ function start(storage,initial) {
     if (link) closeSlot();
     view?.highlight(link);
   });
-  const power=powerLinker(workspace,trace,closeSlot);
+  const linker=portLinker(workspace,trace,closeSlot);
   // Honour older links on the first visit, then use the browser's choice.
   if (initial.labels===false || initial.roomLabels===false) $('rack-labels').checked=false;
   const labels=preference('rack-labels',overlays,'room-labels');
@@ -57,7 +57,7 @@ function start(storage,initial) {
     routedRack=rack();
     const racks=rackMap(),id=rackIds[index];
     links=rackRoutes(id,racks,rooms);
-    showConnections({id,racks,rooms,links,power,inspect:trace.show,
+    showConnections({id,racks,rooms,links,linker,inspect:trace.show,
       // Rack patching participates in the ordinary undo and room checks.
       commit(next) {
         designer.checkRack(id,validate(next));
@@ -163,7 +163,7 @@ function start(storage,initial) {
 
   // Select by mounting address and clear any previous socket focus.
   function select(location) {
-    power.cancel();
+    linker.cancel();
     trace.close();
     if (!location || !selected || location.u!==selected.u || sideOf(location)!==sideOf(selected)) {
       for (const panel of document.querySelectorAll('main .right details')) panel.open=false;
@@ -193,13 +193,13 @@ function start(storage,initial) {
   }
   compact.addEventListener('change',dockSlot);
   groupCatalogue($('slot-item'));
-  workspace.querySelector('.hint span').textContent='Click a power port to link · Click an empty U to add';
-  $('scene').setAttribute('aria-label',$('scene').getAttribute('aria-label')+' Click a power port to link or an empty rail number to add equipment.');
+  workspace.querySelector('.hint span').textContent='Click a fibre or power port to link · Click an empty U to add';
+  $('scene').setAttribute('aria-label',$('scene').getAttribute('aria-label')+' Click a fibre or power port to link or an empty rail number to add equipment.');
 
   // Both pickers use the original placement form. Pin its bottom U until
   // the user explicitly changes the position or leaves the selection.
   function selectUnit(location) {
-    power.cancel();
+    linker.cancel();
     if (selected) select(null);
     else trace.close();
     for (const panel of sidebar.querySelectorAll('details')) panel.open=false;
@@ -400,7 +400,7 @@ function start(storage,initial) {
 
   // Return to project browsing and refresh the preview cards.
   function showGallery() {
-    power.cancel();
+    linker.cancel();
     trace.close();
     designer.gallery();
     returnRoom=null;
@@ -454,7 +454,7 @@ function start(storage,initial) {
     loadingView=graphics('rack').then(({createView,previews})=>{
       const canvas=$('scene');
       if (document.querySelector('main').hidden) return;
-      view=createView(canvas,select,trace.show,selectUnit,power);
+      view=createView(canvas,select,trace.show,selectUnit,linker);
       view.connections(links);
       overlays();
       view.setProject(rackIds[index]);
@@ -506,7 +506,7 @@ function start(storage,initial) {
   $('back-room').onclick=()=>{
     if (!returnRoom) return;
     view?.stopFlashing();
-    power.cancel();
+    linker.cancel();
     designer.open(returnRoom.id-1,returnRoom.place,returnRoom.mode,returnRoom);
   };
 
@@ -533,7 +533,7 @@ function start(storage,initial) {
     roomFull(!!(roomPage && page.full));
     rackFull(!!(rackPage && page.full));
     if (roomPage) {
-      power.cancel();
+      linker.cancel();
       designer.open(page.id-1,page.place-1,page.mode,page);
     } else if (rackPage) {
       openRack(rackIds.indexOf(page.id),{...page,library:page.library || defaultDevice});
@@ -832,7 +832,7 @@ function start(storage,initial) {
   document.addEventListener('keydown',event=>{
     if ((!designer.active() && document.querySelector('main').hidden) || document.querySelector('dialog[open]')) return;
     const action=rackShortcut(event);
-    const draft=designer.active()?designer.power:power;
+    const draft=designer.active()?designer.linker:linker;
     if ((event.key==='Escape' || action==='remove') && draft.cancel()) {
       event.preventDefault();
       return;

@@ -148,12 +148,12 @@ export function showConnections(context) {
   const inspect=link=>{
     const toggle=$(scope+'-routes');
     if (!toggle.checked && !link.error) toggle.click();
-    context.power?.cancel();
+    context.linker?.cancel();
     context.inspect(link);
   };
-  context.power?.reset(links,picks=>editCable(context,null,estimate,picks),inspect);
+  context.linker?.reset(links,picks=>editCable(context,null,estimate,picks),inspect);
   const edit=original=>{
-    context.power?.cancel();
+    context.linker?.cancel();
     editCable(context,original,estimate);
   };
   bindTable({...context,inspect},edit,description);

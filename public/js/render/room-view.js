@@ -1,4 +1,4 @@
-import {powerPicking} from './power-picking.js';
+import {portPicking} from './port-picking.js';
 import {callouts,labelAnchors} from './callouts.js';
 import {cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
 import {fibreRunway,disposeRunway} from './runway.js';
@@ -80,7 +80,7 @@ export function bindRoomPicking(canvas,pick,onSelect,onOpen) {
 }
 
 // Bind camera, picking and drawing to the shared room canvas.
-export function roomView(canvas,onSelect,onOpen,inspectCable,power) {
+export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
   renderer.setPixelRatio(Math.min(2,devicePixelRatio));
   const scene=new T.Scene();
@@ -99,11 +99,11 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,power) {
     }
   });
   orbit.addEventListener('change',render);
-  const sockets=power && powerPicking(canvas,scene,camera,orbit,power,render,()=>solids);
+  const sockets=linker && portPicking(canvas,scene,camera,orbit,linker,render,()=>solids);
   const memory=cameraMemory(camera,orbit,render);
   scene.add(new T.HemisphereLight(0xffffff,0xbfcde2,2.2));
-  for (const [x,y,z,power] of [[-4,6,3,2.1],[4,3,-2,1.6]]) {
-    const lamp=new T.DirectionalLight(0xffffff,power);
+  for (const [x,y,z,intensity] of [[-4,6,3,2.1],[4,3,-2,1.6]]) {
+    const lamp=new T.DirectionalLight(0xffffff,intensity);
     lamp.position.set(x,y,z);
     scene.add(lamp);
   }
@@ -350,7 +350,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,power) {
         link=lead.object.userData.link;
     }
     if (link) {
-      power?.cancel();
+      linker?.cancel();
       inspectCable(link);
     }
     const hit=ray.intersectObjects(tags.filter(t=>t.visible),false)[0] ||

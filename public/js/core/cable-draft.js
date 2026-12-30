@@ -1,5 +1,5 @@
 import {connectionPorts,forMode,samePort} from './ports.js';
-import {cableSpec,cableSockets,defaults,portKey,readCables,socketKeys} from './cables.js';
+import {cableSpec,cableSockets,defaults,pairStart,portKey,readCables,socketKeys} from './cables.js';
 import {roomRoutes,rackRoutes} from './routes.js';
 import {linkedIds} from './room.js';
 
@@ -40,6 +40,25 @@ function withDeviceIds(racks,chosen,pending) {
   return preview;
 }
 
+// Convert raw 3D clicks to form selections. Preserve the exact picked
+// socket separately so switching to simplex restores the correct half.
+function pickedCable(picks,ports,occupied) {
+  const chosen=picks.map(pick=>pick && ports.find(p=>samePort(p,pick)));
+  const ends=chosen.map(p=>p?.end);
+  if (picks[0]?.type!=='fibre') return {type:'power',...defaults.power,ends};
+  const reserved=new Set();
+  const duplex=chosen.every(p=>{
+    if (!p) return true;
+    if (p.end.bank==='PON') return false;
+    for (const key of socketKeys({...pairStart(p.end),rack:p.rackId},'duplex')) {
+      if (occupied.has(key) || reserved.has(key)) return false;
+      reserved.add(key);
+    }
+    return true;
+  });
+  return {type:'fibre',...defaults.fibre,mode:duplex?'duplex':'simplex',ends};
+}
+
 // A draft is scoped to one dialog. Temporary IDs survive changes to either
 // end while cancellation leaves racks, rooms and undo history untouched.
 export function cableDraft({room,id,racks,rooms=[]},original,picks) {
@@ -47,13 +66,10 @@ export function cableDraft({room,id,racks,rooms=[]},original,picks) {
   const projects=room?room.places.flatMap(linkedIds):[id];
   const {ports,occupied,ids}=inventory(racks,projects,rooms,room,original);
   const outgoing=new Set(room?.places.filter(p=>p.odf).map(p=>p.bays[1]));
-  const initial=original?cableSpec(original):picks && {
-    type:'power',...defaults.power,
-    ends:picks.map(pick=>pick && ports.find(p=>samePort(p,pick))?.end)
-  };
+  const initial=original?cableSpec(original):picks && pickedCable(picks,ports,occupied);
 
-  // New power leads can stay within a rack even when started from the room list.
-  const allowLocal=type=>!!(room && !original && type==='power');
+  // A new patch in the room can stay in one rack. Edits retain their owner.
+  const allowLocal=type=>!!(room && !original && (type==='power' || type==='fibre'));
 
   // Apply compatibility first, then reserve both halves of a duplex adaptor.
   function available(index,{type,mode,lead},other) {
@@ -70,7 +86,7 @@ export function cableDraft({room,id,racks,rooms=[]},original,picks) {
       }
       if (index && other) {
         if (room && !allowLocal(type) && other.rackId===p.rackId) return false;
-        if (!room && portKey(other.end)===portKey(p.end)) return false;
+        if (portKey(other.end)===portKey(p.end)) return false;
       }
       return !socketKeys({...p.end,rack:p.rackId},count).some(key=>occupied.has(key));
     }).map(p=>forMode(p,count)).filter(Boolean);

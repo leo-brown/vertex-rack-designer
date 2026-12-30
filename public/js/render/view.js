@@ -1,5 +1,5 @@
 import {pickRail,stripZ} from './frames.js';
-import {powerPicking} from './power-picking.js';
+import {portPicking} from './port-picking.js';
 import {callouts,labelAnchors} from './callouts.js';
 import {cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
 import {scheduleRender,tuneNavigation} from './graphics.js';
@@ -129,7 +129,7 @@ export function previews(racks=Object.keys(devices),cards=[...document.querySele
 }
 
 // Bind rack rendering, device picking and camera controls to a canvas.
-export function createView(canvas,select,inspectCable,selectUnit,power) {
+export function createView(canvas,select,inspectCable,selectUnit,linker) {
   const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
   const scene = new THREE.Scene();
@@ -401,7 +401,7 @@ export function createView(canvas,select,inspectCable,selectUnit,power) {
     return ray;
   }
 
-  const sockets=power && powerPicking(canvas,scene,camera,orbit,power,render,
+  const sockets=linker && portPicking(canvas,scene,camera,orbit,linker,render,
     ()=>[structure,...objects].filter(obj=>obj.visible));
   let start;
   // The printed U numbers can be tiny when the whole rack fits on screen.
@@ -442,7 +442,7 @@ export function createView(canvas,select,inspectCable,selectUnit,power) {
     const link=hit?.object.userData.link || (showRoutes && structure.visible &&
       pickCable(ray,cables,camera,rect.height,event.pointerType==='touch'?13:6,hit?.distance));
     if (link) {
-      power?.cancel();
+      linker?.cancel();
       return inspectCable(link);
     }
     const rail=selectUnit && structure.visible && pickRail(rack,ray.ray,hit?.distance);

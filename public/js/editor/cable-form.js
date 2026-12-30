@@ -1,5 +1,5 @@
 import {$} from '../ui.js';
-import {defaults,powerLead,powerLeads,terminations,portKey} from '../core/cables.js';
+import {defaults,powerLead,powerLeads,pairStart,terminations,portKey} from '../core/cables.js';
 import {cableDraft} from '../core/cable-draft.js';
 import {displayName} from '../core/rack.js';
 
@@ -63,7 +63,12 @@ export function editCable(context,original,estimate,picks) {
     const f=fields[i];
     const options=draft.available(i,{type:type.value,mode:mode.value,lead:powerLeads[lead.value]},fields[1-i].choice);
     const target=opening?initial?.ends[i]:null;
-    const key=target?portKey(target):f.port.value;
+    // Both halves of a panel adaptor pick its duplex address. Retain the
+    // actual socket until the user explicitly selects a different one.
+    const optical=type.value==='fibre';
+    if (opening || resetEnd) f.exact=target;
+    const desired=optical && f.exact && mode.value==='duplex'?pairStart(f.exact):f.exact;
+    const key=desired?portKey(desired):f.port.value;
     const selected=options.find(p=>portKey(p.end)===key);
     const wanted=opening?selected?.deviceKey:f.device.value;
     const devices=new Map(options.map(p=>[p.deviceKey,p]));
@@ -87,7 +92,7 @@ export function editCable(context,original,estimate,picks) {
     // A single free IEC port needs no second selection, e.g. the UPS C19.
     f.choice=type.value==='power' && bank.length===1?bank[0]:bank.find(p=>portKey(p.end)===key);
     f.port.value=f.choice?portKey(f.choice.end):'';
-    const optical=type.value==='fibre';
+    if (optical && resetEnd) f.exact=f.choice?.end;
     f.end.parentElement.hidden=!optical;
     const fixed=f.choice?.fixed;
     const previous=opening?target?.termination:resetEnd?null:f.end.value;
@@ -106,7 +111,11 @@ export function editCable(context,original,estimate,picks) {
     }
     if (chosen.some(p=>!p)) throw Error(type.value==='bundle'?
       'Choose a fitted Outgoing tray and a rack module. Both ends are bare splices.':
+      type.value==='fibre'?'Choose two free fibre ports.':
       room?'Choose a free port in each of two racks or ODF bays.':'Choose two free ports in this rack.');
+    // Use the rack length for a local patch picked from the room.
+    if (room && !customLength && type.value==='fibre')
+      length.value=chosen[0].rackId===chosen[1].rackId?1:7;
     const cable={type:type.value,length:Math.round(length.valueAsNumber*1000),
       jacket:type.value==='power'?colour.value:jacket.value,diameter:diameter.valueAsNumber};
     if (cable.type==='bundle' && manager.value) cable.managerSide=manager.value;

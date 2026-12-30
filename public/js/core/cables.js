@@ -43,10 +43,18 @@ export function cableSpec(cable) {
 export const portKey=end=>JSON.stringify([end.rack,end.device,end.bank,end.port]);
 
 // One optical transceiver takes one lead. Panel duplexes use two adjacent fibres.
+export function socketNumbers(end,mode) {
+  return mode==='duplex' && end.bank==='panel'?[end.port,end.port+1]:[end.port];
+}
+
 export function socketKeys(end,mode) {
-  const keys=[portKey(end)];
-  if (mode==='duplex' && end.bank==='panel') keys.push(portKey({...end,port:end.port+1}));
-  return keys;
+  return socketNumbers(end,mode).map(port=>portKey({...end,port}));
+}
+
+// Duplex panel addresses always start at the odd socket of the pair.
+// A transceiver has just one address regardless of fibre count.
+export function pairStart(end) {
+  return end.bank==='panel' && end.port%2===0?{...end,port:end.port-1}:end;
 }
 
 // Use a common rack-qualified address when checking rack and room links together.

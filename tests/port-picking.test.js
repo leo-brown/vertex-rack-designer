@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {Group,Raycaster,Vector3} from '../public/vendor/three.module.js';
 import {newRack} from '../public/js/core/rack.js';
 import {connectionPorts,samePort} from '../public/js/core/ports.js';
-import {socketTarget} from '../public/js/render/power-picking.js';
+import {socketTarget} from '../public/js/render/port-picking.js';
 import {powerPair} from '../public/js/core/cables.js';
-import {powerLinker} from '../public/js/editor/power-link.js';
+import {portLinker} from '../public/js/editor/port-link.js';
 
 // Deliberately omit IDs. Picking and cancelling must leave new devices alone.
 function fixture() {
@@ -13,14 +13,13 @@ function fixture() {
     {type:'pduC13',u:9,side:'rear'},{type:'pduC19',u:8,side:'rear-inner'},
     {type:'router',u:6},{type:'ups',u:1},{type:'olt',u:5,secondPsu:true},{type:'rs822rp',u:4}
   ]};
-  const ports=connectionPorts(rack,'r',{powerOnly:true});
+  const ports=connectionPorts(rack,'r').filter(p=>p.type==='power');
   const port=(type,bank,n=1)=>ports.find(p=>p.item.type===type && p.end.bank===bank && p.end.port===n);
   return {rack,ports,port};
 }
 
 test('every socket picks its cable address through room turns and rear mounts',()=>{
-  const {rack,ports}=fixture();
-  assert.deepEqual(ports,connectionPorts(rack,'r').filter(p=>p.type==='power'));
+  const {ports}=fixture();
   for (let i=0;i<4;i++) {
     const frame=new Group();
     frame.position.set(780,50,920);
@@ -61,7 +60,7 @@ test('occupied sockets trace, mismatches preserve the draft and cancellation cre
   const old=globalThis.document;
   t.after(()=>{if (old) globalThis.document=old; else delete globalThis.document;});
   globalThis.document={createElement:()=>({setAttribute(){},append(){}})};
-  const picker=powerLinker(workspace,{close(){}});
+  const picker=portLinker(workspace,{close(){}});
   let selected,pair;
   picker.reset([link],p=>pair=p,l=>selected=l);
   picker.pick(used);
@@ -83,4 +82,51 @@ test('occupied sockets trace, mismatches preserve the draft and cancellation cre
   picker.pick(out);
   assert.equal(picker.cancel(),true);
   assert.deepEqual(rack,before);
+});
+
+// The two ODF bays face each other. Rays should hit the inner edge and
+// distinguish both halves of a pair even when the whole frame is turned.
+test('fibre hit planes follow the fitted adaptors and transceiver cages',()=>{
+  for (const type of ['lisaLeft','lisaRight','ianos','fibreApc','router','olt']) {
+    const item={type,u:1,cassettes:['green']};
+    const ports=connectionPorts({...newRack(),items:[item]}).filter(p=>p.type==='fibre');
+    assert.ok(ports.length);
+    for (const turn of [0,1,2,3]) {
+      const frame=new Group();
+      frame.rotation.y=turn*Math.PI/2;
+      frame.updateMatrixWorld();
+      const targets=ports.map(p=>socketTarget(p,frame.matrixWorld));
+      for (const p of ports.slice(0,4)) {
+        const normal=new Vector3(...(p.lateral?[p.sign,0,0]:[0,0,p.sign])).transformDirection(frame.matrixWorld);
+        const origin=new Vector3(...p.point).applyMatrix4(frame.matrixWorld).addScaledVector(normal,20);
+        const ray=new Raycaster(origin,normal.negate());
+        assert.equal(ray.intersectObjects(targets,false)[0]?.object.userData.port,p);
+      }
+    }
+  }
+});
+
+test('both duplex halves trace, simplex leaves its neighbour free and IEC never pairs with fibre',t=>{
+  const old=globalThis.document;
+  t.after(()=>{if (old) globalThis.document=old; else delete globalThis.document;});
+  globalThis.document={createElement:()=>({setAttribute(){},append(){}})};
+  const picker=portLinker({append(){}},{close(){}});
+  const rack={...newRack(),items:[{type:'ianos',u:2},{type:'router',u:1}]};
+  const ports=connectionPorts(rack);
+  const [a,b,c,d]=ports.filter(p=>p.end.bank==='panel');
+  const optic=ports.find(p=>p.item.type==='router' && p.type==='fibre');
+  const input=ports.find(p=>p.type==='power');
+  const busy={ports:[a],cable:{type:'fibre',mode:'duplex'}};
+  let traced,picks;
+  picker.reset([busy,{ports:[c],cable:{type:'fibre',mode:'simplex'}}],v=>picks=v,v=>traced=v);
+  for (const port of [a,b,c]) assert.equal(picker.state(port),'occupied');
+  picker.pick(b);
+  assert.equal(traced,busy);
+  picker.pick(d);
+  assert.equal(picker.state(input),'invalid');
+  picker.pick(input);
+  assert.equal(picker.state(d),'selected');
+  assert.equal(picker.state(optic),'compatible');
+  picker.pick(optic);
+  assert.deepEqual(picks,[d,optic]);
 });

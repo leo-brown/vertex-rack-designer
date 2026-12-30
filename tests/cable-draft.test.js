@@ -74,3 +74,23 @@ test('a local power connection made in the room list stays with its rack',()=>{
   assert.equal(placed.used,route.used);
   assert.equal(placed.ports[1].item,next.items[0]);
 });
+
+test('optical clicks retain the exact panel address and default to duplex only for free pairs',()=>{
+  const rack={...newRack(),items:[{type:'ianos',u:2,deviceId:'panel'},{type:'olt',u:1,deviceId:'olt'}]};
+  const context={id:'r',racks:new Map([['r',rack]])};
+  const ports=connectionPorts(rack);
+  const [odd,even]=ports.filter(p=>p.end.bank==='panel');
+  const [first,second]=ports.filter(p=>p.end.bank==='SFP+');
+  const pon=ports.find(p=>p.end.bank==='PON');
+  const start=(a,b)=>cableDraft(context,null,[a,b]).initial;
+  assert.equal(start(even).mode,'duplex');
+  assert.equal(start(first,even).ends[1].port,2);
+  assert.equal(start(even,odd).mode,'simplex');
+  assert.equal(start(even,pon).mode,'simplex');
+  const draft=cableDraft(context);
+  const cable={type:'fibre',...defaults.fibre,length:1000,mode:'simplex'};
+  const ends=[odd,first].map((p,i)=>draft.available(i,cable).find(q=>q.end.bank===p.end.bank && q.end.port===p.end.port));
+  rack.cables=draft.preview(ends,cable,['LC/APC','LC/UPC']).next.cables;
+  assert.equal(start(second,even).mode,'simplex');
+  assert.equal(start(even,second).mode,'simplex');
+});

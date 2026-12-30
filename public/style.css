@@ -178,10 +178,10 @@ dialog p,dialog .actions { margin-top:16px }
 #rooms strong { display:block; margin-bottom:5px; font-size:17px; color:#142741 }
 #rooms svg { flex:none; width:33%; height:98px; background:#eaf1f9; border-radius:6px; padding:6px }
 #room-editor { display:grid; grid-template-columns:minmax(0,1fr) 315px; height:calc(100dvh - 72px) }
-#room-editor aside { display:block; grid-column:auto }
+#room-editor aside.right { display:block; grid-column:auto }
 #room-editor section { padding:17px 19px }
 #room-editor aside .actions { margin:12px 0 6px; display:grid; grid-template-columns:minmax(0,1fr) auto }
-#room-editor aside button { margin:0 }
+#room-editor aside.right button { margin:0 }
 #room-editor label:not(.grid-toggle) { display:grid; gap:4px; margin-top:10px; color:#526782; font-size:12px }
 #room-editor aside input,#room-editor aside select { width:100%; color:#183452; padding:8px; font-size:14px }
 #room-editor h2 { overflow-wrap:anywhere }
@@ -399,19 +399,19 @@ body.viewer { display:flex; flex-direction:column; height:100dvh }
 .viewer #notice:not(:empty) { color:#193956 }
 
 /* A pending lead follows the canvas into full screen and leaves orbit gestures free. */
-.power-link { position:absolute; z-index:5; bottom:56px; left:50%; transform:translateX(-50%);
+.port-link { position:absolute; z-index:5; bottom:56px; left:50%; transform:translateX(-50%);
   display:grid; grid-template-columns:1fr auto auto; gap:2px 12px; align-items:center;
   padding:12px 16px; width:max-content; max-width:calc(100% - 24px); background:white;
   border:1px solid #b4cbe7; border-radius:12px; box-shadow:0 5px 22px #14274126; font-size:13px }
-.power-link strong,.power-link span { grid-column:1; overflow-wrap:anywhere }
-.power-link span { color:#42607b; font-size:12px }
-.power-link button { grid-row:1 / 3; padding:7px 10px }
-.power-link button:first-of-type { grid-column:2; color:var(--blue) }
-.power-link button:last-of-type { grid-column:3 }
-.power-tip { z-index:5; max-width:calc(100% - 12px) }
+.port-link strong,.port-link span { grid-column:1; overflow-wrap:anywhere }
+.port-link span { color:#42607b; font-size:12px }
+.port-link button { grid-row:1 / 3; padding:7px 10px }
+.port-link button:first-of-type { grid-column:2; color:var(--blue) }
+.port-link button:last-of-type { grid-column:3 }
+.port-tip { z-index:5; max-width:calc(100% - 12px) }
 @media(max-width:1050px) {
-  .power-link { grid-template-columns:1fr auto; gap:4px 8px; padding:10px 12px; bottom:44px }
-  .power-link strong,.power-link span { grid-column:1 / -1 }
-  .power-link button:first-of-type { grid-area:3 / 1 }
-  .power-link button:last-of-type { grid-area:3 / 2 }
+  .port-link { grid-template-columns:1fr auto; gap:4px 8px; padding:10px 12px; bottom:44px }
+  .port-link strong,.port-link span { grid-column:1 / -1 }
+  .port-link button:first-of-type { grid-area:3 / 1 }
+  .port-link button:last-of-type { grid-area:3 / 2 }
 }
