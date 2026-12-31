@@ -200,3 +200,42 @@ test('local fibre runs through the chosen manager in the rack and every room ori
     assert.match(roomRoutes({...room,places:room.places.filter(p=>!p.manager)},racks)[0].error,/No right manager/);
   }
 });
+
+test('dense OLT leads stay separate in the manager and keep individually selectable plugs',()=>{
+  const rack={...newRack('Access'),style:'two-post',width:500,depth:560,units:45,
+    items:[{type:'olt',u:42,deviceId:'top'},{type:'olt',u:41,deviceId:'lower'},
+      {type:'ianos',u:30,deviceId:'panel',modules:['Access',null,null,null,null,null]}],
+    cables:Array.from({length:16},(_,i)=>({
+      type:'fibre',length:2000,diameter:2,jacket:'#ffd324',mode:'simplex',managerSide:'right',
+      ends:[{device:i<8?'top':'lower',bank:'PON',port:i%8+1,termination:'SC/UPC'},
+        {device:'panel',bank:'panel',port:i+1,termination:'LC/APC'}]
+    }))};
+  const racks=new Map([['r',rack]]);
+  const room=fitManagers({...newRoom('Lab'),places:[{id:'r',x:1000,z:600,turn:0}]},racks,0,
+    {start:120,between:200,end:200,depth:300,projection:0});
+  const paths=()=>rackRoutes('r',racks,[room]);
+  const links=paths();
+  assert.deepEqual(paths().map(l=>l.points),links.map(l=>l.points));
+  // Cut across the vertical section between the OLTs and their panel.
+  const section=[];
+  for (const {points} of links) {
+    const i=points.findIndex(p=>p[1]<1550);
+    const [x,y,z]=points[i-1],[a,b,c]=points[i];
+    const t=(1550-y)/(b-y),centre=[x+t*(a-x),1550,z+t*(c-z)];
+    assert.ok(centre[0]>rack.width/2);
+    assert.ok(section.every(other=>distance(centre,other)>2));
+    section.push(centre);
+  }
+  assert.ok(Math.max(...section.map(p=>p[2]))-Math.min(...section.map(p=>p[2]))>5);
+
+  const group=cableMeshes(links);
+  group.updateMatrixWorld();
+  const camera=new PerspectiveCamera(45,1,1,10000);
+  const last=links.at(-1);
+  const [x,y,z]=last.ports[0].point;
+  const ray=new Raycaster(new Vector3(x+4,y,z+32),new Vector3(0,0,-1));
+  assert.equal(pickCable(ray,group,camera,800,0)===last,true);
+  filterCables(group,new Set(['Power']));
+  assert.equal(pickCable(ray,group,camera,800,0),undefined);
+  disposeCables(group);
+});

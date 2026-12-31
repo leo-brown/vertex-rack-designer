@@ -19,8 +19,7 @@ export function pickRail(rack,ray,limit=Infinity) {
   if (Math.abs(dz)<1e-6) return;
   let location;
   for (const side of railSides(rack)) {
-    // The two flanges of a comms upright share one U address.
-    const candidate=mount(1,side,isComms(rack) && dz>0?'rear':undefined);
+    const candidate=mount(1,side);
     const sign=facing(candidate);
     if (sign*dz>=0) continue;
     const z=stripZ(rack,candidate);

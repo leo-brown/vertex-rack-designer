@@ -24,7 +24,7 @@ export function trafficLayer(canvas,camera,subjects) {
   const motion=matchMedia('(prefers-reduced-motion: reduce)');
   let pending,visible=false;
 
-  function position({mesh,lens},node,w,h,solids) {
+  function position({mesh,lens},node,w,h) {
     for (let part=mesh;part;part=part.parent) if (!part.visible) return false;
     const {x,y,z,r}=lens;
     const world=new Vector3(x,y,z+.08).applyMatrix4(mesh.matrixWorld);
@@ -37,6 +37,8 @@ export function trafficLayer(canvas,camera,subjects) {
     ray.setFromCamera(p,camera);
     ray.near=camera.near;
     ray.far=ray.ray.origin.distanceTo(world)-.02;
+    // The same spatial filter as zoom and picking omits unrelated racks.
+    const solids=subjects(ray.ray).filter(object=>object?.visible);
     if (ray.intersectObjects(solids,true).some(blocksLight)) return false;
 
     // The centre of the 64px glow is a lens of radius 10px.
@@ -57,11 +59,21 @@ export function trafficLayer(canvas,camera,subjects) {
     pending=setTimeout(()=>{
       const w=canvas.clientWidth,h=canvas.clientHeight;
       if (!w || !h) return;
-      const solids=subjects().filter(Boolean);
-      for (const [node,light] of lights) {
-        node.hidden=!position(light,node,w,h,solids);
-        if (!node.hidden) visible=true;
+      // Keep a dense switch from monopolising the main thread. A new
+      // camera change cancels the remaining work for this pose.
+      const entries=lights.entries();
+      function advance() {
+        const deadline=performance.now()+4;
+        do {
+          const entry=entries.next();
+          if (entry.done) return;
+          const [node,light]=entry.value;
+          node.hidden=!position(light,node,w,h);
+          if (!node.hidden) visible=true;
+        } while (performance.now()<deadline);
+        pending=setTimeout(advance,0);
       }
+      advance();
     },100);
   }
 

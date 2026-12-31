@@ -53,14 +53,13 @@ export function innerOffset(rack) {
 
 // List available rail pairs in physical order from front to back.
 export function railSides(rack) {
-  if (rack.style!=='four-post') return ['front'];
+  if (isBay(rack)) return ['front'];
   return innerOffset(rack) ? Object.keys(railNames) : ['front','rear'];
 }
 
-// A two-post upright has a flange on each face. On four-post frames the
-// opposite fixing surface is one strip thickness behind the numbered face.
+// The rail selects the flange on both frame styles. Turning equipment
+// around moves the fixing surface just one strip thickness inwards.
 export function mountZ(rack,item) {
-  if (isComms(rack)) return facing(item)*mountingPlane(rack);
   const side=sideOf(item);
   const offset=side.endsWith('-inner') ? innerOffset(rack) : 0;
   const reverse=orientationOf(item)!==railOrientation(side);

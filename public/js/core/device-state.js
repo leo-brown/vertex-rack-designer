@@ -28,10 +28,12 @@ export const trafficHz=12;
 // of cable filters. A polling adapter can publish to the same store and
 // return a close function to cancel its requests when the view changes.
 export function simulatedDevices(store,items,links,random=Math.random) {
-  const snapshots=new Map();
+  const snapshots=new Map(),steady=new Map();
   for (const item of items) {
     const device=deviceFor(item);
     if (device.geometry.kind!=='network') continue;
+    const fixed=device.geometry.indicators?.filter(row=>row.activity===false);
+    if (fixed?.length) steady.set(deviceKey(item),new Set(fixed.map(row=>row.bank)));
     snapshots.set(deviceKey(item),{supplies:device.sockets.map(()=>true),ports:[]});
   }
   for (const link of links) {
@@ -48,15 +50,18 @@ export function simulatedDevices(store,items,links,random=Math.random) {
   const active=[];
   for (const [key,state] of snapshots) {
     store.ingest(key,state);
-    if (state.ports.length) active.push(key);
+    // Link-only banks have no traffic source, even on mixed devices.
+    const fixed=steady.get(key);
+    if (state.ports.some(p=>!fixed?.has(p.bank))) active.push({key,fixed});
   }
 
   // A flash lasts one sample. Stagger traffic independently per port
   // and avoid notifying the renderer when all ports stay quiet.
   function tick() {
-    for (const key of active) {
+    for (const {key,fixed} of active) {
       const state=store.read(key);
       const ports=state.ports.map(p=>{
+        if (fixed?.has(p.bank)) return p;
         const activity=p.link && !p.activity && random()<.9;
         return activity===p.activity?p:{...p,activity};
       });

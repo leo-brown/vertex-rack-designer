@@ -354,28 +354,72 @@ function overhead(a,b,room) {
   return start.concat(bridge.slice(1,-1),stop.reverse());
 }
 
+// Lay out patches in depth as well as across the manager. Each depth
+// layer has its own row of entries between the fingers. Size the grid
+// for the widest jacket, including both strands of duplex patch leads.
+function patchTracks(group,tracks) {
+  if (!group.length) return;
+  const spacing=Math.max(4.2,...group.map(c=>c.diameter*(c.mode==='duplex'?2:1)+1.2));
+  const perLayer=Math.max(1,Math.floor(29.5/spacing));
+  const layers=Math.ceil(group.length/perLayer);
+  group.forEach((cable,i)=>{
+    const layer=Math.floor(i/perLayer),slot=i%perLayer;
+    const count=Math.min(perLayer,group.length-layer*perLayer);
+    // Seed from the two sockets so reopening a room or reversing a
+    // lead never changes the small variations in its drape.
+    let seed=17;
+    for (const key of cable.ends.map(portKey).sort()) {
+      for (let k=0;k<key.length;k++) seed=Math.imul(seed^key.charCodeAt(k),16777619);
+    }
+    const noise=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)-.5;
+    tracks.set(cable,{layer,layers,perLayer,spacing,slot,count,
+      drop:6+noise()*7,reach:noise()*14,sway:noise()*.85,depth:noise()*.65});
+  });
+}
+
 // Enter through a gap between the manager fingers, run vertically inside
 // the channel, then turn back to the other port at its own mounting height.
 function managedPatch(a,b,manager,track) {
   const {frame}=a;
   const side=Math.sign(manager.x),edge=manager.x-side*manager.width/2;
   const front=manager.z+manager.depth/2;
-  const lane=front-Math.min(45,manager.depth/2);
-  const x=manager.x+track*(manager.width-64);
+  const {layer,layers,perLayer,spacing,slot,count,drop,reach,sway,depth}=track;
+  const spread=Math.min(manager.depth-62,(layers-1)*spacing);
+  const lane=front-Math.max(34,45-spread/2)-(layers===1?0:layer*spread/(layers-1))+depth;
+  const width=manager.width-64;
+  // Stack successive layers behind each other. A continuous diagonal
+  // through the channel would project as a solid ribbon from the aisle.
+  const bands=Math.min(layers,Math.max(1,Math.floor((width+spacing)/(perLayer*spacing))));
+  const band=Math.floor(layer*bands/layers);
+  const step=Math.min(width*.08,spacing+1.2,(width+spacing)/(bands*perLayer));
+  const centre=(band-(bands-1)/2)*width/bands;
+  const x=manager.x+side*(centre+(slot-(count-1)/2)*step);
+  const entry=(slot-(count-1)/2)*spacing;
+  // Reverse the fan at the lower end so the outside lead also gets
+  // the outside of the second bend. The ordering is independent of A/B.
   const gap=port=>{
     const y=frame.local(port.boot)[1]+frame.base;
     const first=30+pitch/2;
     const last=first+pitch*Math.floor((manager.height-first-18)/pitch);
     return Math.max(first,Math.min(last,first+pitch*Math.round((y-first)/pitch)))-frame.base;
   };
-  const start=gap(a),end=gap(b);
-  const direction=Math.sign(end-start);
+  const gapA=gap(a),gapB=gap(b);
+  const direction=Math.sign(gapB-gapA);
+  const start=gapA+(direction===1?-entry:entry);
+  const end=gapB+(direction===-1?-entry:entry);
   const bend=Math.min(fibre.bend,Math.abs(x-edge)*.85,Math.abs(end-start)/2);
   function lead(port,y,sign) {
     const [bx,by,bz]=frame.local(port.boot);
     // Keep the plug straight and get around the front post before turning in.
-    const approach=curve([bx,by,bz],[bx,by,bz+fibre.bend],
+    const approach=curve([bx,by,bz],[bx,by,bz+fibre.bend+reach],
       [edge-side*fibre.bend,y,lane],[edge,y,lane]);
+    // A long unsupported lead dips more. Zero slope at the two ends
+    // preserves the boot direction and the turn into the manager.
+    const sag=drop*Math.min(1,Math.abs(edge-bx)/270);
+    approach.forEach((point,i)=>{
+      const t=i/(approach.length-1);
+      point[1]-=sag*16*t*t*(1-t)*(1-t);
+    });
     const corner=[x-side*bend,y,lane];
     if (!bend) return approach;
     const k=.552285*bend;
@@ -392,7 +436,11 @@ function managedPatch(a,b,manager,track) {
   // Sample long vertical spans so the renderer follows the straight channel.
   const low=from.at(-1),high=to[0];
   const segments=Math.max(1,Math.ceil(distance(low,high)/40));
-  const run=Array.from({length:segments-1},(_,i)=>[x,low[1]+(high[1]-low[1])*(i+1)/segments,lane]);
+  const run=Array.from({length:segments-1},(_,i)=>{
+    const t=(i+1)/segments,weight=Math.sin(Math.PI*t)**2;
+    const bow=layers>1?2.2*Math.sin(band*2.4+1):0;
+    return [x+(sway+bow)*weight,low[1]+(high[1]-low[1])*t,lane+depth*weight];
+  });
   if (distance(low,high)<.01) to.shift();
   return from.concat(run,to).map(frame.world);
 }
@@ -516,10 +564,7 @@ function localRoutes(rack,frame=transform(rack)) {
   const groups={left:[],right:[]};
   for (const cable of rack.cables) if (cable.managerSide) groups[cable.managerSide].push(cable);
   const tracks=new Map();
-  for (const group of Object.values(groups)) {
-    const step=Math.min(.08,1/Math.max(1,group.length-1));
-    group.forEach((cable,i)=>tracks.set(cable,(i-(group.length-1)/2)*step));
-  }
+  for (const group of Object.values(groups)) patchTracks(group,tracks);
   return rack.cables.map(cable=>route(cable,lookup,undefined,displayName(rack),tracks.get(cable)));
 }
 

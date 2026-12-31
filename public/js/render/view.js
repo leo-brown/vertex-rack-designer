@@ -463,7 +463,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
       const rail=pickRail(rack,pointerRay(event,rect).ray);
       if (!rail || rail.item) { if (!tip.hidden) hideTip(); return; }
       canvas.style.cursor='pointer';
-      tip.textContent='+ U'+rail.location.u+' · '+railNames[rail.location.orientation || sideOf(rail.location)];
+      tip.textContent='+ U'+rail.location.u+' · '+railNames[sideOf(rail.location)];
       tip.style.left=Math.min(rect.width-145,event.clientX-rect.left+14)+'px';
       tip.style.top=Math.max(4,event.clientY-rect.top-32)+'px';
       tip.hidden=false;

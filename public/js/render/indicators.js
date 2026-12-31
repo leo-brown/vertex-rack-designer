@@ -19,8 +19,10 @@ export function indicatorLayout(g) {
     if (!opticalBanks.includes(bank)) return;
     const strip=g.indicators?.find(strip=>strip.bank===bank);
     if (strip) {
-      // On a shared lens the brighter flash is superimposed on link.
-      lenses.push({bank,port,kind:'combined',x:strip.x+(port-1)*strip.spacing,y:strip.y??0,z:1,r:1.25});
+      // Link-only lenses are ordinary depth-tested geometry. They never
+      // allocate a flashing overlay or need a camera visibility test.
+      const kind=strip.activity===false?'link':'combined';
+      lenses.push({bank,port,kind,colour:strip.colour,x:strip.x+(port-1)*strip.spacing,y:strip.y??0,z:1,r:1.25});
       return;
     }
     if (row.lights===false) return;
@@ -99,7 +101,7 @@ function template(g) {
     matrix.scale(new T.Vector3(scale,scale,1)).setPosition(lens.x,lens.y,lens.z+.08);
     counts.set(material,(counts.get(material)??0)+1);
     if (lens.supply) power.push({material,matrix,supply:lens.supply});
-    else ports.get(id).link={material,matrix};
+    else ports.get(id).link={material,matrix,colour:lens.colour?new T.Color(lens.colour):green};
   }
   const result={ports,power,counts};
   templates.set(g,result);
@@ -141,7 +143,8 @@ function attachIndicators(object,item,traffic) {
       if (supplies.some(Boolean)) updates.forEach(({bank,port,link},i)=>{
         const pair=ports.get(bank+':'+port);
         if (!link || !pair) return;
-        const mesh=illuminate(pair.link,green);
+        const mesh=illuminate(pair.link,pair.link.colour);
+        if (!pair.activity) return;
         const light=traffic.add(mesh,pair.activity);
         active.push({light,i});
       });

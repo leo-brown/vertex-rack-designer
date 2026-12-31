@@ -61,10 +61,9 @@ test('intersections on the same or opposite ends block moves and automatic place
 });
 
 test('invalid rail changes are rejected without remapping hardware',()=>{
-  for (const style of [{...rack,style:'two-post'},newBay('Bay',odf)]) {
-    assert.deepEqual(railSides(style),['front']);
-    assert.throws(()=>insert(style,'blank',1,'rear'),/unavailable/);
-  }
+  const bay=newBay('Bay',odf);
+  assert.deepEqual(railSides(bay),['front']);
+  assert.throws(()=>insert(bay,'blank',1,'rear'),/unavailable/);
   for (const side of [null,'unknown',42]) assert.throws(()=>insert(rack,'blank',1,side),/unavailable/);
   assert.throws(()=>validate({...all,innerOffset:0}),/unavailable/);
   for (const innerOffset of [null,-1,2,180,1.5]) assert.throws(()=>validate({...all,innerOffset}),/Inner rails/);
@@ -127,8 +126,22 @@ test('inward-facing PDUs need enough space towards the outside of the frame',()=
 
 test('rear-facing equipment on two posts projects towards the front foot',()=>{
   const frame={...rack,style:'two-post',depth:560,rearFoot:350,width:500};
-  const rear=insert(frame,'router',2,'front','rear');
+  const rear=insert(frame,'router',2,'rear');
   assert.equal(placeModel(new Group(),rear,rear.items[0]).position.z,-38);
   assert.deepEqual(projections(rear),{front:119,rear:0});
-  assert.deepEqual(projections(move(rear,2,2,'front','front')),{front:0,rear:0});
+  assert.deepEqual(projections(move(rear,{u:2,side:'rear'},2,'front','front')),{front:0,rear:0});
+});
+
+test('two-post front and rear share height only when the chassis clear each other',()=>{
+  const frame={...rack,style:'two-post',width:500,depth:560};
+  assert.deepEqual(railSides(frame),['front','rear']);
+  assert.throws(()=>insert(frame,'blank',1,'rear-inner'),/unavailable/);
+  const front=insert(frame,'blank',frame.units);
+  assert.equal(freeUnit(front,1,'rear',devices.blank.depth),frame.units);
+  const both=insert(front,'blank',frame.units,'rear');
+  assert.deepEqual(readLayout({version:1,rack:both}),both);
+  for (const side of railSides(frame)) assert.equal(usedUnits(both,side),1);
+  assert.throws(()=>insert(front,'router',frame.units,'rear'),/overlap/);
+  const reversed=insert(frame,'router',2,'front','rear');
+  assert.ok(placeModel(new Group(),reversed,reversed.items[0]).position.z>0);
 });

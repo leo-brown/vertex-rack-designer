@@ -52,7 +52,7 @@ test('every active optical port has the right lamps and supply count',()=>{
     for (const {type:medium,end:{bank='QSFP28',port}} of ports) {
       const kinds=lenses.filter(l=>l.bank===bank && l.port===port).map(l=>l.kind).sort();
       if (medium!=='fibre') assert.deepEqual(kinds,[]);
-      else assert.deepEqual(kinds,type==='olt'?['combined']:['activity','link'],type+' '+bank+' '+port);
+      else assert.deepEqual(kinds,bank==='PON'?['link']:type==='olt'?['combined']:['activity','link'],type+' '+bank+' '+port);
     }
     assert.equal(new Set(lenses.map(l=>[l.x,l.y].join(','))).size,lenses.length);
   }
@@ -165,4 +165,24 @@ test('12 flashes per second uses 24 samples with dark intervals between flashes'
     source.tick();
     assert.equal(store.read(item).ports[0].activity,i%2===0);
   }
+});
+
+test('PON lenses stay white without a timer or overlay, including alongside active uplinks',()=>{
+  const item={type:'olt'},store=deviceStore(),object=new Group();
+  const ports=['PON','SFP+'].map(bank=>({type:'fibre',item,end:{bank,port:1}}));
+  assert.equal(simulatedDevices(store,[item],[{ports:[ports[0]]}]).tick,null);
+  const source=simulatedDevices(store,[item],[{ports}],()=>0);
+  source.tick();
+  assert.deepEqual(store.read(item).ports.map(p=>p.activity),[false,true]);
+  const monitor=monitorIndicators(()=>{},{add:()=>assert.fail('unexpected flash'),clear(){}},s=>{
+    s.ingest(item,{supplies:[true],ports:[{bank:'PON',port:1,link:true,activity:true}]});
+    return {};
+  });
+  monitor.add(object,item);
+  monitor.start([]);
+  const lamp=object.children.find(m=>m.count);
+  const tint=new Color();
+  lamp.getColorAt(lamp.count-1,tint);
+  assert.equal(tint.getHex(),0xffffff);
+  monitor.clear();
 });

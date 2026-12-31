@@ -39,7 +39,7 @@ test('a device owns its entire span and never hides empty slots on opposite rail
   assert.deepEqual(pickRail(fitted,straight(-245,position(10))).location,{u:10});
 });
 
-test('two-post flanges share the same U while distribution bays remain front only',()=>{
+test('two-post flanges have independent slots while distribution bays remain front only',()=>{
   const comms={...rack,style:'two-post',width:500};
   const bay=newBay('Test',frameById('cdr1500'));
   for (const layout of [comms,bay]) {
@@ -47,9 +47,9 @@ test('two-post flanges share the same U while distribution bays remain front onl
   }
   const back=straight(246,position(3),-1);
   assert.equal(pickRail(bay,back),undefined);
-  assert.deepEqual(pickRail(comms,back).location,{u:3,orientation:'rear'});
-  const fitted=insert(comms,'coupler',3,'front','rear');
-  for (const sign of [-1,1])
-    assert.equal(pickRail(fitted,straight(246,position(3),sign)).item,fitted.items[0]);
+  assert.deepEqual(pickRail(comms,back).location,{u:3,side:'rear'});
+  const fitted=insert(comms,'blank',3,'rear');
+  assert.equal(pickRail(fitted,back).item,fitted.items[0]);
+  assert.equal(pickRail(fitted,straight(246,position(3))).item,undefined);
   assert.equal(pickRail(bay,straight(246,position(3)),1000),undefined);
 });
