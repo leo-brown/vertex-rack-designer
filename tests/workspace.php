@@ -49,6 +49,31 @@ check(resolveView($db,$rackLink)['racks'][0]->name==='Renamed');
 check(resolveView($db,$roomLink)['rooms'][0]->name==='Hall');
 query($db,'DELETE FROM view_links WHERE guid=?',[$roomLink]);
 check(resolveView($db,$roomLink)===null && resolveView($db,$rackLink)!==null);
+// A draft belongs to one room and its edit ID never grants playback.
+$db->exec('CREATE TABLE demos (guid TEXT PRIMARY KEY,room TEXT,version INTEGER,title TEXT,draft TEXT,link TEXT UNIQUE,snapshot TEXT)');
+$demo=json_decode('{"title":"Opening","shots":[{"at":0,"pan":0,"sound":false,"caption":"","position":[0,0,55],"target":[0,0,0]}],"hold":2}');
+$edit=fn($action,$options=[])=>editDemo($db,(object)($options+['action'=>$action,'room'=>$room->guid]));
+check($edit('demoSave',['version'=>0,'demo'=>(object)[]])===[400]);
+[$status,$meta]=$edit('demoSave',['version'=>0,'demo'=>$demo]);
+check($status===200 && publishedDemo($db,$meta['id'])===null);
+check($edit('demoLoad',$meta)[1]['demo']==$demo);
+check($edit('demoLoad',$meta+['room'=>$source->rooms[0]->guid])===[404]);
+check($edit('demoPublish',$meta+['revision'=>3])===[409]);
+[$status,$live]=$edit('demoPublish',$meta+['revision'=>4]);
+check($status===200 && $live['link']!==$meta['id']);
+$published=publishedDemo($db,$live['link']);
+check($published['demo']==$demo && !str_contains(json_encode($published),'Private'));
+$demo->title='New cut';
+check($edit('demoSave',$meta+['demo'=>$demo])===[409]);
+[$status,$saved]=$edit('demoSave',$live+['demo'=>$demo]);
+check($status===200 && publishedDemo($db,$live['link'])==$published);
+[$status,$updated]=$edit('demoPublish',$saved+['revision'=>4]);
+check($status===200 && $updated['link']===$live['link'] && publishedDemo($db,$live['link'])['demo']==$demo);
+[$status,$private]=$edit('demoRevoke',$updated);
+check($status===200 && publishedDemo($db,$live['link'])===null);
+check($edit('demoDelete',$private)[0]===200 && $edit('demoList')[1]['demos']===[]);
+echo "Demo snapshots, stale versions, isolation and revocation passed.\n";
+
 $room->guid=$rack->guid;
 try {
     identifyWorkspace($source);

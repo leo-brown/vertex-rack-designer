@@ -19,3 +19,16 @@ CREATE TABLE view_links (
   project CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
   guid CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE
 ) ENGINE=InnoDB;
+
+-- A published tour freezes its own narration, camera path and room projection.
+-- Saving a later draft has no effect on the public snapshot.
+CREATE TABLE demos (
+  guid CHAR(36) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  room CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  version INT UNSIGNED NOT NULL,
+  title VARCHAR(100) NOT NULL,
+  draft MEDIUMTEXT NOT NULL,
+  link CHAR(36) CHARACTER SET ascii COLLATE ascii_bin UNIQUE,
+  snapshot MEDIUMTEXT,
+  INDEX (room)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

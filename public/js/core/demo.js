@@ -1,0 +1,52 @@
+// A shot is an arrival, in seconds from playback start. The movement into it
+// occupies the last part of the preceding interval, leaving time to narrate.
+export const duration=demo=>Math.max(demo.shots.at(-1).at+demo.hold,demo.voice?demo.seconds:0);
+export const shot=(camera,at)=>({...camera,at,pan:at?1.2:0,caption:'',sound:at>0});
+
+export function checkDemo(demo) {
+  const vector=v=>Array.isArray(v) && v.length===3 && v.every(n=>Number.isFinite(n) && Math.abs(n)<1e7);
+  if (typeof demo?.title!=='string' || !demo.title.trim() || demo.title.length>100) throw Error('Enter a demo title.');
+  if (!Array.isArray(demo.shots) || !demo.shots.length || demo.shots.length>120)
+    throw Error('Use between 1 and 120 camera shots.');
+  demo.shots.forEach(({position,target,caption,sound,at,pan,highlights=[]},i)=>{
+    if (!vector(position) || !vector(target) || Math.hypot(...position.map((p,j)=>p-target[j]))<1 ||
+        typeof caption!=='string' || caption.length>100 || typeof sound!=='boolean')
+      throw Error('Invalid camera shot.');
+    if (!Array.isArray(highlights) || highlights.length>4 || highlights.some(mark=>
+      typeof mark?.id!=='string' || !mark.id || mark.id.length>1024 || ![0,1].includes(mark.end) ||
+      typeof mark.label!=='string' || mark.label.length>80)) throw Error('Invalid cable highlight.');
+    if (!Number.isFinite(at) || !Number.isFinite(pan) || pan<0 ||
+        (i===0 ? at!==0 || pan!==0 : at<=demo.shots[i-1].at || at-pan<demo.shots[i-1].at-1e-8))
+      throw Error('Times must increase. Keep each pan within the gap between shots.');
+  });
+  if (!Number.isFinite(demo.hold) || demo.hold<.1 || duration(demo)>600)
+    throw Error('Hold the last shot for at least 0.1 s. Maximum demo length is 10 minutes.');
+  if (demo.voice!=null && (typeof demo.voice!=='string' || !Number.isFinite(demo.seconds) ||
+      demo.seconds<=0 || demo.seconds>600 || demo.voice.length>5592408))
+    throw Error('Invalid voiceover.');
+  return demo;
+}
+
+// Interpolate around the moving point of interest, taking the shorter turn
+// across north. Opposite camera angles cannot collapse through the target.
+function polar({position,target}) {
+  const [x,y,z]=position.map((v,i)=>v-target[i]);
+  return [Math.atan2(x,z),Math.atan2(y,Math.hypot(x,z)),Math.hypot(x,y,z)];
+}
+
+export function sample(shots,time) {
+  const i=shots.findIndex(s=>s.at>time);
+  if (i<1) return i<0?shots.at(-1):shots[0];
+  const a=shots[i-1],b=shots[i];
+  if (time<=b.at-b.pan || !b.pan) return a;
+  const t=1-(b.at-time)/b.pan;
+  const ease=t*t*t*(10+t*(6*t-15));
+  const mix=(x,y)=>x+(y-x)*ease;
+  const target=a.target.map((v,j)=>mix(v,b.target[j]));
+  const [az,el,r]=polar(a),[az2,el2,r2]=polar(b);
+  const angle=az+Math.atan2(Math.sin(az2-az),Math.cos(az2-az))*ease;
+  const pitch=mix(el,el2),radius=mix(r,r2),flat=radius*Math.cos(pitch);
+  return {target,position:[target[0]+flat*Math.sin(angle),target[1]+radius*Math.sin(pitch),
+    target[2]+flat*Math.cos(angle)],caption:'',
+    highlights:a.highlights?.filter(m=>b.highlights?.some(n=>m.id===n.id)).map(m=>({...m,label:''}))};
+}

@@ -88,8 +88,11 @@ export function bindRoomPicking(canvas,pick,onSelect,onOpen) {
 
 // Bind camera, picking and drawing to the shared room canvas.
 export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
+  // Demo cameras have a fixed film gate independent of the viewer's screen.
+  const filming=!onSelect;
+  let playing=false,overlay;
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
-  renderer.setPixelRatio(Math.min(2,devicePixelRatio));
+  renderer.setPixelRatio(filming?1:Math.min(2,devicePixelRatio));
   const scene=new T.Scene();
   const camera=new T.PerspectiveCamera(41,1,5,500000);
   const orbit=new OrbitControls(camera,canvas);
@@ -100,9 +103,10 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   const leads=[],doors=[],equipmentGroups=[],solids=[],trayBays=[];
   let drawScene;
   const render=scheduleRender(()=>{
-    if (room && canvas.clientWidth) {
+    if (room && !playing && canvas.clientWidth) {
       sockets?.sync();
       drawScene(renderer,scene,camera);
+      overlay?.(camera);
       traffic.project();
       labels(anchors,names,focus,tags);
     }
@@ -325,17 +329,20 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   function frameRoom(reset) {
     if (!room || !canvas.clientHeight) return;
     const {width:w,depth:d,height:h}=room;
-    const centre=new T.Vector3(w/2,h*0.39,d/2);
-    const dir=(mode==='aisle'?new T.Vector3(0,0.055,1):new T.Vector3(.09,.93,1.15)).normalize();
+    // Centre the entrance on the back row. Let the near floor corners bleed
+    // off-screen, keeping the runway and the feet in the vertical safe area.
+    const aisle=mode==='aisle';
+    const centre=new T.Vector3(w/2,h*(aisle ? .39 : .346),d/2);
+    const dir=new T.Vector3(0,aisle ? .055 : .32,1).normalize();
     const right=new T.Vector3().crossVectors(camera.up,dir).normalize();
     const up=new T.Vector3().crossVectors(dir,right);
     const tan=Math.tan(camera.fov*Math.PI/360);
     let distance=0;
     for (const x of [0,w]) for (const y of [0,h]) for (const z of [0,d]) {
       const v=new T.Vector3(x,y,z).sub(centre);
-      distance=Math.max(distance,v.dot(dir)+Math.max(Math.abs(v.dot(right))*1.13/camera.aspect,Math.abs(v.dot(up))*1.28)/tan);
+      distance=Math.max(distance,v.dot(dir)+Math.max(Math.abs(v.dot(right))*(aisle?1.13:.83)/camera.aspect,Math.abs(v.dot(up))*(aisle?1.28:1.16))/tan);
     }
-    orbit.maxDistance=distance*1.1;
+    orbit.maxDistance=filming?Infinity:distance*1.1;
     if (reset) {
       orbit.target.copy(centre);
       camera.position.copy(centre).addScaledVector(dir,distance);
@@ -346,7 +353,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   let lastWidth,lastHeight;
   // Match the projection and render surface to the available space.
   function resize() {
-    const w=canvas.clientWidth,h=canvas.clientHeight;
+    const w=filming?1280:canvas.clientWidth,h=filming?720:canvas.clientHeight;
     if (!w || !h || (w===lastWidth && h===lastHeight)) return;
     lastWidth=w; lastHeight=h;
     renderer.setSize(w,h,false);
@@ -357,7 +364,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   }
   new ResizeObserver(resize).observe(canvas);
   resize();
-  bindRoomPicking(canvas,e=>{
+  if (!filming) bindRoomPicking(canvas,e=>{
     const rect=canvas.getBoundingClientRect();
     const ray=new T.Raycaster();
     ray.setFromCamera(new T.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),camera);
@@ -396,6 +403,24 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   },onSelect,onOpen);
   return {draw,select,clear,
     get selection(){return focus;},
+    pose:()=>({position:camera.position.toArray(),target:orbit.target.toArray()}),
+    // Render and copy synchronously while WebGL's drawing buffer is valid.
+    // The timeline owns the camera during playback, never camera memory.
+    overlay(draw) { overlay=draw;if (!playing) render(); },
+    film(active) {
+      playing=active;
+      orbit.enabled=!active;
+      if (!active) { orbit.update();render(); }
+    },
+    showPose({position,target},copy) {
+      camera.position.fromArray(position);
+      orbit.target.fromArray(target);
+      camera.lookAt(orbit.target);
+      if (!playing) { orbit.update();render();return; }
+      drawScene(renderer,scene,camera);
+      overlay?.(camera);
+      copy?.(canvas);
+    },
     // Show the selected path without redrawing the equipment.
     highlight(link) { highlightCable(cables,link); render(); },
     // Select the room and restore its saved camera for this preset.

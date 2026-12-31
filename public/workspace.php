@@ -162,6 +162,115 @@ function appendRevision(PDO $db, int $base, $workspace): int {
     return $base+1;
 }
 
+// A public viewer can only resolve a published snapshot. Draft IDs and
+// ordinary room links never grant access to a demo or its voice track.
+function publishedDemo(PDO $db, mixed $link): ?array {
+    if (!isGuid($link)) return null;
+    $json=query($db,'SELECT snapshot FROM demos WHERE link=?',[$link])->fetchColumn();
+    return $json ? (array)json_decode($json,false,64,JSON_THROW_ON_ERROR) : null;
+}
+
+// Bound the recording and reject invalid timing or camera coordinates
+// before the draft can become a publicly playable document.
+function validDemo(mixed $demo): bool {
+    if (!is_string($demo->title ?? null) || trim($demo->title)==='' ||
+        !preg_match('/^.{1,100}$/usD',$demo->title) || !is_array($demo->shots ?? null) ||
+        !$demo->shots || count($demo->shots)>120) return false;
+    $number=static fn($v)=>(is_int($v) || is_float($v)) && is_finite($v);
+    $previous=0;
+    foreach ($demo->shots as $i=>$shot) {
+        if (!$number($shot->at ?? null) || !$number($shot->pan ?? null) || $shot->pan<0 ||
+            ($i===0 ? $shot->at!=0 : $shot->at<=$previous) || $shot->at-$shot->pan<$previous-1e-8 ||
+            !is_bool($shot->sound ?? null) || !is_string($shot->caption ?? null) || strlen($shot->caption)>400) return false;
+        foreach ([$shot->position ?? null,$shot->target ?? null] as $v) {
+            if (!is_array($v) || count($v)!==3) return false;
+            foreach ($v as $n) if (!$number($n) || abs($n)>=1e7) return false;
+        }
+        $marks=$shot->highlights ?? [];
+        if (!is_array($marks) || count($marks)>4) return false;
+        foreach ($marks as $mark) {
+            if (!isGuid($mark->id ?? null) || !in_array($mark->end ?? null,[0,1],true) ||
+                !is_string($mark->label ?? null) || strlen($mark->label)>320) return false;
+        }
+        $distance=0;
+        foreach ($shot->position as $j=>$n) $distance+=($n-$shot->target[$j])**2;
+        if ($distance<1) return false;
+        $previous=$shot->at;
+    }
+    if (!$number($demo->hold ?? null) || $demo->hold<.1 || $previous+$demo->hold>600) return false;
+    if (isset($demo->voice)) {
+        if (!$number($demo->seconds ?? null) || $demo->seconds<=0 || $demo->seconds>600 ||
+            !is_string($demo->voice) || strlen($demo->voice)>5592408) return false;
+        $bytes=base64_decode($demo->voice,true);
+        if (!$bytes || strlen($bytes)>4194304) return false;
+    }
+    return true;
+}
+
+// Use an independent optimistic version per demo. Only an approved editor
+// can publish, and only the room visible at the editor's saved revision.
+function editDemo(PDO $db, object $data): array {
+    $room=$data->room ?? null;
+    $action=$data->action;
+    if (!isGuid($room)) return [400];
+    $current=latest($db);
+    $layout=sharedProject($current['workspace'],$room);
+    if (empty($layout['rooms'])) return [404];
+    if ($action==='demoList') {
+        $rows=query($db,'SELECT guid,title FROM demos WHERE room=? ORDER BY title,guid',[$room]);
+        return [200,['demos'=>$rows->fetchAll(PDO::FETCH_ASSOC)]];
+    }
+    $id=$data->id ?? null;
+    $version=$data->version ?? null;
+    if ($action==='demoSave') {
+        if (!validDemo($data->demo ?? null)) return [400];
+        $draft=json_encode($data->demo,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES);
+        if (strlen($draft)>6291456) return [413];
+        if ($id===null && $version===0) {
+            $id=newGuid();
+            query($db,'INSERT INTO demos (guid,room,version,title,draft) VALUES (?,?,1,?,?)',
+                [$id,$room,$data->demo->title,$draft]);
+            return [200,['id'=>$id,'version'=>1]];
+        }
+    }
+    if (!isGuid($id)) return [400];
+    if ($action==='demoLoad') {
+        $row=query($db,'SELECT draft,version,link FROM demos WHERE guid=? AND room=?',[$id,$room])->fetch();
+        if (!$row) return [404];
+        return [200,['id'=>$id,'demo'=>json_decode($row['draft'],false,64,JSON_THROW_ON_ERROR),
+            'version'=>(int)$row['version'],'link'=>$row['link']]];
+    }
+    if (!is_int($version) || $version<1) return [400];
+    $where=' WHERE guid=? AND room=? AND version=?';
+    $args=[$id,$room,$version];
+    $result=['version'=>$version+1,'id'=>$id];
+    switch ($action) {
+        case 'demoSave':
+            $sql='UPDATE demos SET draft=?,title=?,version=version+1';
+            array_unshift($args,$draft,$data->demo->title);
+            break;
+        case 'demoPublish':
+            if (($data->revision ?? null)!==$current['revision']) return [409];
+            $row=query($db,'SELECT draft,link FROM demos'.$where,$args)->fetch();
+            if (!$row) return [409];
+            $result['link']=$row['link'] ?? newGuid();
+            $snapshot=json_encode(['workspace'=>$layout,'demo'=>json_decode($row['draft'],false,64,JSON_THROW_ON_ERROR)],
+                JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES);
+            $sql='UPDATE demos SET snapshot=?,link=?,version=version+1';
+            array_unshift($args,$snapshot,$result['link']);
+            break;
+        case 'demoRevoke':
+            $sql='UPDATE demos SET snapshot=NULL,link=NULL,version=version+1';
+            $result['link']=null;
+            break;
+        case 'demoDelete':
+            $sql='DELETE FROM demos';
+            break;
+        default: return [400];
+    }
+    return query($db,$sql.$where,$args)->rowCount() ? [200,$result] : [409];
+}
+
 // Finish the request with the supplied HTTP status and JSON payload.
 function reply(int $status, array $payload=[]): never {
     http_response_code($status);
@@ -181,13 +290,18 @@ function handleRequest(): never {
     $data = null;
     if ($method==='POST') {
         if (($_SERVER['CONTENT_TYPE'] ?? '') !== 'application/json') reply(415);
-        $body = file_get_contents('php://input',false,null,0,MAX_BYTES+1025);
-        if (strlen($body)>MAX_BYTES+1024) reply(413);
+        $body = file_get_contents('php://input',false,null,0,6291456+1025);
+        if (strlen($body)>6291456+1024) reply(413);
         $data = json_decode($body,false,64,JSON_THROW_ON_ERROR);
         if (!is_object($data)) reply(400);
     }
     $db = database();
     // Handle a viewer before reading cookies, including on an editor's browser.
+    if (($data->action ?? null)==='demoPlay') {
+        $published=publishedDemo($db,$data->link ?? null);
+        if (!$published) reply(404);
+        reply(200,$published);
+    }
     if (($data->action ?? null)==='view') {
         $project = resolveView($db,$data->link ?? null);
         if (!$project) reply(404);
@@ -216,6 +330,7 @@ function handleRequest(): never {
         }
         reply(200,latest($db)+['browser'=>$browser['id']]);
     }
+    if (is_string($action) && str_starts_with($action,'demo')) reply(...editDemo($db,$data));
     if (in_array($action,['linkStatus','createLink','revokeLink'],true)) manageLink($db,$data);
     if ($action==='approve' && is_string($data->id ?? null)) reply(approve($db,$data->id)?200:404);
     if ($action==='logout') {

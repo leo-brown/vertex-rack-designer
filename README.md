@@ -22,7 +22,7 @@ From the repository root, run `npm test` with Node.js 22+ and `php tests/workspa
 
 Use PHP 8.2+ with PDO MySQL and MariaDB on an HTTPS host. Set the document root to `public/` or deploy its contents to the existing web root. The commands below assume you are in the repository root. Keep configuration, backups and SQL outside the web root.
 
-1. Create a private database and load [schema.sql](database/schema.sql). Give the app SELECT and INSERT on `revisions`, SELECT, INSERT, UPDATE and DELETE on `browsers`, and SELECT, INSERT and DELETE on `view_links`. The default is a local Unix socket and a dedicated system and MariaDB user named `vertexrack` with socket authentication. Alternatively supply `RACK_DSN`, `RACK_USER` and `RACK_PASSWORD` to the PHP process and CLI outside the web root.
+1. Create a private database and load [schema.sql](database/schema.sql). Give the app SELECT and INSERT on `revisions`, SELECT, INSERT, UPDATE and DELETE on `browsers` and `demos`, and SELECT, INSERT and DELETE on `view_links`. The default is a local Unix socket and a dedicated system and MariaDB user named `vertexrack` with socket authentication. Alternatively supply `RACK_DSN`, `RACK_USER` and `RACK_PASSWORD` to the PHP process and CLI outside the web root.
 2. Use a dedicated PHP-FPM pool and serve the endpoint from the same origin. Disable caching for the endpoint. Check that a direct unauthenticated request receives HTTP 403.
 3. Choose **Connect browser** on the first device. Approve only its pending ID by running `php public/workspace.php approve XXXX-XXXX-XXXX` as the app user. Browser IDs expire after ten minutes pending approval. A separate secure cookie grants access for 180 days.
 4. On an empty server, choose **Start new workspace**. Use **Import** to add any existing rack or room files.
@@ -80,6 +80,18 @@ Choose **New room** in Projects and enter the floor dimensions and ceiling heigh
 - **3D** lets you orbit, zoom and select racks. **Aisle** looks in from the entrance. In either view, double-click a rack or its label to edit it, or select it and choose **Open rack**. **Back to room** returns to the same view with the rack selected. Removing a placement keeps the rack project.
 - Overlapping footprints, out-of-bounds placements and frames taller than the ceiling are rejected. Chassis projections at either end produce warnings. These checks include the fitted battery lead and exclude other cable bends, connectors and service clearance.
 - Export the room and each linked rack separately for backup. A room file references racks by project name. When restoring individual files to an empty workspace, import the racks first, making sure each referenced name occurs exactly once, then import the room.
+
+### Create a room demo
+
+In **3D** or **Aisle**, choose **Create demo** to capture the opening camera position. The editor shows the 16:9 frame viewers will see. Drag to orbit, right-drag to pan and scroll to zoom. Use **+ Capture view** for each destination. Select a shot to change its caption, sound or timing, or choose **Replace view** to adjust the framing.
+
+Open **Cable highlights** to trace up to four connections on a shot. Choose the end to label and edit its text. Leave the text blank for a line alone. Highlight the same cable on consecutive shots to keep the trace visible during the pan.
+
+For a reveal at 8 seconds, set **Arrive at** to 8 and **Pan for** to 1. The camera holds until 7 seconds, then eases into position. A pan of 0 makes a cut. **Voiceover** accepts an audio file or a microphone recording up to 4 MB. Narration starts at the beginning and extends the final hold if needed. Demos support up to 120 shots and 10 minutes.
+
+**Play demo** previews the sequence. **Save demo** keeps it in the workspace. **Publish link** shares a snapshot of the room, including its racks, cabling and narration, with anyone who has the link. **Republish** updates the same link. **Revoke link** stops future access. Browser-only installations save drafts locally and have no public links.
+
+To share just the picture and sound, choose **Download video**. Keep the tab visible while the browser records in real time. The file is 720p MP4 or WebM depending on browser support.
 
 ### Cable connections and device labels
 

@@ -211,6 +211,11 @@ function syncServer(session,workspace) {
   return {
     workspace,
     save:data=>queue.save(identifyWorkspace(data)),
+    // Do not publish a different room revision from the one being previewed.
+    demo(data) {
+      if (queue.dirty && data.action==='demoPublish') throw Error('Wait for the room to finish saving.');
+      return api({...data,revision:queue.revision});
+    },
     // Resolve sharing against the exact saved revision visible in this tab.
     share(action,project,link) {
       if (queue.dirty) throw Error('Wait for the workspace to finish saving.');

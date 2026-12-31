@@ -42,6 +42,7 @@ function showDesign({racks,rackIds,rooms}) {
   const controls=document.querySelector('header .actions');
   document.querySelectorAll('aside,dialog,#gallery,#rack-history,#room-history,#door-action,#save-warning').forEach(el=>el.remove());
   $('room-schedule').remove();
+  $('room-demo').remove();
   document.querySelector('.brand').removeAttribute('href');
   const title=document.createElement('strong'),badge=document.createElement('span');
   badge.textContent='View only';

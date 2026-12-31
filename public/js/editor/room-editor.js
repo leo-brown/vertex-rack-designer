@@ -21,7 +21,7 @@ function summary(r) {
 }
 
 // Share a single room selection between the plan, inspector and 3D scene.
-export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare,remember,historyButtons,commitRack,editTracedCable,openLabels,openTray}) {
+export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare,demo,remember,historyButtons,commitRack,editTracedCable,openLabels,openTray}) {
   const plan=$('plan'), canvas=$('room-scene');
   let links=[];
   const routes=preference('room-routes',paint);
@@ -145,7 +145,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     if (isPlan()) linker.cancel();
     canvas.hidden=isPlan();
     $('floor').hidden=!isPlan();
-    $('room-fit').hidden=isPlan();
+    $('room-demo').hidden=$('room-fit').hidden=isPlan();
     $('room-hint').textContent=isPlan()?'Double-click a rack or bay to open · Drag to move (10 mm) · Teal edge faces front':'Double-click a rack or bay to open · Click a fibre or power port to link';
     if (!isPlan() && !view) {
       $('room-fit').disabled=true;
@@ -153,7 +153,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
       loading??=graphics('room').then(({roomView})=>{
         if (!active() || isPlan() || inTable()) return;
         view=roomView(canvas,select,openProject,trace.show,linker);
-        $('room-fit').disabled=false;
+        $('room-demo').disabled=$('room-fit').disabled=false;
         changeView(mode);
       }).catch(()=>{
         if (!active() || isPlan() || inTable()) return;
@@ -186,6 +186,15 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
   $('room-table').onclick=()=>changeView('connections');
   grid.onclick=labels.onclick=()=>{paint();changed();};
   $('room-fit').onclick=()=>view.fit(mode);
+  $('room-demo').onclick=async()=>{
+    linker.cancel();
+    trace.close();
+    try {
+      const {editDemo}=await import('../demo/studio.js');
+      if (active() && !isPlan() && !inTable())
+        await editDemo(room(),racks,links,view.pose(),demo,current);
+    } catch (err) { status(err.message); }
+  };
   // Synchronise the inspector and highlight without rebuilding the plan.
   function select(index) {
     linker.cancel();

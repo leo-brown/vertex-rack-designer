@@ -19,7 +19,10 @@ import {graphics} from './render/graphics.js';
 
 setupToolbars();
 // Start the private fetch in parallel with the requested 3D modules.
-if (new URLSearchParams(location.search).has('view')) {
+if (new URLSearchParams(location.search).has('demo')) {
+  const {openDemo}=await import('./demo/studio.js');
+  await openDemo();
+} else if (new URLSearchParams(location.search).has('view')) {
   // A shared view never opens the private workspace, even for an editor.
   const {openViewer}=await import('./viewer.js');
   await openViewer();
@@ -974,7 +977,7 @@ function start(storage,initial) {
     labelSettings=settings;
     save();
   },()=>designer.active()?designer.links:$('gallery').hidden?links:[]);
-  designer=setupRooms({rooms,rackMap,save,openRack,remember,historyButtons,changed:pages.changed,canShare:!!storage.share,
+  designer=setupRooms({rooms,rackMap,save,openRack,remember,historyButtons,changed:pages.changed,canShare:!!storage.share,demo:storage.demo,
     commitRack,editTracedCable,openLabels,openTray,
     // Register both bay projects with the same IDs used by the room.
     addBays(entries) {

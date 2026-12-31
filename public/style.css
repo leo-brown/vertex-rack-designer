@@ -580,3 +580,73 @@ body.viewer { display:flex; flex-direction:column; height:100dvh }
   .tray-card b { flex:0 0 10mm; margin-right:2mm; text-align:center; border-left:3mm solid;
     print-color-adjust:exact; -webkit-print-color-adjust:exact }
 }
+
+/* The film gate stays at 16:9, even when the editor or player is resized. */
+#demo { padding:0; width:min(1520px,97vw); max-width:none; height:min(980px,95dvh); max-height:none;
+  background:white; overflow:hidden; color:#183451; font-size:13px }
+#demo[open],#demo.cinema { display:flex; flex-direction:column }
+#demo::backdrop { background:#071b32bc }
+#demo .film-heading { display:flex; align-items:center; gap:12px; background:#142741; color:white; padding:14px 20px }
+#film-title { font-size:17px; letter-spacing:-.35px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+#demo .film-heading :is(input,select) { color:white; background:#243e60; border-color:#456383; max-width:230px; padding:8px }
+#demo .film-heading button { color:#1a3656 }
+#demo #film-save { margin-left:auto; background:#2e496e; color:white; border-color:#48678e }
+#demo .film-body { display:grid; grid-template-columns:minmax(0,1fr) 330px; flex:1; min-height:0 }
+#demo .screen { background:#0e1e32; color:white; display:flex; flex-direction:column; min-height:0; min-width:0 }
+#demo .matte { display:grid; place-items:center; flex:1; min-height:0; container-type:size }
+#demo .film-edit button:not(.primary) { color:#183451 }
+#demo .picture { position:relative; height:auto; min-height:0; width:min(100cqw,177.77778cqh); aspect-ratio:16/9; background:#e8eff8 }
+#film-caption { position:absolute; inset:0; pointer-events:none }
+#demo .transport,.film-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+#demo .transport { background:#182f4b; padding:13px 16px; gap:14px }
+#demo .transport button { min-width:100px }
+#demo .transport input { min-width:50px; flex:1; cursor:pointer; accent-color:#71afff; padding:0 }
+#demo output,#film-total,#film-shots strong { font-variant-numeric:tabular-nums }
+#film-full { color:white; background:transparent; border-color:#506c8a }
+#demo .film-edit { padding:14px 16px 0 }
+#demo .film-edit p { margin:10px 0 0; color:#b8cbe3 }
+#film-message { min-height:38px; padding:9px 16px; color:#9ceade }
+#demo .film-panel { padding:18px; min-height:0; overflow:auto; overscroll-behavior:contain }
+#film-total,#film-length { font-weight:500; color:#5d718b }
+#film-shots { display:grid; position:relative; gap:5px; max-height:clamp(110px,23vh,260px); overflow:auto; margin:12px 0 6px }
+#film-shots button { text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:10px }
+#film-shots strong { display:inline-block; width:65px; color:#1e5cc6 }
+#demo .film-fields { display:grid; grid-template-columns:1fr 1fr; gap:10px }
+#demo label { margin-top:12px; color:#405870 }
+#demo label input { color:#122d4d; width:100%; min-width:0 }
+#demo label.switch { display:flex; gap:6px; align-items:center }
+#demo label.switch input { width:auto; accent-color:var(--blue) }
+#demo label.film-row { display:flex; justify-content:space-between }
+#demo #film-hold { width:95px }
+#demo .film-panel .film-row { margin-top:12px }
+#demo .film-panel .film-row button { flex:1; padding-inline:6px }
+#demo details { margin:14px 0; padding:14px 0; border-block:1px solid var(--line) }
+#demo summary { cursor:pointer; font-weight:650 }
+#demo .film-panel p { margin:8px 0; font-size:12px }
+#film-marks>div { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px; margin-bottom:10px }
+#film-marks select { grid-column:1/-1 }
+#film-marks :is(input,select),#film-cable { min-width:0; width:100%; padding:8px }
+#film-file,#film-url { width:100%; padding:8px }
+#film-public { padding:6px 10px 12px; background:#eff5ff; border-radius:8px; margin:12px 0 }
+#film-delete { margin-top:14px }
+#demo.recording :is(button:not(#film-record),input,select) { opacity:.5 }
+#demo.recording #film-record { background:#b82c3b; color:white }
+#demo.cinema { width:100vw; height:100dvh }
+#demo.cinema .film-body { grid-template-columns:1fr }
+#demo.cinema .picture { pointer-events:none }
+#demo .screen.full-screen { position:fixed; z-index:20; inset:0 }
+#demo .screen:is(.full-screen,:fullscreen) .film-edit,#demo.cinema #film-message:empty,#demo .full-screen #film-message:empty { display:none }
+@media (max-width:850px) {
+  #demo { width:100vw; height:100dvh; border-radius:0 }
+  #demo .film-heading { flex-wrap:wrap; gap:6px; padding:8px }
+  #demo .film-heading :is(select,input) { max-width:45%; flex:1 }
+  #demo:not(.cinema) #film-title { display:none }
+  #demo:not(.cinema) .film-body { display:block; overflow:auto }
+  #demo:not(.cinema) .matte { flex:none; height:min(56.25vw,54dvh) }
+  #demo .screen:is(.full-screen,:fullscreen) .matte { height:auto; flex:1 }
+  #demo .transport { padding:8px; gap:8px; font-size:11px }
+  #demo .transport button { min-width:0; padding:8px; font-size:12px }
+  #demo .film-panel { overflow:visible }
+  #demo .film-edit { padding:10px 8px 0 }
+  #demo .film-edit button { padding:8px }
+}

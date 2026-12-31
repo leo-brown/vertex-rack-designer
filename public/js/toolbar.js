@@ -15,6 +15,7 @@ const icons={
   grid:'M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18',
   labels:'M3 4h9l9 9-8 8-10-10z M8 8a1 1 0 1 0 .01 0z',
   cables:'M4 3v4m4-4v4M3 7h6v3a3 3 0 0 1-6 0zM6 13v2a6 6 0 0 0 12 0v-2M15 7h6v3a3 3 0 0 1-6 0zM16 3v4m4-4v4',
+  video:'M2 5h13v14H2z M15 10l7-4v12l-7-4z',
   fit:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M8 8h8v8H8z',
   expand:'M4 10V4h6M4 4l6 6m10 4v6h-6m6 0-6-6M14 4h6v6m0-6-6 6M4 14v6h6m-6 0 6-6',
   collapse:'M10 4v6H4m6 0L3 3m11 17v-6h6m-6 0 7 7M14 4v6h6m-6 0 7-7M4 14h6v6m0-6-7 7'
