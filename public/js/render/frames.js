@@ -2,6 +2,7 @@ import {mount,innerOffset,postOffset,mountZ,railSides,sideOf,facing,span} from '
 import * as THREE from '../../vendor/three.module.js';
 import {isBay,pitch,position,mountingPlane,isComms,commsWidth,postDepth} from '../core/rack.js';
 import {frameSpec,managerFor,bayModel} from '../core/catalog.js';
+import {bayWall} from './fibre.js';
 import {builder,material,cylinder,drilledPlate,black} from './parts.js';
 
 const {fixingX,fixingY,fourPost:{stripThickness}}=frameSpec;
@@ -79,7 +80,7 @@ function commsPlate(group,steel,width,reach,y,thickness,end) {
 }
 
 // Build the rack around its usable mounting origin.
-export function frame(rack) {
+export function frame(rack,outerSide=0) {
   const {width,depth,units} = rack;
   const h = pitch*units;
   const {add,box,disk,finish,group} = builder();
@@ -88,6 +89,7 @@ export function frame(rack) {
   const comms = isComms(rack);
   const odf=isBay(rack)?bayModel(rack):null;
   if (odf) {
+    if (outerSide) bayWall(box,odf,outerSide,outerSide*width/2,-odf.baseHeight,0);
     // Back-mounted channels leave the front clear for the cassette guides.
     const y=odf.height/2-odf.baseHeight;
     box(0,y,4-depth/2,width-2,odf.height,8,odf.finish);

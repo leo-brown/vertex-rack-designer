@@ -11,6 +11,15 @@ export const newRoom = name=>({name,width:5000,depth:4000,height:2700,places:[]}
 // Resolve all project references for a placement, including both ODF bays.
 export const linkedIds=p=>p.odf ? p.bays : p.id ? [p.id] : [];
 
+// Bay names are editable. Only the frame placement determines which
+// side carries the outside wall. Unplaced projects have no enclosure.
+export function baySide(rooms,id) {
+  for (const room of rooms) for (const place of room.places) {
+    if (place.odf && place.bays.includes(id)) return place.bays[0]===id?-1:1;
+  }
+  return 0;
+}
+
 // Both views give us a point in the axis-aligned footprint, normalised
 // from the far left corner. Undo the quarter turn before testing bay edges.
 export function projectAt(place,x,z) {

@@ -211,7 +211,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
   });
   orbit.addEventListener('change',render);
   const memory=cameraMemory(camera,orbit,render);
-  let project;
+  let project,outerSide=0,shownSide=0;
   // Keep separate poses for projects, mounting addresses and socket details.
   function restoreCamera() {
     const detail=cameraMode==='detail' || cameraMode==='face';
@@ -319,7 +319,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
   function update(next, item, socket) {
     stopFlashing();
     const flashing = [];
-    const changed = !rack || ['style','units','width','depth','rearFoot','inset','innerOffset','endPlates'].some(k=>rack[k]!==next[k]);
+    const changed = !rack || shownSide!==outerSide || ['style','units','width','depth','rearFoot','inset','innerOffset','endPlates'].some(k=>rack[k]!==next[k]);
     rack = next;
     anchors=labelAnchors(rack);
     if (changed) {
@@ -327,7 +327,8 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
         scene.remove(structure);
         disposeFrame(structure);
       }
-      structure = frame(rack);
+      structure = frame(rack,outerSide);
+      shownSide=outerSide;
       grid.position.y = -baseHeight(rack)-1;
       scene.add(structure);
     }
@@ -488,6 +489,6 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
     // Expose the active camera preset to navigation and undo.
     get mode(){return cameraMode;},
     // Switch the camera storage namespace before showing a different rack.
-    setProject(id){project=id;resize();}
+    setProject(id,side=0){project=id;outerSide=side;resize();}
   };
 }

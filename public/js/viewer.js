@@ -2,6 +2,7 @@ import {visibleTypes,showCableControl} from './cable-filter.js';
 import {$,pressed,setupFullscreen} from './ui.js';
 import {graphics} from './render/graphics.js';
 import {validateWorkspace} from './workspace.js';
+import {baySide} from './core/room.js';
 import {rackRoutes,roomRoutes} from './core/routes.js';
 import {displayName,unitRange} from './core/rack.js';
 import {devices} from './core/catalog.js';
@@ -153,7 +154,7 @@ function showDesign({racks,rackIds,rooms}) {
       rackScene??=createView($('scene'),inspect,localTrace.show);
       const cables=rackRoutes(id,map,rooms);
       showCableControl($('rack-routes'),cables,[rack]);
-      rackScene.setProject('shared/'+rack.guid);
+      rackScene.setProject('shared/'+rack.guid,baySide(rooms,id));
       rackScene.connections(cables);
       rackScene.update(rack);
       $('rack-routes').onclick();

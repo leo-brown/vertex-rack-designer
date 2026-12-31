@@ -120,6 +120,11 @@ export function checkFrames(frames,pitch) {
         !(f.width>2*f.bay.width && f.depth>=f.bay.depth && f.height>=f.baseHeight+f.bay.units*pitch) ||
         f.doors.reduce((sum,door)=>sum+door.width,0)!==f.width)
       throw Error('Invalid distribution frame dimensions');
+    const {wall,projection,rear,front,pitch:spacing}=f.bundleGuide;
+    if (![wall,projection,rear,front,spacing].every(Number.isFinite) ||
+        wall<=0 || projection<=0 || wall+projection>=f.bay.width/2 || spacing<=0 ||
+        rear>=front || rear<=-f.bay.depth/2 || front>=f.bay.depth/2)
+      throw Error('Invalid distribution frame bundle guide');
   }
 }
 

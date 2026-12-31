@@ -209,7 +209,24 @@ test('both tray feeds use the paired waterfall, rack front and manager backplate
     cables:[1,16].map((port,i)=>({type:'bundle',diameter:6,length:10000,jacket:'#ffa012',ends:[
       {rack:'b',device:'lisaRight7',bank:'trunk',port},{rack:'c',device:'ianos',bank:'trunk',port:i+1}]}))};
   const links=roomRoutes(room,racks);
-  assert.notEqual(links[0].ports[0].guide.x,links[1].ports[0].guide.x);
+  const [lower,upper]=links.map(l=>l.ports[0].guide);
+  const {wall,projection,pitch}=odf.bundleGuide;
+  assert.equal(lower.x,upper.x);
+  assert.equal(lower.x+links[0].cable.diameter/2,odf.bay.width/2-wall-projection);
+  assert.equal(upper.z-lower.z,pitch);
+  // Check the rendered spline, including the two metres between bends.
+  const mesh=cableMeshes(links);
+  for (const tube of mesh.children.filter(child=>child.isMesh)) {
+    const {frame,guide}=tube.userData.link.ports[0];
+    const path=tube.geometry.parameters.path;
+    for (const mm of [400,1100,1800]) {
+      const [x,,z]=frame.local(path.getPointAt(mm/path.getLength()).toArray());
+      assert.ok(Math.hypot(x-guide.x,z-guide.z)<.01);
+    }
+  }
+  disposeCables(mesh);
+  const local=rackRoutes('b',racks,[room]);
+  assert.ok(local[0].points.some(([x,,z])=>x===lower.x && z===lower.z));
   for (const {points,ports} of links) {
     assert.ok(points.some(([x,y])=>x>1900 && x<2000 && y===2295));
     assert.ok(points.some(([x,y,z])=>x===3050 && y===2350 && z>750));

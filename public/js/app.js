@@ -6,7 +6,7 @@ import {showConnections,preference,cableInspector,editTrace} from './editor/conn
 import {$,pressed,setPressed,button,download,mm,quantity,setupFullscreen} from './ui.js';
 import {rackHistory,rackShortcut} from './editor/edit-history.js';
 import {fragment,navigation,initialPage} from './navigation.js';
-import {checkRoom,linkedIds} from './core/room.js';
+import {baySide,checkRoom,linkedIds} from './core/room.js';
 import {setupRooms} from './editor/room-editor.js';
 import {openWorkspace} from './workspace.js';
 import {setupTrayView} from './editor/tray-view.js';
@@ -496,7 +496,7 @@ function start(storage,initial) {
       view=createView(canvas,select,trace.show,selectUnit,linker,openTray);
       view.connections(links);
       overlays();
-      view.setProject(rackIds[index]);
+      view.setProject(rackIds[index],baySide(rooms,rackIds[index]));
       view.update(rack(),current(),socket);
       view.style(appearance);
       view.setGrid(pressed($('grid')));
@@ -526,7 +526,7 @@ function start(storage,initial) {
     index = i;
     routedRack=null;
     if (!rackIds[i]) save();
-    view?.setProject(rackIds[i]);
+    view?.setProject(rackIds[i],baySide(rooms,rackIds[i]));
     selected=itemAt(rack(),options) ? address(options.u,options.side) : null;
     setMount(current());
     const mode=!current() && ['face','detail'].includes(options.mode) ? 'iso' : options.mode || 'iso';

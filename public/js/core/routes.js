@@ -64,8 +64,8 @@ function runwayPath(r) {
   return {point,exits,reach,half:r.width/2};
 }
 
-// Assign occupied Outgoing feeds from bottom to top. The lowest tray
-// takes the outside lane so its vertical run clears all the higher tails.
+// Assign the lowest trays to the rear of the wall supports so their
+// longer runs pass behind the tails peeling off for the upper trays.
 function assignGuides(cables,lookup) {
   const bays=new Map(),feeds=new Map();
   for (const cable of cables) {
@@ -91,12 +91,17 @@ function assignGuides(cables,lookup) {
   for (const [frame,rows] of bays) {
     const g=frame.model.bundleGuide;
     rows.sort((a,b)=>a.port.point[1]-b.port.point[1]);
-    const pitch=Math.max(g.pitch,...rows.map(r=>r.diameter*.9));
-    const perLayer=1+Math.floor((g.outer-g.inner)/pitch);
-    rows.forEach(({port},i)=>{
-      const x=g.outer-(i%perLayer)*pitch;
-      const z=g.front-(i%2)*g.stagger-Math.floor(i/perLayer)*(pitch+g.stagger+2);
-      port.guide={x,z,track:(i%perLayer)-(Math.min(perLayer,rows.length)-1)/2};
+    const face=frame.width/2-g.wall-g.projection;
+    const pitch=Math.max(g.pitch,...rows.map(r=>r.diameter+.5));
+    const perLayer=1+Math.floor((g.front-g.rear)/pitch);
+    rows.forEach(({port,diameter},i)=>{
+      // Lay jackets flat against the support face. Only stack inwards
+      // when the whole usable depth of the support has been filled.
+      const layer=Math.floor(i/perLayer),lane=i%perLayer;
+      const count=Math.min(perLayer,rows.length-layer*perLayer);
+      const x=face-diameter/2-layer*pitch;
+      const z=g.front-(count-1-lane)*pitch;
+      port.guide={x,z,track:lane-(count-1)/2};
     });
   }
 }
@@ -108,10 +113,15 @@ function guidedRise(port,mouth) {
   const [x,y]=frame.local(boot),end=frame.local(mouth);
   const radius=Math.max(1,Math.min(guide.x-x,48,(end[1]-y)*.25));
   const low=frame.world([guide.x,y+radius,guide.z]);
-  const high=frame.world([guide.x,Math.max(y+radius+1,end[1]-165),guide.z]);
+  const upper=Math.min(frame.top-190,mouth[1]-165);
+  const high=[low[0],Math.max(low[1]+1,upper),low[2]];
   const turn=Math.min(78,Math.max(1,(mouth[1]-high[1])*.45));
+  // The renderer interpolates through the points. Short straight sections
+  // at both tangencies keep that spline from bowing away from the wall.
+  const guard=Math.min(20,(high[1]-low[1])/3);
   return [
     ...curve(boot,offset(boot,port.normal,radius*.6),offset(low,port.normal,0,-radius*.55),low,10),
+    [low[0],low[1]+guard,low[2]],[high[0],high[1]-guard,high[2]],
     ...curve(high,offset(high,port.normal,0,turn),offset(mouth,port.normal,0,-turn),mouth)
   ];
 }
@@ -327,7 +337,8 @@ function overhead(a,b,room) {
   // Keep tray feeds in their guides and fall back to a direct climb.
   function rise(p) {
     if (p.guide) {
-      const high=p.frame.world([p.guide.x,0,p.guide.z]);
+      // Leave the wall below the crossbar even without a waterfall.
+      const high=p.frame.world([Math.min(p.guide.x,p.frame.width/2-90),0,p.guide.z]);
       high[1]=y;
       return guidedRise(p,high);
     }

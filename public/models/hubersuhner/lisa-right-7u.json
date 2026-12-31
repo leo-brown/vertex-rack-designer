@@ -18,7 +18,7 @@
     "hand": "right",
     "levels": 15,
     "guideLevels": 30,
-    "finish": "#9fa3a6",
+    "finish": "#64696e",
     "labels": {"white": "#eff1f0", "green": "#a1d6a6", "pairedApc": "#a1d6a6"},
     "clip": "#34428b"
   }

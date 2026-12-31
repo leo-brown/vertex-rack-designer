@@ -10,7 +10,7 @@
   "height": 2236,
   "bay": {"units": 47, "width": 600, "depth": 300, "inset": 18},
   "baseHeight": 74,
-  "bundleGuide": {"inner": 192, "outer": 255, "stagger": 5, "front": 105, "pitch": 5.7},
+  "bundleGuide": {"wall": 10, "projection": 2.5, "rear": -105, "front": 105, "pitch": 6.5},
   "finish": "#24262b",
   "rail": "#bfc7cf",
   "spools": {

@@ -4,7 +4,7 @@ import {frameById,devices,frameSpec,cassettePitch,checkAdaptors} from '../public
 import assert from 'node:assert/strict';
 import {Box3,Raycaster,Vector3} from '../public/vendor/three.module.js';
 import {newBay,newRack,validate,insert,readLayout,frameHeight,clearance} from '../public/js/core/rack.js';
-import {projectAt,newRoom,footprint,checkRoom,roomFile,readRoom,linkedIds} from '../public/js/core/room.js';
+import {baySide,projectAt,newRoom,footprint,checkRoom,roomFile,readRoom,linkedIds} from '../public/js/core/room.js';
 import {equipment,frame,disposeFrame} from '../public/js/render/models.js';
 import {distributionFrame,trayLabels} from '../public/js/render/fibre.js';
 
@@ -65,6 +65,25 @@ test('fixed 47U bay dimensions, 6U and 7U spans and cassette colours survive exp
     assert.throws(()=>validate(rack),/cassette/);
     slots.pop();
     assert.throws(()=>validate(rack),/cassette/);
+  }
+});
+
+test('isolated bays keep the outside supports and an open spool side',t=>{
+  globalThis.document={createElement:()=>({getContext:()=>({scale(){},fillText(){}})})};
+  t.after(()=>{delete globalThis.document;});
+  const {racks,room}=sample();
+  const {wall,projection}=odf.bundleGuide;
+  assert.equal(baySide([], 'a'),0);
+  for (const [id,side] of [['a',-1],['b',1]]) {
+    assert.equal(baySide([room],id),side);
+    const bay=frame(racks.get(id),side);
+    bay.updateMatrixWorld();
+    const start=new Vector3(0,odf.height/2-odf.baseHeight,70);
+    const ray=new Raycaster(start,new Vector3(side,0,0));
+    assert.equal(ray.intersectObject(bay,true)[0].distance,odf.bay.width/2-wall-projection);
+    ray.ray.direction.negate();
+    assert.equal(ray.intersectObject(bay,true).length,0);
+    disposeFrame(bay);
   }
 });
 

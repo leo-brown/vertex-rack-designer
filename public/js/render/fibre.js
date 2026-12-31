@@ -117,6 +117,15 @@ function door({box,disk},spec,x,h,z,color) {
   disk(lock,h/2+65,z+13,5,2,metal);
 }
 
+// The same outer panel and raised supports appear in the complete frame
+// and in the isolated bay. The inner edge stays open to the spool column.
+export function bayWall(box,odf,side,edge,base,z) {
+  const {height:h,bay,finish,rail,bundleGuide:{wall,projection}}=odf;
+  box(edge-side*wall/2,base+h/2,z,wall,h,bay.depth,finish);
+  for (let i=1;i<=5;i++)
+    box(edge-side*(wall+projection/2),base+i*h/6,z,projection,29,bay.depth-36,rail);
+}
+
 // A single floor placement surrounds two independent rack projects.
 // The rear datum stays fixed when any of the removable covers is fitted.
 export function distributionFrame(odf,doors) {
@@ -129,12 +138,7 @@ export function distributionFrame(odf,doors) {
     box(0,y,rear+28,middle,36,32,finish);
   }
   for (const side of [-1,1]) {
-    // Only the outside edges have full panels. Both inner edges open
-    // directly onto the vertical spools so cross-bay patches can pass.
-    const outside=side*(width/2-5);
-    box(outside,h/2,rear+bay.depth/2,10,h,bay.depth,finish);
-    for (let i=1;i<=5;i++)
-      box(outside-side*3,i*h/6,rear+bay.depth/2,9,29,bay.depth-36,rail);
+    bayWall(box,odf,side,side*width/2,0,rear+bay.depth/2);
     const x=side*(middle/2-10);
     box(x,h/2,rear+22,20,h,20,rail);
     for (const y of [18,h-18]) box(x,y,rear+bay.depth/2,20,35,bay.depth,rail);

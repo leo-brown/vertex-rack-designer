@@ -80,7 +80,14 @@ export function cableMeshes(routes) {
       else plug(group,p,spec);
     }
     const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
-    const segments=Math.max(32,Math.min(600,points.length*2));
+    // A long trunk can have metres of straight jacket between short bends.
+    // Sample it by length so those bends still look round at tray scale.
+    // Include each control point in the arc-length table, especially
+    // where the long straight section meets a closely sampled bend.
+    if (spec.type==='bundle') path.arcLengthDivisions=4*(points.length-1);
+    const segments=spec.type==='bundle'
+      ? Math.max(48,Math.min(1600,Math.ceil(path.getLength()/5)))
+      : Math.max(32,Math.min(600,points.length*2));
     const {normals}=path.computeFrenetFrames(segments,false);
     const radius=spec.diameter/2;
     for (const sign of spec.mode==='duplex'?[-1,1]:[0]) {

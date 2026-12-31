@@ -56,6 +56,10 @@ test('room catalogue supports no frames or several uniquely identified models',(
   const another={...frame,id:'sample',name:'Alternative',height:frame.height+50};
   checkFrames([],pitch);
   checkFrames([frame,another],pitch);
+  for (const invalid of [{wall:0},{projection:NaN},{rear:115},{front:180},{pitch:0}]) {
+    const bundleGuide={...frame.bundleGuide,...invalid};
+    assert.throws(()=>checkFrames([{...frame,bundleGuide}],pitch),/bundle guide/);
+  }
   assert.throws(()=>checkFrames([frame,frame],pitch),/model/);
   assert.throws(()=>checkFrames([{...frame,width:500}],pitch),/dimensions/);
 });
