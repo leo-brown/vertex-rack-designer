@@ -50,8 +50,13 @@ export function checkDevice(id,device) {
           device.socketFace!=='front' || outlets.x.includes(device.sockets[0]))) invalid('PDU feed');
   }
   if (device.geometry.kind==='network') {
-    const {ports,labels,rear,ledColumn}=device.geometry;
+    const {ports,labels,rear,ledColumn,portLenses,labelDensity=4,verticalLabels=[]}=device.geometry;
     if (!Array.isArray(ports) || !Array.isArray(labels) || !rear?.supply) invalid('network layout');
+    if (![4,8].includes(labelDensity) || !Array.isArray(verticalLabels) ||
+        verticalLabels.some(row=>!Array.isArray(row) || typeof row[0]!=='string' ||
+          ![row[1],row[2],row[3]].every(Number.isFinite) || row[3]<=0)) invalid('faceplate labels');
+    for (const shape of [portLenses,...ports.map(bank=>bank.portLenses)])
+      if (shape!==undefined && !['round','arrows','squares'].includes(shape)) invalid('port lenses');
     const supplies=ledColumn?.supplies;
     if (supplies && (!Array.isArray(supplies) || supplies.length!==ledColumn.labels.length ||
         supplies.some(n=>n!==null && (!Number.isInteger(n) || n<1 || n>device.sockets.length))))

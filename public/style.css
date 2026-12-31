@@ -303,7 +303,8 @@ body.loading { background:#f2f6fb }
 .traffic-flash { position:absolute; width:64px; height:64px; margin:-32px; pointer-events:none;
   background:radial-gradient(circle,#ffad1670,transparent 68%) }
 .traffic-flash::after { content:""; position:absolute; inset:22px; background:#ffad16; border-radius:50% }
-.traffic-flash.arrow::after { border-radius:0; clip-path:polygon(50% 0,100% 100%,0 100%) }
+.traffic-flash:is(.arrows,.squares)::after { border-radius:0 }
+.traffic-flash.arrows::after { clip-path:polygon(50% 0,100% 100%,0 100%) }
 @media (prefers-reduced-motion:reduce) { .traffic-flash { display:none } }
 #room-stage:has(#floor:not([hidden])) .traffic-flash { display:none }
 .workspace canvas.callouts { position:absolute; inset:0; pointer-events:none }

@@ -2,10 +2,10 @@ import {Vector3,Raycaster} from '../../vendor/three.module.js';
 
 // Project a tiny amber lens over the steady WebGL image. Only opacity
 // changes on a blink, even in a room containing millions of triangles.
-function flash(arrow) {
+function flash(shape) {
   const node=document.createElement('span');
   node.className='traffic-flash';
-  if (arrow) node.classList.add('arrow');
+  if (shape) node.classList.add(shape);
   node.setAttribute('aria-hidden','true');
   return node;
 }
@@ -69,7 +69,7 @@ export function trafficLayer(canvas,camera,subjects) {
     project,
     visible:()=>visible && !motion.matches && !document.hidden && canvas.clientWidth>0,
     add(mesh,lens) {
-      const node=flash(lens.direction);
+      const node=flash(lens.shape);
       node.hidden=true;
       canvas.after(node);
       lights.set(node,{mesh,lens});

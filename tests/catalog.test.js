@@ -21,7 +21,7 @@ test('every catalogue entry has its own file and packs without changing IDs or o
 });
 
 test('all catalogue models fit, round-trip and render with finite geometry',t=>{
-  const ctx={scale(){},translate(){},fillText(){},fillRect(){}};
+  const ctx={scale(){},translate(){},save(){},rotate(){},restore(){},fillText(){},fillRect(){}};
   globalThis.document={createElement:()=>({getContext:()=>ctx})};
   t.after(()=>{delete globalThis.document;});
   for (const [type,device] of Object.entries(devices)) {
@@ -42,6 +42,14 @@ test('catalogue rejects invalid dimensions, sockets and unsafe specification lin
   for (const invalid of [{units:1.5},{width:-1},{height:null},{depth:0},{sockets:['12']},
       {optionalSocket:NaN},{source:'javascript:void(0)'},{module:{bays:[]}}]) {
     assert.throws(()=>checkDevice('example',{...devices.blank,...invalid}),/Invalid/);
+  }
+});
+
+test('network faceplates validate lens shapes and vertical labels before rendering',()=>{
+  const model=devices.router;
+  for (const extra of [{portLenses:'unknown'},{ports:[{...model.geometry.ports[0],portLenses:'bad'}]},
+    {verticalLabels:[['ETH',0]]},{labelDensity:-1}]) {
+    assert.throws(()=>checkDevice('router',{...model,geometry:{...model.geometry,...extra}}),/Invalid/);
   }
 });
 

@@ -12,6 +12,7 @@
   "units": 1,
   "geometry": {
     "kind": "network",
+    "labelDensity": 8,
     "portLenses": "arrows",
     "body": "#d9dce0",
     "face": "#e6e7e9",
@@ -20,19 +21,28 @@
     "ports": [
       {"kind": "optic", "interface": "QSFP28", "speed": "100G", "x": [-197, -171], "y": -9, "width": 20, "labels": [1, 2]},
       {"kind": "stack", "interface": "SFP28", "x": [-144, -122.5, -101, -79.5, -58, -36.5], "y": 7, "width": 14},
-      {"kind": "RJ45", "interface": "console", "x": [-9], "y": 7, "width": 15, "labels": ["CONSOLE"], "labelY": 16},
-      {"kind": "RJ45", "interface": "MGMT", "x": [-9], "y": -7, "width": 15, "labels": ["MGMT"], "labelY": 16}
+      {"kind": "RJ45", "interface": "console", "x": [-9], "y": 7, "width": 15},
+      {"kind": "RJ45", "interface": "MGMT", "x": [-9], "y": -7, "width": 15}
     ],
     "vents": "chevrons",
     "reset": [5, -8],
-    "labels": [["$brand", 185, 6, 9, true], ["$model", 181, -3, 3.5]],
+    "verticalLabels": [["CONSOLE", -19.8, 7, 2.05], ["ETH / BOOT", -19.8, -7, 2.05]],
+    "labels": [
+      ["MGMT", -9, -17, 2.25],
+      ["RESET", 19.5, -13, 2.45],
+      ["$brand", 185, 6, 9, true],
+      ["$model", 181, -3, 3.5]
+    ],
+    "ruleColor": "#68717c",
+    "rules": [[4.9,10.9,0.2,2.2],[5,12.9,9.3,0.2]],
     "rear": {"fans": "round-tray", "centres": [-29, 40, 108, 176], "supply": "perforated", "bail": true, "labelY": 17},
     "ledColumn": {
       "supplies": [null, null, 2, 1],
       "x": 12,
       "y": 7,
-      "labelX": 22,
-      "font": 2.8,
+      "labelX": 15.5,
+      "align": "left",
+      "font": 2.45,
       "radius": 1.6,
       "z": 0.7,
       "colors": ["#4fa993", "#9b575a", "#536273", "#5b99c9"],

@@ -202,16 +202,40 @@ test('open manager has two columns of through holes and the narrow door is close
   }
 });
 
-test('fibre CCR2004 has twelve SFP+ labels, two 25G cages and two power inlets',()=>{
-  const labels=[];
-  globalThis.document={createElement:()=>({getContext:()=>({scale(){},translate(){},fillText(t){labels.push(t);}})})};
-  try {
-    const model=equipment('ccr2004Fibre');
-    assert.equal(labels.filter(text=>/^SFP\+ /.test(text)).length,12);
-    assert.equal(labels.filter(text=>/^25G /.test(text)).length,2);
-    const sockets=model.children.filter(mesh=>mesh.name==='IEC C14');
-    assert.deepEqual(sockets.map(mesh=>mesh.position.x),[190,110]);
-  } finally { delete globalThis.document; }
+// Record the same printing commands that go into the faceplate texture.
+function faceplate(type) {
+  const marks=[],rules=[];
+  let angle=0;
+  const ctx={
+    scale(){},translate(){},save(){},restore(){angle=0;},rotate(a){angle=a;},
+    fillText(name,x,y){marks.push({name,x,y,angle});},
+    fillRect(...rule){rules.push(rule);}
+  };
+  globalThis.document={createElement:()=>({getContext:()=>ctx})};
+  try { return {model:equipment(type),marks,rules}; }
+  finally { delete globalThis.document; }
+}
+
+test('fibre CCR2004 has twelve labelled SFP+ ports, a 25G pair and separate reset and boot legends',()=>{
+  const {model,marks}=faceplate('ccr2004Fibre');
+  const labels=marks.map(mark=>mark.name);
+  for (const pattern of [/^SFP\+ /,/^ACT$/,/^10G$/]) {
+    assert.equal(labels.filter(text=>pattern.test(text)).length,12);
+  }
+  for (const label of ['1▼','2▲','25G SFP28','◀ CONSOLE','MGMT/BOOT','RESET']) assert.ok(labels.includes(label));
+  const sockets=model.children.filter(mesh=>mesh.name==='IEC C14');
+  assert.deepEqual(sockets.map(mesh=>mesh.position.x),[190,110]);
+});
+
+test('CCR2216 prints vertical jack legends and a horizontal reset leader below the power lamps',()=>{
+  const {marks,rules}=faceplate('router');
+  const legend=name=>marks.find(mark=>mark.name===name);
+  assert.deepEqual(marks.filter(m=>m.angle===-Math.PI/2).map(m=>m.name),['CONSOLE','ETH / BOOT']);
+  assert.equal(legend('MGMT').x,-9);
+  assert.ok(legend('MGMT').y>14);
+  assert.ok(legend('RESET').y>legend('PWR 1').y);
+  assert.equal(legend('RESET').angle,0);
+  assert.ok(rules.some(([x,y,w,h])=>x===5 && w>h && Math.abs(y-legend('RESET').y)<.5));
 });
 
 test('a catalogue entry defines a new cable manager for layout and rendering',t=>{

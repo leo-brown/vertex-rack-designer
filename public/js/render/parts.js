@@ -69,12 +69,12 @@ function builder() {
 }
 
 // Paint millimetre-scaled markings onto a transparent faceplate layer.
-function labels(group, z, rear, color, paint, height=48) {
+function labels(group, z, rear, color, paint, height=48, density=4) {
   const canvas = document.createElement('canvas');
-  canvas.width = 2048;
-  canvas.height = 4*height;
+  canvas.width = 512*density;
+  canvas.height = density*height;
   const ctx = canvas.getContext('2d');
-  ctx.scale(4,4);
+  ctx.scale(density,density);
   ctx.translate(256,height/2);
   ctx.fillStyle = color;
   ctx.textAlign = 'center';

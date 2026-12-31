@@ -134,7 +134,7 @@ test('a replacement source updates a single PSU and activity without rebuilding 
   links.dispose();
 });
 
-test('both MikroTik arrows point to their own socket and other lenses stay round',()=>{
+test('MikroTik arrows point to their own socket and CCR2004 SFP+ lamps are square',()=>{
   for (const {geometry:g,brand,model} of Object.values(devices)) {
     if (g.kind!=='network') continue;
     const lenses=indicatorLayout(g);
@@ -144,12 +144,16 @@ test('both MikroTik arrows point to their own socket and other lenses stay round
     if (brand!=='MikroTik') continue;
     networkPorts(g,(bank,port,title,x,y)=>{
       for (const lens of lenses.filter(l=>l.bank===bank && l.port===port)) {
-        assert.equal(lens.direction,Math.sign(y-lens.y),model+' '+title);
+        const square=model.startsWith('CCR2004') && bank==='SFP+';
+        assert.equal(lens.shape,square?'squares':'arrows',model+' '+title);
+        assert.equal(lens.direction,square?0:Math.sign(y-lens.y),model+' '+title);
       }
     });
   }
   const stack=indicatorLayout(devices.router.geometry).filter(l=>l.bank==='SFP28' && l.port<=2);
   assert.deepEqual(stack.map(l=>l.direction),[-1,-1,1,1]);
+  const pair=indicatorLayout(devices.ccr2004Fibre.geometry).filter(l=>l.bank==='SFP28').sort((a,b)=>a.x-b.x);
+  assert.deepEqual(pair.map(l=>[l.port,l.direction]),[[1,-1],[2,1],[1,-1],[2,1]]);
 });
 
 test('12 flashes per second uses 24 samples with dark intervals between flashes',()=>{

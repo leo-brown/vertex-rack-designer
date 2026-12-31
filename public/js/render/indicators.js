@@ -24,18 +24,20 @@ export function indicatorLayout(g) {
       return;
     }
     if (row.lights===false) return;
-    // Stacked ports share the narrow strip between cages. The lower
-    // port owns the left pair, the upper port the right pair.
+    // A stack can group lamps by socket or interleave the two rows.
+    // A bank can also override the default shape on mixed faceplates.
     const stacked=row.kind==='stack' || (row.kind==='optic' &&
       g.ports.some(other=>other!==row && other.kind==='optic' && other.y===-y && other.x.includes(x)));
-    const direction=g.portLenses==='arrows'?Math.sign(y):0;
-    const centre=x+(stacked?Math.sign(y)*3.3:0);
+    const shape=row.portLenses??g.portLenses??'round';
+    const direction=shape==='arrows'?Math.sign(y):0;
+    const alternate=stacked && g.stackLights==='alternating';
+    const centre=x+(stacked?Math.sign(y)*(alternate?1.5:3.3):0);
     const labelled=row.kind==='SFP+';
-    const spacing=stacked?1.45:labelled?5:2.9;
+    const spacing=stacked?(alternate?3:1.45):labelled?5:2.9;
     const r=stacked?1:labelled?row.indicatorSize/2:1.4;
     for (const side of [-1,1]) {
       const kind=side===(labelled?1:-1)?'link':'activity';
-      lenses.push({bank,port,kind,direction,x:centre+side*spacing,y:0,z:stacked?4.2:1.2,r});
+      lenses.push({bank,port,kind,shape,direction,x:centre+side*spacing,y:0,z:stacked?4.2:1.2,r});
     }
   });
   layouts.set(g,lenses);
@@ -44,13 +46,12 @@ export function indicatorLayout(g) {
 
 // The core fills the physical lens. The surrounding halo fades to zero
 // without needing a point light or a bloom pass for each port.
-function glowMaterial(arrow) {
+function glowMaterial(inside) {
   const size=128,rgba=new Uint8Array(size*size*4).fill(255);
   for (let y=0;y<size;y++) for (let x=0;x<size;x++) {
     const u=(2*x+1)/size-1,v=(2*y+1)/size-1;
     const r=Math.hypot(u,v);
-    const inside=arrow?v>=-.3 && 2*Math.abs(u)+v<=.3:r<=.3;
-    const alpha=inside?1:Math.max(0,1-r)**3*.65;
+    const alpha=inside(u,v,r)?1:Math.max(0,1-r)**3*.65;
     rgba[(y*size+x)*4+3]=Math.round(255*alpha);
   }
   const map=new T.DataTexture(rgba,size,size);
@@ -61,7 +62,12 @@ function glowMaterial(arrow) {
   return new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,toneMapped:false});
 }
 
-const plane=new T.PlaneGeometry(),round=glowMaterial(false),arrow=glowMaterial(true);
+const plane=new T.PlaneGeometry();
+const glows={
+  round:glowMaterial((u,v,r)=>r<=.3),
+  arrows:glowMaterial((u,v)=>v>=-.3 && 2*Math.abs(u)+v<=.3),
+  squares:glowMaterial((u,v)=>Math.max(Math.abs(u),Math.abs(v))<=.3)
+};
 const blue=new T.Color(0x009dff),green=new T.Color(0x00f573);
 
 // Batch like lenses together. The cached device geometry stays dark so
@@ -83,7 +89,7 @@ function template(g) {
   if (templates.has(g)) return templates.get(g);
   const ports=new Map(),power=[],counts=new Map();
   for (const lens of indicatorLayout(g)) {
-    const material=lens.direction?arrow:round;
+    const material=glows[lens.shape??'round'];
     const id=lens.bank+':'+lens.port;
     if (!lens.supply && !ports.has(id)) ports.set(id,{});
     if (lens.kind==='combined' || lens.kind==='activity') ports.get(id).activity=lens;

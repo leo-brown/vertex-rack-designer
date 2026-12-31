@@ -167,8 +167,9 @@ function front(b,device) {
     const [x,y,r=2,z=0.6]=reset;
     disk(x,y,z,r,1,black);
   }
-  for (const {x,y,z,r,direction} of indicatorLayout(device.geometry)) {
-    if (direction) b.add(arrow,0x344354,x,y,z-.45,2*r,2*r,.9,direction<0?Math.PI:0);
+  for (const {x,y,z,r,shape,direction} of indicatorLayout(device.geometry)) {
+    if (shape==='squares') box(x,y,z-.45,2*r,2*r,.9,black);
+    else if (direction) b.add(arrow,0x344354,x,y,z-.45,2*r,2*r,.9,direction<0?Math.PI:0);
     else disk(x,y,z-.45,r,.9,0x344354);
   }
   if (device.status) {
@@ -189,10 +190,9 @@ function front(b,device) {
     }
   }
   if (ledColumn) {
-    const {x,y,z,radius,depth=2*z,colors,labelX,font}=ledColumn;
+    const {x,y,z,radius,depth=2*z,colors}=ledColumn;
     ledColumn.labels.forEach((name,i)=>{
       if (!ledColumn.supplies?.[i]) disk(x,y-i*5,z,radius,depth,colors[i]);
-      markings.push([name,labelX,y-i*5,font]);
     });
   }
   labels(group,0.25,false,ink,(text,ctx)=>{
@@ -201,10 +201,23 @@ function front(b,device) {
       const value=label==='$model'?device.model:label==='$brand'?device.brand:label;
       text(value,...args);
     }
+    if (ledColumn) {
+      const {labels,labelX,y,font,align='center'}=ledColumn;
+      ctx.textAlign=align;
+      labels.forEach((name,i)=>text(name,labelX,y-i*5,font));
+      ctx.textAlign='center';
+    }
+    // Side legends read upwards. Keep their centres in faceplate coordinates.
+    if (device.geometry.verticalLabels) {
+      ctx.save();
+      ctx.rotate(-Math.PI/2);
+      for (const [name,x,y,size] of device.geometry.verticalLabels) text(name,y,-x,size);
+      ctx.restore();
+    }
     if (display) trafficScreen(ctx,text,display);
     ctx.fillStyle=device.geometry.ruleColor??'#bcc2ca';
     for (const rule of rules ?? []) ctx.fillRect(...rule);
-  });
+  },48,device.geometry.labelDensity);
 }
 
 // Associate the removable supply and its LED with the same socket index.

@@ -126,7 +126,7 @@ Select a chassis and open **Device settings → Edit all trays** to set tray lab
 
 In the 3D room and the rack’s Colour view, blue power lamps show each fitted router supply. The simulator powers both supplies on dual-supply models even before you add power cables. A connected optical port shows a steady green link and intermittent amber traffic. On equipment with a single lens per port, the lens flashes amber during traffic. Hiding cables leaves the link lights on. Passive panels and spare ports stay dark.
 
-On MikroTik models, each pair of arrows points towards its socket. Simulated traffic flashes independently at about 12 Hz. Flashes pause while you move the camera and stay off when your system requests reduced motion. Power and link lights remain visible.
+On MikroTik models, arrows point towards the corresponding socket. The CCR2004 uses square ACT and 10G lamps above its SFP+ ports. Simulated traffic flashes independently at about 12 Hz. Flashes pause while you move the camera and stay off when your system requests reduced motion. Power and link lights remain visible.
 
 [Device state](public/js/core/device-state.js) lives in memory, separate from the saved design. The default source derives links from the connected endpoints and simulates activity. No live polling takes place. To use a different feed, supply a function to [monitorIndicators](public/js/render/indicators.js) that receives the store, mounted devices and resolved links. Publish a complete snapshot for each device GUID whenever its readings change. For example, this shows PSU 1 on, PSU 2 off and traffic on the second 100G port.
 
@@ -143,7 +143,9 @@ The first array entry represents PSU 1. Port numbers start at one within each ba
 
 The [catalogue index](public/models/index.json) lists rack equipment under `devices` and room frames under `frame.distributionFrames`. Each model has a JSON file with a stable ID or index key. Keep site names, actual installations and layout backups outside the catalogue.
 
-The browser generates 3D meshes from those files. For example, a device with `geometry.kind` set to `network` goes through [models.js](public/js/render/models.js) to [network.js](public/js/render/network.js). That renderer uses [parts.js](public/js/render/parts.js) to build the case, ports and rear hardware. There is no separate mesh to download. Set `geometry.portLenses` to `"arrows"` for directional optical indicators. The default lens is round.
+The browser generates 3D meshes from those files. For example, a device with `geometry.kind` set to `network` goes through [models.js](public/js/render/models.js) to [network.js](public/js/render/network.js). That renderer uses [parts.js](public/js/render/parts.js) to build the case, ports and rear hardware. There is no separate mesh to download.
+
+Set `geometry.portLenses` to `"round"` (the default), `"arrows"` or `"squares"`. Individual port banks can override `portLenses`. Use `geometry.verticalLabels` for legends that read upwards, with each entry in the form `[text, x, y, fontSize]` in millimetres.
 
 To add a model using an existing shape, copy a similar file into the manufacturer’s folder, edit the dimensions and geometry, register it in the index and run `npm test`. Keep IDs stable when renaming or moving files.
 
