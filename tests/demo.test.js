@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {demoLibrary} from '../public/js/demo/library.js';
 import assert from 'node:assert/strict';
 import {checkDemo,duration,sample,shot} from '../public/js/core/demo.js';
 
@@ -48,4 +49,44 @@ test('Only shared traces persist during a pan, with endpoint text on arrival',()
   assert.equal(sample(demo.shots,4).highlights[0].label,'Last');
   demo.shots[0].highlights[0].end=2;
   assert.throws(()=>checkDemo(demo));
+});
+
+test('the room demo list ignores slow responses and does not load drafts to list titles',async()=>{
+  const calls=[],lists=[];
+  const server=data=>new Promise(resolve=>calls.push({data,resolve}));
+  const room={};
+  const request=demoLibrary(server,0,room,demos=>lists.push(demos));
+  await request({action:'demoList'});
+  assert.equal(calls.length,0);
+  room.guid='room-a';
+  const old=request({action:'demoList'}),next=request({action:'demoList'});
+  const demos=[{guid:'tour',title:'Walkthrough'}];
+  calls[1].resolve({demos});
+  await next;
+  calls[0].resolve({demos:[]});
+  await old;
+  assert.deepEqual(lists,[[],demos]);
+  assert.equal(calls.length,2);
+  assert.deepEqual(calls[0].data,{room:'room-a',action:'demoList'});
+});
+
+test('the room list and studio share existing browser drafts scoped to one room',async t=>{
+  const storage={'vertex-demo:1:a':JSON.stringify(tour()),'vertex-demo:2:b':JSON.stringify(tour())};
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+    ...storage,getItem(key){return this[key];},removeItem(key){delete this[key];}
+  }});
+  t.after(()=>{
+    if (previous) Object.defineProperty(globalThis,'localStorage',previous);
+    else delete globalThis.localStorage;
+  });
+  let rows;
+  const request=demoLibrary(null,1,{},demos=>rows=demos);
+  await request({action:'demoList'});
+  assert.deepEqual(rows,[{guid:'a',title:'Tour'}]);
+  assert.deepEqual((await request({action:'demoLoad',id:'a'})).demo,tour());
+  await request({action:'demoDelete',id:'a'});
+  await request({action:'demoList'});
+  assert.deepEqual(rows,[]);
+  await assert.rejects(request({action:'demoLoad',id:'b'}),/no longer available/);
 });

@@ -107,7 +107,8 @@ function surface(guest) {
     root.classList.toggle('running',active);
     play.textContent=saving?'Cancel export':active?'Pause':'Play demo';
     seek.disabled=saving;
-    for (const el of root.querySelectorAll('.film-panel,.film-heading,.film-edit')) el.inert=active;
+    if (!root.classList.contains('cinema'))
+      for (const el of root.querySelectorAll('.film-panel,.film-heading,.film-edit')) el.inert=active;
     if (saving) message('Recording in real time. Keep this tab visible.');
     else if (!active) message('');
   }
@@ -138,7 +139,7 @@ function surface(guest) {
       if (cancelled) message('Export cancelled because the tab was hidden.');
     }
   });
-  studio={root,view,panel,message,jump,transport,update,fullscreen,
+  studio={root,view,panel,message,jump,transport,update,fullscreen,start,
     load(next) {demo=checkDemo(next);jump(0);}
   };
   return studio;
@@ -168,28 +169,43 @@ export async function openDemo() {
   }
 }
 
-// Static installations can still save private drafts and download videos.
-function localDrafts(index) {
-  const key='vertex-demo:'+index+':';
-  return async ({action,id,demo})=>{
-    if (action==='demoList') return {demos:Object.keys(localStorage).filter(k=>k.startsWith(key))
-      .map(k=>({guid:k.slice(key.length),title:JSON.parse(localStorage[k]).title}))};
-    if (action==='demoLoad') return {id,demo:JSON.parse(localStorage[key+id])};
-    if (action==='demoDelete') return localStorage.removeItem(key+id);
-    id??=crypto.randomUUID();
-    localStorage.setItem(key+id,JSON.stringify(demo));
-    return {id};
-  };
+// Play the latest private draft against the current room. Public links
+// continue to use their own snapshot and never enter this dialog.
+export function previewDemo(room,racks,links,demo) {
+  const ui=surface(false);
+  const {root,view,transport}=ui;
+  if (root.open) return;
+  checkDemo(demo);
+  root.classList.add('cinema');
+  $('film-title').textContent=demo.title;
+  const done=$('film-close');
+  done.setAttribute('aria-label','Close demo');
+  function close() {
+    transport.stop();
+    ui.fullscreen(false);
+    root.close();
+    root.classList.remove('cinema');
+    $('film-title').textContent='Room demo';
+    done.setAttribute('aria-label','Close editor');
+    transport.bind([]);
+    view.clear();
+  }
+  done.onclick=close;
+  root.oncancel=e=>{e.preventDefault();close();};
+  root.showModal();
+  transport.bind(links);
+  view.draw(room,racks,-1,true,false,true,links);
+  ui.load(demo);
+  ui.start();
 }
 
-export async function editDemo(room,racks,links,initial,server,index) {
+export async function editDemo(room,racks,links,initial,{request,server,record:saved}) {
   const ui=surface(false);
   const {root,view,panel,message,jump,transport,update}=ui;
   if (root.open) return;
   const list=$('film-list'),name=$('film-name'),shots=$('film-shots');
-  const request=server || localDrafts(index);
   let demo,chosen,dirty=false,busy=false,meta,recorder;
-  const ask=(action,params={})=>request({...meta,action,room:room.guid,...params});
+  const ask=(action,params={})=>request({...meta,action,...params});
   const current=()=>demo.shots[chosen];
   const changed=()=>{ dirty=true;$('film-save').textContent='Save demo';message(''); };
   const discard=()=>!dirty || confirm('Discard unsaved demo changes?');
@@ -455,6 +471,8 @@ export async function editDemo(room,racks,links,initial,server,index) {
   root.oncancel=e=>{e.preventDefault();close();};
   root.showModal();
   view.draw(room,racks,-1,true,false,true,links);
-  fresh();
+  if (!initial) { view.fit();initial=view.pose(); }
+  if (saved) load(saved);
+  else fresh();
   await task(refresh)();
 }

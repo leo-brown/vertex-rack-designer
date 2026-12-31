@@ -83,6 +83,8 @@ Choose **New room** in Projects and enter the floor dimensions and ceiling heigh
 
 ### Create a room demo
 
+Open **Demos** in the room sidebar to **Play** or **Edit** a saved demo. Play shows the latest saved draft with the current room. Public links keep their published snapshot until you republish.
+
 In **3D** or **Aisle**, choose **Create demo** to capture the opening camera position. The editor shows the 16:9 frame viewers will see. Drag to orbit, right-drag to pan and scroll to zoom. Use **+ Capture view** for each destination. Select a shot to change its caption, sound or timing, or choose **Replace view** to adjust the framing.
 
 Open **Cable highlights** to trace up to four connections on a shot. Choose the end to label and edit its text. Leave the text blank for a line alone. Highlight the same cable on consecutive shots to keep the trace visible during the pan.

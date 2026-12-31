@@ -330,6 +330,12 @@ button.connection strong { color:var(--blue) }
 .right details[open] { padding-bottom:16px }
 .right details[open] > summary,.right summary:hover { color:var(--blue) }
 .right summary small { display:block; font-size:12px; font-weight:450; color:var(--muted); margin-top:3px }
+#demo-summary { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#room-demos[open]:has(#demo-rows strong) #demo-summary { display:none }
+#demo-rows { display:grid; gap:8px; max-height:35vh; overflow:auto; margin-bottom:8px }
+#demo-rows > div { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:10px; align-items:center;
+  padding:10px; border-radius:8px; background:#f1f6fc; font-size:13px; overflow-wrap:anywhere }
+#demo-rows button:not(.link) { padding:6px 10px; color:var(--blue) }
 .right details details,#inspection details { border-top:1px solid var(--line); margin-top:8px }
 .right details details summary,#inspection summary { font-size:13px; padding-bottom:8px }
 #inspection details { margin:6px 0 12px }
@@ -632,6 +638,8 @@ body.viewer { display:flex; flex-direction:column; height:100dvh }
 #demo.recording :is(button:not(#film-record),input,select) { opacity:.5 }
 #demo.recording #film-record { background:#b82c3b; color:white }
 #demo.cinema { width:100vw; height:100dvh }
+#demo.cinema :is(.film-panel,.film-edit,#film-list,#film-name,#film-save) { display:none }
+#demo.cinema #film-close { margin-left:auto }
 #demo.cinema .film-body { grid-template-columns:1fr }
 #demo.cinema .picture { pointer-events:none }
 #demo .screen.full-screen { position:fixed; z-index:20; inset:0 }

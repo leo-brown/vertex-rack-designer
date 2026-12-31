@@ -1,3 +1,4 @@
+import {setupRoomDemos} from '../demo/library.js';
 import {visibleTypes} from '../cable-filter.js';
 import {portLinker} from './port-link.js';
 import {roomRoutes} from '../core/routes.js';
@@ -92,6 +93,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
 
   // Preserve at most one scene while the linked rack editor is open.
   function close(returnId) {
+    demos.close();
     linker.cancel();
     trace.close();
     if (dirty || returnId!==current+1) {
@@ -114,6 +116,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
       dirty=true;
     }
     current=i;
+    demos.open(i,room());
     selected=Number.isInteger(selection) && rooms[i].places[selection]?selection:-1;
     racks=rackMap();
     $('gallery').hidden=$('new-room').hidden=$('paste-layout').hidden=true;
@@ -186,15 +189,24 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
   $('room-table').onclick=()=>changeView('connections');
   grid.onclick=labels.onclick=()=>{paint();changed();};
   $('room-fit').onclick=()=>view.fit(mode);
-  $('room-demo').onclick=async()=>{
+  // A plan has no perspective camera. Let the studio fit the room in
+  // that case, without changing the view the user will return to.
+  let openingDemo=0;
+  const demos=setupRoomDemos(demo,async(request,id,play)=>{
     linker.cancel();
     trace.close();
+    status('');
+    const ticket=++openingDemo;
+    const ready=()=>ticket===openingDemo && demos.current(request) && active() && !inTable();
     try {
-      const {editDemo}=await import('../demo/studio.js');
-      if (active() && !isPlan() && !inTable())
-        await editDemo(room(),racks,links,view.pose(),demo,current);
-    } catch (err) { status(err.message); }
-  };
+      const [studio,record]=await Promise.all([
+        import('../demo/studio.js'),id && request({action:'demoLoad',id})
+      ]);
+      if (!ready()) return;
+      if (play) studio.previewDemo(room(),racks,links,record.demo);
+      else await studio.editDemo(room(),racks,links,isPlan()?null:view?.pose(),{request,server:!!demo,record});
+    } catch (err) { if (ready()) status(err.message); }
+  });
   // Synchronise the inspector and highlight without rebuilding the plan.
   function select(index) {
     linker.cancel();
