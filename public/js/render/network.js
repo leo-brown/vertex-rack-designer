@@ -2,6 +2,11 @@ import {indicatorLayout} from './indicators.js';
 import * as THREE from '../../vendor/three.module.js';
 import {black,metal,dark,material,cylinder,ventHole,ears,labels,powerInlet} from './parts.js';
 
+// One unit prism, centred on the lens and pointing up in faceplate space.
+const arrow=new THREE.CylinderGeometry(.5,.5,1,3).rotateX(-Math.PI/2);
+arrow.center();
+arrow.scale(1/Math.sqrt(.75),1/.75,1);
+
 const handle = new THREE.CylinderGeometry(1.65,1.65,Math.hypot(18,28),20);
 const statusLights = {
   off: new THREE.MeshBasicMaterial({color:0x17212c}),
@@ -63,11 +68,9 @@ function portBank({box,disk},bank,markings) {
         markings.push([String(i+1),x,-16,2.8]);
         break;
       case 'SFP+': {
-        const size=bank.indicatorSize;
         cage(x,y,width);
         markings.push(['SFP+ '+(i+1),x,-18,bank.font]);
         for (const side of [-1,1]) {
-          box(x+side*5,0,0.5,size,size,1,dark);
           markings.push([side<0?'ACT':'10G',x+side*5,4,bank.indicatorFont]);
         }
         break;
@@ -164,7 +167,10 @@ function front(b,device) {
     const [x,y,r=2,z=0.6]=reset;
     disk(x,y,z,r,1,black);
   }
-  for (const {x,y,z,r} of indicatorLayout(device.geometry)) disk(x,y,z-.45,r,.9,0x344354);
+  for (const {x,y,z,r,direction} of indicatorLayout(device.geometry)) {
+    if (direction) b.add(arrow,0x344354,x,y,z-.45,2*r,2*r,.9,direction<0?Math.PI:0);
+    else disk(x,y,z-.45,r,.9,0x344354);
+  }
   if (device.status) {
     const {x,y,name,default:mode}=device.status;
     disk(x,y,0.3,2.55,0.5,black);

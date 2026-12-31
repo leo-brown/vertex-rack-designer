@@ -28,101 +28,150 @@ export function indicatorLayout(g) {
     // port owns the left pair, the upper port the right pair.
     const stacked=row.kind==='stack' || (row.kind==='optic' &&
       g.ports.some(other=>other!==row && other.kind==='optic' && other.y===-y && other.x.includes(x)));
+    const direction=g.portLenses==='arrows'?Math.sign(y):0;
     const centre=x+(stacked?Math.sign(y)*3.3:0);
     const labelled=row.kind==='SFP+';
     const spacing=stacked?1.45:labelled?5:2.9;
     const r=stacked?1:labelled?row.indicatorSize/2:1.4;
     for (const side of [-1,1]) {
       const kind=side===(labelled?1:-1)?'link':'activity';
-      lenses.push({bank,port,kind,x:centre+side*spacing,y:0,z:stacked?4.2:1.2,r});
+      lenses.push({bank,port,kind,direction,x:centre+side*spacing,y:0,z:stacked?4.2:1.2,r});
     }
   });
   layouts.set(g,lenses);
   return lenses;
 }
 
-// A soft, unlit disc reads as a tiny luminous lens without creating a
-// Three.js point light or a post-processing pass for every port.
-function lensTexture() {
-  const size=64,rgba=new Uint8Array(size*size*4).fill(255);
+// The core fills the physical lens. The surrounding halo fades to zero
+// without needing a point light or a bloom pass for each port.
+function glowMaterial(arrow) {
+  const size=128,rgba=new Uint8Array(size*size*4).fill(255);
   for (let y=0;y<size;y++) for (let x=0;x<size;x++) {
-    const r=Math.hypot(x+.5-size/2,y+.5-size/2)/(size/2);
-    const alpha=r<.3?1:Math.max(0,1-r)**3;
+    const u=(2*x+1)/size-1,v=(2*y+1)/size-1;
+    const r=Math.hypot(u,v);
+    const inside=arrow?v>=-.3 && 2*Math.abs(u)+v<=.3:r<=.3;
+    const alpha=inside?1:Math.max(0,1-r)**3*.65;
     rgba[(y*size+x)*4+3]=Math.round(255*alpha);
   }
-  const texture=new T.DataTexture(rgba,size,size);
-  texture.magFilter=T.LinearFilter;
-  texture.minFilter=T.LinearMipmapLinearFilter;
-  texture.generateMipmaps=true;
-  texture.needsUpdate=true;
-  return texture;
+  const map=new T.DataTexture(rgba,size,size);
+  map.magFilter=T.LinearFilter;
+  map.minFilter=T.LinearMipmapLinearFilter;
+  map.generateMipmaps=true;
+  map.needsUpdate=true;
+  return new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,toneMapped:false});
 }
 
-const plane=new T.PlaneGeometry();
-const glow=new T.MeshBasicMaterial({map:lensTexture(),transparent:true,depthWrite:false,toneMapped:false});
-const blue=new T.Color(0x009dff),green=new T.Color(0x00f573),amber=new T.Color(0xffad16);
+const plane=new T.PlaneGeometry(),round=glowMaterial(false),arrow=glowMaterial(true);
+const blue=new T.Color(0x009dff),green=new T.Color(0x00f573);
 
-// Resolve one physical lamp from the latest device snapshot.
-function colour(lens,state) {
-  if (lens.supply) return state.supplies[lens.supply-1]?blue:null;
-  const port=state.ports.find(p=>p.bank===lens.bank && p.port===lens.port);
-  if (!port?.link) return;
-  if (lens.kind==='activity') return port.activity?amber:null;
-  return lens.kind==='combined' && port.activity?amber:green;
-}
-
-// Keep all lit lenses in one draw call per device. The cached chassis
-// contains only dark lenses, so two identical routers can differ.
-export function attachIndicators(object,item) {
-  const lenses=indicatorLayout(deviceFor(item).geometry);
-  const mesh=new T.InstancedMesh(plane,glow,lenses.length);
+// Batch like lenses together. The cached device geometry stays dark so
+// identical devices can have different power and link states.
+function batch(object,material,count) {
+  const mesh=new T.InstancedMesh(plane,material,count);
   mesh.name='Device LEDs';
   mesh.count=0;
-  // Active instances change position as ports light up. A cached sphere
-  // computed from the first subset can cull later lamps at close zoom.
   mesh.frustumCulled=false;
   mesh.raycast=()=>{};
   object.add(mesh);
-  const matrix=new T.Matrix4();
+  return mesh;
+}
+
+// Compile each catalogue layout once. Mounted devices share lens matrices
+// and port addresses, but keep separate instance buffers and live states.
+const templates=new WeakMap();
+function template(g) {
+  if (templates.has(g)) return templates.get(g);
+  const ports=new Map(),power=[],counts=new Map();
+  for (const lens of indicatorLayout(g)) {
+    const material=lens.direction?arrow:round;
+    const id=lens.bank+':'+lens.port;
+    if (!lens.supply && !ports.has(id)) ports.set(id,{});
+    if (lens.kind==='combined' || lens.kind==='activity') ports.get(id).activity=lens;
+    if (lens.kind==='activity') continue;
+    const scale=7*lens.r;
+    const matrix=new T.Matrix4().makeRotationZ(lens.direction<0?Math.PI:0);
+    matrix.scale(new T.Vector3(scale,scale,1)).setPosition(lens.x,lens.y,lens.z+.08);
+    counts.set(material,(counts.get(material)??0)+1);
+    if (lens.supply) power.push({material,matrix,supply:lens.supply});
+    else ports.get(id).link={material,matrix};
+  }
+  const result={ports,power,counts};
+  templates.set(g,result);
+  return result;
+}
+
+// Activity-only samples do not invalidate the steady WebGL image.
+function sameLights(last,{supplies,ports}) {
+  return last && supplies.length===last.supplies.length && supplies.every((v,i)=>v===last.supplies[i]) &&
+    ports.length===last.ports.length && ports.every(({bank,port,link},i)=>{
+      const p=last.ports[i];
+      return bank===p.bank && port===p.port && link===p.link;
+    });
+}
+
+// Bind the source's port order to the mounted lenses when links change.
+// A tick then only touches traffic indicators whose state changed.
+function attachIndicators(object,item,traffic) {
+  const {ports,power,counts}=template(deviceFor(item).geometry);
+  const batches=new Map(),active=[];
+  for (const [material,count] of counts) batches.set(material,batch(object,material,count));
+  let last;
+
+  function illuminate({material,matrix},colour) {
+    const mesh=batches.get(material);
+    mesh.setMatrixAt(mesh.count,matrix);
+    mesh.setColorAt(mesh.count++,colour);
+    return mesh;
+  }
+
   return state=>{
-    mesh.count=0;
-    if (!state.supplies.some(Boolean)) return mesh.visible;
-    for (const lens of lenses) {
-      const tint=colour(lens,state);
-      if (!tint) continue;
-      const {x,y,z,r}=lens;
-      matrix.makeScale(7*r,7*r,1).setPosition(x,y,z+.08);
-      mesh.setMatrixAt(mesh.count,matrix);
-      mesh.setColorAt(mesh.count++,tint);
+    const {supplies,ports:updates}=state;
+    const changed=!sameLights(last,state);
+    if (changed) {
+      for (const mesh of batches.values()) mesh.count=0;
+      for (const {light} of active) traffic.remove(light);
+      active.length=0;
+      for (const light of power) if (supplies[light.supply-1]) illuminate(light,blue);
+      if (supplies.some(Boolean)) updates.forEach(({bank,port,link},i)=>{
+        const pair=ports.get(bank+':'+port);
+        if (!link || !pair) return;
+        const mesh=illuminate(pair.link,green);
+        const light=traffic.add(mesh,pair.activity);
+        active.push({light,i});
+      });
+      for (const mesh of batches.values()) {
+        mesh.instanceMatrix.needsUpdate=true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate=true;
+      }
     }
-    mesh.instanceMatrix.needsUpdate=true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate=true;
-    return mesh.visible;
+    for (const {light,i} of active) {
+      if (changed || updates[i].activity!==last.ports[i].activity) traffic.set(light,updates[i].activity);
+    }
+    last=state;
+    return changed && object.visible;
   };
 }
 
 // Bind a feed to one active scene. A redraw releases the old subscription
 // before its device meshes are disposed. Hidden views do no traffic work.
-export function monitorIndicators(canvas,render,source=simulatedDevices) {
+export function monitorIndicators(render,traffic,source=simulatedDevices) {
   const lamps=new Map();
   let stop;
   return {
     add(object,item) {
       if (deviceFor(item).geometry.kind==='network')
-        lamps.set(deviceKey(item),{item,object,paint:attachIndicators(object,item)});
+        lamps.set(deviceKey(item),{item,paint:attachIndicators(object,item,traffic)});
     },
     start(links) {
       stop?.();
       const store=deviceStore();
       const unsubscribe=store.subscribe((key,state)=>{
-        const lamp=lamps.get(key);
-        if (!lamp) return;
-        if (lamp.paint(state) && lamp.object.visible) render();
+        if (lamps.get(key)?.paint(state)) render();
       });
       const feed=source(store,Array.from(lamps.values(),lamp=>lamp.item),links);
       const timer=feed.tick && setInterval(()=>{
-        if (!document.hidden && canvas.clientWidth) feed.tick();
-      },220);
+        if (traffic.visible()) feed.tick();
+      },feed.interval);
       stop=()=>{
         clearInterval(timer);
         unsubscribe();
@@ -132,6 +181,7 @@ export function monitorIndicators(canvas,render,source=simulatedDevices) {
     clear() {
       stop?.();
       stop=null;
+      traffic.clear();
       lamps.clear();
     }
   };

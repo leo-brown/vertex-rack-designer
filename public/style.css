@@ -299,6 +299,13 @@ body.loading { background:#f2f6fb }
 #cassette-slots button[aria-pressed=true] { box-shadow:inset 0 -3px #14695e; border-color:#14695e; color:#103e39 }
 #cassette-editor small { color:var(--muted) }
 
+/* Only the animated core and halo are composited over the 3D scene. */
+.traffic-flash { position:absolute; width:64px; height:64px; margin:-32px; pointer-events:none;
+  background:radial-gradient(circle,#ffad1670,transparent 68%) }
+.traffic-flash::after { content:""; position:absolute; inset:22px; background:#ffad16; border-radius:50% }
+.traffic-flash.arrow::after { border-radius:0; clip-path:polygon(50% 0,100% 100%,0 100%) }
+@media (prefers-reduced-motion:reduce) { .traffic-flash { display:none } }
+#room-stage:has(#floor:not([hidden])) .traffic-flash { display:none }
 .workspace canvas.callouts { position:absolute; inset:0; pointer-events:none }
 #room-stage:has(#floor:not([hidden])) .callouts { display:none }
 .connection { width:100%; display:grid; gap:4px; text-align:left; color:var(--muted);

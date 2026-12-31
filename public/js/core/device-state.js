@@ -21,6 +21,9 @@ export function deviceStore() {
   };
 }
 
+// A full flash has two samples, one lit and one dark.
+export const trafficHz=12;
+
 // A source receives the visible inventory and resolved links, independent
 // of cable filters. A polling adapter can publish to the same store and
 // return a close function to cancel its requests when the view changes.
@@ -54,11 +57,11 @@ export function simulatedDevices(store,items,links,random=Math.random) {
     for (const key of active) {
       const state=store.read(key);
       const ports=state.ports.map(p=>{
-        const activity=p.link && !p.activity && random()<.45;
+        const activity=p.link && !p.activity && random()<.9;
         return activity===p.activity?p:{...p,activity};
       });
       if (ports.some((p,i)=>p!==state.ports[i])) store.ingest(key,{...state,ports});
     }
   }
-  return {tick:active.length?tick:null};
+  return {tick:active.length?tick:null,interval:1000/(trafficHz*2)};
 }

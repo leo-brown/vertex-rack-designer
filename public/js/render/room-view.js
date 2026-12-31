@@ -1,3 +1,4 @@
+import {trafficLayer} from './traffic.js';
 import {monitorIndicators} from './indicators.js';
 import {cableFamilies} from '../core/cables.js';
 import {trayAt} from './tray-picking.js';
@@ -100,10 +101,10 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     if (room && canvas.clientWidth) {
       sockets?.sync();
       renderer.render(scene,camera);
+      traffic.project();
       labels(anchors,names,focus,tags);
     }
   });
-  const indicators=monitorIndicators(canvas,render);
   orbit.addEventListener('change',render);
   const sockets=linker && portPicking(canvas,scene,camera,orbit,linker,render,()=>solids);
   const memory=cameraMemory(camera,orbit,render);
@@ -117,7 +118,10 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   const root=new T.Group(), unit=new T.BoxGeometry(), plane=new T.PlaneGeometry();
   scene.add(root);
   let room,grid,runway,groups=[],targets=[],tags=[],cleanup=[],mode='orbit';
-  focusZoom(orbit,new T.Raycaster(),()=>[...solids,cables,runway]);
+  const subjects=()=>[...solids,cables,runway];
+  focusZoom(orbit,new T.Raycaster(),subjects);
+  const traffic=trafficLayer(canvas,camera,subjects);
+  const indicators=monitorIndicators(render,traffic);
   const materials=new Map();
   // Place a rectangular part in room coordinates.
   function block(x,y,z,w,h,d,color,opacity=1) {

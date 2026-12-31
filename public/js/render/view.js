@@ -1,3 +1,4 @@
+import {trafficLayer} from './traffic.js';
 import {monitorIndicators} from './indicators.js';
 import {cableFamilies} from '../core/cables.js';
 import {pickRail,stripZ} from './frames.js';
@@ -189,7 +190,9 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
   }
   const labels=callouts(canvas,camera);
   let showNames=true,types=new Set(cableFamilies),anchors=[],cables;
-  focusZoom(orbit,new THREE.Raycaster(),()=>[structure,...objects,cables]);
+  const subjects=()=>[structure,...objects,cables];
+  focusZoom(orbit,new THREE.Raycaster(),subjects);
+  const traffic=trafficLayer(canvas,camera,subjects);
   const leads=[];
   // Keep overlays independent of the active shading mode.
   function overlays(names,routes) {
@@ -211,9 +214,11 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
       if (cables) cables.visible=types.size>0 && structure.visible;
       sockets?.sync();
       renderer.render(scene,camera);
+      traffic.project();
       labels(anchors,showNames && structure.visible,selected);
     }
   });
+  const indicators=monitorIndicators(render,traffic);
   orbit.addEventListener('change',render);
   const memory=cameraMemory(camera,orbit,render);
   let project,outerSide=0,shownSide=0;
@@ -314,7 +319,6 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
   }
   new ResizeObserver(resize).observe(canvas);
   resize();
-  const indicators=monitorIndicators(canvas,render);
   let flashTimer;
   // Stop the indicator timer when the view no longer needs animation.
   function stopFlashing() {

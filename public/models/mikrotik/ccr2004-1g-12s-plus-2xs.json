@@ -14,6 +14,7 @@
   "variantGroup": "CCR2004",
   "geometry": {
     "kind": "network",
+    "portLenses": "arrows",
     "body": "#d9dce0",
     "face": "#e6e7e9",
     "ink": "#202936",

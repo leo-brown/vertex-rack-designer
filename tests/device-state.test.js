@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Group,Color,Matrix4} from '../public/vendor/three.module.js';
 import {devices} from '../public/js/core/catalog.js';
 import {deviceKey,deviceStore,simulatedDevices} from '../public/js/core/device-state.js';
-import {connectionPorts} from '../public/js/core/ports.js';
+import {connectionPorts,networkPorts} from '../public/js/core/ports.js';
 import {newRack} from '../public/js/core/rack.js';
 import {newRoom} from '../public/js/core/room.js';
 import {rackRoutes,roomRoutes} from '../public/js/core/routes.js';
@@ -82,26 +82,44 @@ test('local fibre lights both ends while copper, passive panels and broken route
 test('a replacement source updates a single PSU and activity without rebuilding the chassis',()=>{
   const item={type:'router',guid:'a'},object=new Group();
   let store,closed=false,renders=0;
-  const monitor=monitorIndicators({},()=>renders++,s=>{
+  const flashes=new Map();
+  const traffic={
+    add:(mesh,lens)=>lens,
+    set:(lens,on)=>flashes.set(lens,on),
+    remove:lens=>flashes.delete(lens),
+    clear:()=>flashes.clear()
+  };
+  const monitor=monitorIndicators(()=>renders++,traffic,s=>{
     store=s;
     return {close(){closed=true;}};
   });
   monitor.add(object,item);
   monitor.start([]);
-  const mesh=object.getObjectByName('Device LEDs');
+  const [mesh,links]=object.children.filter(m=>m.name==='Device LEDs');
   const port={bank:'QSFP28',port:2,link:true,activity:true};
   store.ingest('a',{supplies:[false,true],ports:[port]});
-  assert.equal(mesh.count,3);
+  assert.equal(mesh.count,1);
+  assert.equal(links.count,1);
   const matrix=new Matrix4();
   mesh.getMatrixAt(0,matrix);
   assert.equal(matrix.elements[13],-3); // PWR 2
-  const colours=Array.from({length:3},(_,i)=>{
-    const tint=new Color();
-    mesh.getColorAt(i,tint);
-    return tint.getHex();
-  });
-  assert.deepEqual(colours,[0x009dff,0x00f573,0xffad16]);
+  const tint=new Color();
+  mesh.getColorAt(0,tint);
+  assert.equal(tint.getHex(),0x009dff);
+  links.getColorAt(0,tint);
+  assert.equal(tint.getHex(),0x00f573);
+  const lens=flashes.keys().next().value;
+  assert.equal(lens.port,2);
+  assert.equal(lens.kind,'activity');
+  assert.equal(flashes.get(lens),true);
+  const version=links.instanceMatrix.version;
+  store.ingest('a',{supplies:[false,true],ports:[{...port,activity:false}]});
+  assert.equal(flashes.get(lens),false);
+  assert.equal(links.instanceMatrix.version,version);
+  assert.equal(renders,1);
   store.ingest('a',{supplies:[true,false],ports:[]});
+  assert.equal(links.count,0);
+  assert.equal(flashes.size,0);
   assert.equal(mesh.count,1);
   mesh.getMatrixAt(0,matrix);
   assert.equal(matrix.elements[13],-8); // PWR 1
@@ -113,4 +131,34 @@ test('a replacement source updates a single PSU and activity without rebuilding 
   assert.equal(renders,3);
   assert.equal(mesh.count,0);
   mesh.dispose();
+  links.dispose();
+});
+
+test('both MikroTik arrows point to their own socket and other lenses stay round',()=>{
+  for (const {geometry:g,brand,model} of Object.values(devices)) {
+    if (g.kind!=='network') continue;
+    const lenses=indicatorLayout(g);
+    for (const lens of lenses) {
+      if (lens.supply || brand!=='MikroTik') assert.ok(!lens.direction,model);
+    }
+    if (brand!=='MikroTik') continue;
+    networkPorts(g,(bank,port,title,x,y)=>{
+      for (const lens of lenses.filter(l=>l.bank===bank && l.port===port)) {
+        assert.equal(lens.direction,Math.sign(y-lens.y),model+' '+title);
+      }
+    });
+  }
+  const stack=indicatorLayout(devices.router.geometry).filter(l=>l.bank==='SFP28' && l.port<=2);
+  assert.deepEqual(stack.map(l=>l.direction),[-1,-1,1,1]);
+});
+
+test('12 flashes per second uses 24 samples with dark intervals between flashes',()=>{
+  const store=deviceStore(),item={type:'router'};
+  const links=[{ports:[{type:'fibre',item,end:{port:1}}]}];
+  const source=simulatedDevices(store,[item],links,()=>0);
+  assert.equal(source.interval,1000/24);
+  for (let i=0;i<24;i++) {
+    source.tick();
+    assert.equal(store.read(item).ports[0].activity,i%2===0);
+  }
 });
