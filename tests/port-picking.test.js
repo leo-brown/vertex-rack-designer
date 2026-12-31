@@ -162,3 +162,32 @@ test('compatible rims upload once until the draft or visibility changes',t=>{
   picking.clear();
   assert.equal(scene.children.length,0);
 });
+
+test('RJ45 targets pair only with Ethernet, skip console jacks and trace occupied sockets',t=>{
+  const old=globalThis.document;
+  t.after(()=>{if (old) globalThis.document=old; else delete globalThis.document;});
+  globalThis.document={createElement:()=>({setAttribute(){},append(){}})};
+  const picker=portLinker({append(){}},{close(){}});
+  const rack={...newRack(),items:[{type:'olt',u:3},{type:'router',u:2},{type:'copperSwitch',u:1}]};
+  const ports=connectionPorts(rack);
+  const copper=ports.filter(p=>p.type==='ethernet');
+  assert.deepEqual(copper.map(p=>p.label),['MGMT','MGMT',...Array.from({length:24},(_,i)=>'RJ45 '+(i+1))]);
+  const [olt,router,first]=copper,last=copper.at(-1);
+  const link={ports:[olt,first],cable:{type:'ethernet'}};
+  let picks,traced;
+  picker.reset([link],v=>picks=v,v=>traced=v);
+  const canvas={after(){},focus(){},addEventListener(){}};
+  const scene=new Group();
+  const picking=portPicking(canvas,scene,null,canvas,picker,()=>{},()=>[]);
+  picking.add(rack);
+  const hit=port=>picking.pick(new Raycaster(new Vector3(...port.point).add(new Vector3(0,0,25)),new Vector3(0,0,-1)));
+  assert.equal(hit(olt),true);
+  assert.equal(traced,link);
+  hit(last);
+  assert.equal(picker.state(first),'occupied');
+  assert.equal(picker.state(router),'compatible');
+  for (const p of ports.filter(p=>p.type!=='ethernet')) assert.equal(picker.state(p),'invalid');
+  hit(router);
+  assert.ok(samePort(picks[0],last) && samePort(picks[1],router));
+  picking.clear();
+});

@@ -26,7 +26,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
   let links=[];
   const routes=preference('room-routes',paint);
   const grid=$('room-grid'), labels=$('room-labels');
-  canvas.setAttribute('aria-label',canvas.getAttribute('aria-label')+' Click a fibre or power port to link.');
+  canvas.setAttribute('aria-label',canvas.getAttribute('aria-label')+' Click a fibre, RJ45 or power port to link.');
   const trace=cableInspector($('room-stage'),link=>{
     if (!isPlan()) view?.highlight(link);
     plan.querySelectorAll('.cable-route').forEach(route=>{
@@ -146,7 +146,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     canvas.hidden=isPlan();
     $('floor').hidden=!isPlan();
     $('room-demo').hidden=$('room-fit').hidden=isPlan();
-    $('room-hint').textContent=isPlan()?'Double-click a rack or bay to open · Drag to move (10 mm) · Teal edge faces front':'Double-click a rack or bay to open · Click a fibre or power port to link';
+    $('room-hint').textContent=isPlan()?'Double-click a rack or bay to open · Drag to move (10 mm) · Teal edge faces front':'Double-click a rack or bay to open · Click a fibre, RJ45 or power port to link';
     if (!isPlan() && !view) {
       $('room-fit').disabled=true;
       $('room-hint').textContent='Loading 3D room…';

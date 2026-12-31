@@ -45,7 +45,9 @@ function withDeviceIds(racks,chosen,pending) {
 function pickedCable(picks,ports,occupied) {
   const chosen=picks.map(pick=>pick && ports.find(p=>samePort(p,pick)));
   const ends=chosen.map(p=>p?.end);
-  if (picks[0]?.type!=='fibre') return {type:'power',...defaults.power,ends};
+  // An IEC inlet picked first occupies the second slot.
+  const type=(picks[0]??picks[1]).type;
+  if (type!=='fibre') return {type,...defaults[type],ends};
   const reserved=new Set();
   const duplex=!picks[0].singleFibre && chosen.every(p=>{
     if (!p) return true;
@@ -69,7 +71,7 @@ export function cableDraft({room,id,racks,rooms=[],placementRoom},original,picks
   const initial=original?cableSpec(original):picks && pickedCable(picks,ports,occupied);
 
   // A new patch in the room can stay in one rack. Edits retain their owner.
-  const allowLocal=type=>!!(room && !original && (type==='power' || type==='fibre'));
+  const allowLocal=type=>!!(room && !original && type!=='bundle');
 
   // Apply compatibility first, then reserve both halves of a duplex adaptor.
   function available(index,{type,mode,lead},other) {

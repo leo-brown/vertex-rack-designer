@@ -12,6 +12,9 @@ export function pairCentre(g,x,pair) {
 export const copperBanks=['MGMT','RJ45','LAN','front','rear'];
 export const opticalBanks=['QSFP28','QSFP+','SFP28','SFP+','SFP','PON','panel'];
 
+// Bare bundle splices have no socket to click on the equipment.
+export const isSocket=port=>port?.type==='fibre' || port?.type==='ethernet' || port?.type==='power';
+
 // Expand the same rows and numbering conventions used on the faceplate.
 export function networkPorts(g,add) {
   const counts=new Map();

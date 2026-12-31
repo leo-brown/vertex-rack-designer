@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.js';
-import {connectionPorts} from '../core/ports.js';
+import {connectionPorts,isSocket} from '../core/ports.js';
 
 // Socket rims in mm. The same IEC profile can be fitted sideways.
 const sizes={C13:[26,21],C14:[32,25],C19:[35,27],C20:[35,27]};
@@ -13,6 +13,8 @@ const ink=new T.Color();
 // even if a duplex patch lead will be fitted to its transceiver.
 function size(port) {
   if (port.type==='power') return sizes[port.end.bank];
+  // Couplers and rear LAN ports have no catalogue cage width.
+  if (port.type==='ethernet') return [port.width??14,13];
   return port.end.bank==='panel'?[6.4,8]:[port.width+1,11];
 }
 
@@ -24,7 +26,7 @@ export function socketTarget(port,frame,point=port.point) {
   target.position.set(...point);
   target.rotation.y=port.lateral?port.sign*Math.PI/2:port.sign<0?Math.PI:0;
   // Network endpoints measure from the faceplate, behind the cage rim.
-  if (port.type==='fibre' && port.width) target.translateZ(4);
+  if (port.width && port.type!=='power') target.translateZ(4);
   target.scale.set(port.vertical?h:w,port.vertical?w:h,1);
   if (frame) target.applyMatrix4(frame);
   target.updateMatrixWorld();
@@ -89,7 +91,7 @@ export function portPicking(canvas,scene,camera,orbit,controller,render,obstacle
     frame?.updateWorldMatrix(true,false);
     const devices=new Map();
     for (const port of connectionPorts(rack,id)) {
-      if (port.type!=='power' && port.type!=='fibre') continue;
+      if (!isSocket(port)) continue;
       if (port.captive) {
         const [x,y,z]=port.point;
         register(port,[x,y,z+port.sign*port.bootLength]);

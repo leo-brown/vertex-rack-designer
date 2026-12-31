@@ -210,8 +210,8 @@ function start(storage,initial) {
   }
   compact.addEventListener('change',dockSlot);
   groupCatalogue($('slot-item'));
-  workspace.querySelector('.hint span').textContent='Click a fibre or power port to link · Click an empty U to add';
-  $('scene').setAttribute('aria-label',$('scene').getAttribute('aria-label')+' Click a fibre or power port to link or an empty rail number to add equipment.');
+  workspace.querySelector('.hint span').textContent='Click a fibre, RJ45 or power port to link · Click an empty U to add';
+  $('scene').setAttribute('aria-label',$('scene').getAttribute('aria-label')+' Click a fibre, RJ45 or power port to link or an empty rail number to add equipment.');
 
   // Keep the rail address separate from the device's choice of fixing face.
   function setMount(location) {

@@ -95,7 +95,7 @@ To share just the picture and sound, choose **Download video**. Keep the tab vis
 
 ### Cable connections and device labels
 
-Click a free fibre or IEC port in the 3D rack or room. Start at either end. The selected socket turns blue and compatible free sockets have a green outline. Click one or **Choose from list**, check the lead and select **Save cable**. Press Escape or click the first socket again to cancel. Clicking an occupied socket traces its cable. Leads within one rack are saved with that rack, even when created in the room.
+Click a free fibre, RJ45 or IEC port in the 3D rack or room. Start at either end. The selected socket turns blue and compatible free sockets have a green outline. Click one or **Choose from list**, check the lead and select **Save cable**. Press Escape or click the first socket again to cancel. Clicking an occupied socket traces its cable. Leads within one rack are saved with that rack, even when created in the room.
 
 Choose **Connections → + Add cable** in a rack to patch locally, or in the room to link different racks or ODF bays. Select the cable type, then each device and free port. Set the length in metres, jacket colour and outside diameter in millimetres. Select **Edit** on the cable details card to change either endpoint or the lead properties from the rack or room. Changes are saved in the original project and can be undone from the current view.
 

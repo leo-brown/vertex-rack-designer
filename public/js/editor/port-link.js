@@ -1,16 +1,15 @@
 import {button} from '../ui.js';
 import {cableSpec,powerLead,powerPair,socketNumbers} from '../core/cables.js';
-import {samePort} from '../core/ports.js';
+import {samePort,isSocket} from '../core/ports.js';
 
 // Canvas picks may precede device ID assignment. Group by mounted item,
 // then use the same physical socket numbers as the saved cable inventory.
 const socketKey=(port,n=port.end.port)=>port.end.bank+'/'+n;
 
-// Optical ports are peers. IEC leads always run from an outlet to an input.
+// Optical and Ethernet ports are peers within their own medium. IEC leads always run from an outlet to an input.
 function pair(first,second) {
   if (second && first.type!==second.type) return;
-  if (first.type==='fibre') return [first,second];
-  return powerPair(first,second);
+  return first.type==='power'?powerPair(first,second):[first,second];
 }
 
 // Each editable canvas owns one draft. Selection stays out of history and
@@ -43,7 +42,7 @@ export function portLinker(workspace,trace,prepare) {
     inspect=show;
     occupied.clear();
     for (const link of links) for (const p of link.ports) {
-      if (p?.type!=='power' && p?.type!=='fibre') continue;
+      if (!isSocket(p)) continue;
       if (!occupied.has(p.item)) occupied.set(p.item,new Map());
       const mode=p.type==='fibre'?cableSpec(link.cable).mode:undefined;
       for (const n of socketNumbers(p.end,mode)) occupied.get(p.item).set(socketKey(p,n),link);
@@ -77,7 +76,7 @@ export function portLinker(workspace,trace,prepare) {
     }
     first=port;
     caption.textContent=port.title;
-    let target='fibre port';
+    let target=port.type==='ethernet'?'RJ45 port':'fibre port';
     if (port.type==='power') {
       const [out,load]=powerPair(port);
       const profile=powerLead([out?.end,load?.end]);

@@ -153,9 +153,9 @@ export function editCable(context,original,estimate,picks) {
     if (chosen.some(p=>!p)) throw Error(type.value==='bundle'?
       'Choose a fitted Outgoing tray and a rack module. Both ends are bare splices.':
       type.value==='fibre'?'Choose two free fibre ports.':
-      room?'Choose a free port in each of two racks or ODF bays.':'Choose two free ports in this rack.');
+      'Choose two free Ethernet ports.');
     // Use the rack length for a local patch picked from the room.
-    if (room && !customLength && type.value==='fibre')
+    if (room && !customLength && (type.value==='fibre' || type.value==='ethernet'))
       length.value=chosen[0].rackId===chosen[1].rackId?1:7;
     const cable={type:type.value,length:Math.round(length.valueAsNumber*1000),
       jacket:jacket.value,diameter:diameter.valueAsNumber};

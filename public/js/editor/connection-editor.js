@@ -193,7 +193,7 @@ export function showConnections(context) {
     card.append(name,detail,jacketInfo(link.cable),length);
     if (!editable) card.append(link.room?'Saved in '+link.room.name:'Saved in rack '+link.localName);
     list.append(card);
-    if (editable || (room && cableSpec(link.cable).type==='fibre')) {
+    if (editable || (room && ['fibre','ethernet'].includes(cableSpec(link.cable).type))) {
       const change=button('Edit cable',()=>editable?edit(link.cable):context.editLocal(link));
       change.className='link';
       list.append(change);

@@ -94,3 +94,27 @@ test('optical clicks retain the exact panel address and default to duplex only f
   assert.equal(start(second,even).mode,'simplex');
   assert.equal(start(even,second).mode,'simplex');
 });
+
+test('Ethernet picks in a room choose the exact management jack and save in the correct layout',()=>{
+  const racks=new Map(['a','b'].map(id=>[id,{...newRack(id),items:[
+    {type:'router',u:12},{type:'olt',u:11},{type:'copperSwitch',u:5,side:'rear'}
+  ]}]));
+  const room={...newRoom('Lab'),places:[{id:'a',x:500,z:500,turn:0},{id:'b',x:1500,z:500,turn:1}]};
+  const ports=id=>connectionPorts(racks.get(id),id);
+  for (const [type,to] of [['olt','a'],['router','b']]) {
+    const source=ports('a').find(p=>p.item.type===type && p.end.bank==='MGMT');
+    const dest=ports(to).find(p=>p.end.bank==='RJ45' && p.end.port===24);
+    const draft=cableDraft({racks,room},null,[source,dest]);
+    const {ends,...properties}=draft.initial;
+    assert.equal(properties.type,'ethernet');
+    const find=(i,other)=>draft.available(i,properties,other).find(p=>p.end.device===ends[i].device && p.end.port===ends[i].port);
+    const a=find(0),b=find(1,a);
+    const {next,local,route}=draft.preview([a,b],{...properties,length:7000});
+    assert.equal(local,to==='a');
+    assert.ok(route.used>0);
+    const [cable]=next.cables;
+    assert.deepEqual(cable.ends.map(e=>[e.bank,e.port]),[['MGMT',1],['RJ45',24]]);
+    assert.deepEqual(cable.ends.map(e=>e.rack),local?[undefined,undefined]:['a','b']);
+    assert.ok(!room.cables?.length);
+  }
+});
