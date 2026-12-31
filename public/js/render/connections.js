@@ -3,16 +3,20 @@ import {batteryPair} from '../core/mounting.js';
 import {devices} from '../core/catalog.js';
 import {cableSpec,fibre,cableFamily} from '../core/cables.js';
 
+// Each plug batches its moulding, pins and boot in one draw call. Jackets
+// remain separate so tracing can change their colour independently.
+const plugBlock=new T.BoxGeometry();
+const plugMaterial=new T.MeshStandardMaterial();
+
 // Model the installed termination along the actual face normal, including rear ports.
 function plug(group,port,spec) {
   const body=new T.Group();
   body.position.fromArray(port.point);
   body.rotation.y=Math.atan2(...port.normal);
+  const parts=[];
   // Place connector parts relative to the faceplate, including on rotated racks.
   function block(x,y,z,w,h,d,color) {
-    const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color}));
-    mesh.position.set(x,y,z);
-    body.add(mesh);
+    parts.push({matrix:new T.Matrix4().makeScale(w,h,d).setPosition(x,y,z),color});
   }
   if (spec.type==='power') {
     // Match the sideways PDU outlets and upright NAS sockets independently.
@@ -51,6 +55,14 @@ function plug(group,port,spec) {
       block(x,0,start+26,sc?7:4,4,8,0x25374e);
     }
   }
+  const moulding=new T.InstancedMesh(plugBlock,plugMaterial,parts.length);
+  const ink=new T.Color();
+  parts.forEach(({matrix,color},i)=>{
+    moulding.setMatrixAt(i,matrix);
+    moulding.setColorAt(i,ink.set(color));
+  });
+  body.add(moulding);
+
   // Continue the jacket through the tail of the boot.
   const radius=spec.diameter/2;
   const tail=spec.type==='power'?30:spec.type==='bundle'?16:spec.type==='ethernet'?44:port.end.bank==='panel'?29:43;
@@ -88,7 +100,9 @@ export function cableMeshes(routes) {
     const segments=spec.type==='bundle'
       ? Math.max(48,Math.min(1600,Math.ceil(path.getLength()/5)))
       : Math.max(32,Math.min(600,points.length*2));
-    const {normals}=path.computeFrenetFrames(segments,false);
+    // TubeGeometry already computes its own frames. Only paired strands
+    // need a second frame along the centreline to offset the jackets.
+    const normals=spec.mode==='duplex'?path.computeFrenetFrames(segments,false).normals:null;
     const radius=spec.diameter/2;
     for (const sign of spec.mode==='duplex'?[-1,1]:[0]) {
       const strand=sign===0?path:new T.CatmullRomCurve3(normals.map((n,i)=>path.getPointAt(i/segments).addScaledVector(n,sign*radius)));
@@ -115,10 +129,15 @@ export function filterCables(group,types,leads=[],sockets) {
   sockets?.showLoosePlugs(power);
 }
 
-// Cable meshes own their materials and geometry, independently of the equipment cache.
+// The unit block stays shared across the room and rack renderers.
 export function disposeCables(group) {
   group.traverse(mesh=>{
-    if (mesh.isMesh) { mesh.geometry.dispose();mesh.material.dispose(); }
+    if (!mesh.isMesh) return;
+    if (mesh.geometry===plugBlock) mesh.dispose();
+    else {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
   });
   group.removeFromParent();
 }

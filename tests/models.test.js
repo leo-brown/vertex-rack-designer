@@ -299,3 +299,19 @@ test('PDU sockets are visible on the correct face, including the end of the capt
     }
   }
 });
+
+test('equal-height frames share their rail strip until the last frame is released',()=>{
+  const first=testFrame({...newRack(),units:17});
+  const second=testFrame({...newRack(),units:17,style:'two-post'});
+  const strip=group=>group.children.find(mesh=>mesh.material.map);
+  const {geometry,material}=strip(first);
+  assert.equal(strip(second).geometry,geometry);
+  assert.equal(strip(second).material,material);
+  let releases=0;
+  for (const resource of [geometry,material,material.map])
+    resource.addEventListener('dispose',()=>releases++);
+  disposeFrame(first);
+  assert.equal(releases,0);
+  disposeFrame(second);
+  assert.equal(releases,3);
+});

@@ -83,11 +83,21 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     }));
   }
 
-  // Clear the room scene and restore the gallery actions.
-  function close() {
+  // A linked rack can return to this scene. Release it on edits, when
+  // visiting the gallery or when navigating outside the current room.
+  function invalidate() {
+    if (!dirty && !active()) view?.clear();
+    dirty=true;
+  }
+
+  // Preserve at most one scene while the linked rack editor is open.
+  function close(returnId) {
     linker.cancel();
     trace.close();
-    view?.clear();
+    if (dirty || returnId!==current+1) {
+      view?.clear();
+      dirty=true;
+    }
     sheet.hidden=true;
     $('room-editor').hidden=true;
     $('new').hidden=$('import').hidden=false;
@@ -99,7 +109,10 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     setPressed(grid,options.grid??true);
     for (const panel of document.querySelectorAll('#room-editor details')) panel.open=false;
     sheet.hidden=true;
-    if (current!==i) previousMode='orbit';
+    if (current!==i) {
+      previousMode='orbit';
+      dirty=true;
+    }
     current=i;
     selected=Number.isInteger(selection) && rooms[i].places[selection]?selection:-1;
     racks=rackMap();
@@ -109,7 +122,6 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     $('browse').hidden=$('export').hidden=$('room-editor').hidden=false;
     document.querySelector('main').hidden=true;
     window.scrollTo(0,0);
-    dirty=true;
     status('');
     controls();
     changeView(preset);
@@ -165,7 +177,10 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     else if (dirty) {
       view.draw(room(),racks,selected,pressed(grid),pressed(labels),runway.visible,links,types);
       dirty=false;
-    } else view.options(pressed(grid),pressed(labels),runway.visible,types);
+    } else {
+      view.options(pressed(grid),pressed(labels),runway.visible,types);
+      if (view.selection!==selected) view.select(selected);
+    }
   }
   for (const b of document.querySelectorAll('[data-room]')) b.onclick=()=>changeView(b.dataset.room);
   $('room-table').onclick=()=>changeView('connections');
@@ -190,7 +205,8 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     historyButtons();
     trace.close();
     runway.controls();
-    links=roomRoutes(room(),racks);
+    // Picking and highlighting share the route objects used by the scene.
+    if (dirty) links=roomRoutes(room(),racks);
     openTable=showConnections({room:room(),rooms,racks,links,linker,commitRack,openLabels,inspect:trace.show,
       returnToRoom:()=>changeView(previousMode),editLocal:editTracedCable,
       // Only the two newly connected devices need persistent identities.
@@ -287,8 +303,8 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     racks=rackMap();
     selected=room().places[index]?index:-1;
     status('');
-    controls();
     dirty=true;
+    controls();
     paint();
     changed();
   }
@@ -569,7 +585,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
   }
 
   return {
-    gallery,active,close,open,linker,currentRoom:room,refresh,removeSelected,status,canLeave,inTable,
+    gallery,active,close,open,invalidate,linker,currentRoom:room,refresh,removeSelected,status,canLeave,inTable,
     trace:trace.show,
     get links(){return links;},
     get index(){return current;},

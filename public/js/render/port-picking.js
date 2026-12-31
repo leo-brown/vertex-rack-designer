@@ -36,16 +36,24 @@ export function socketTarget(port,frame,point=port.point) {
 // cable and rack picking and never builds a second set of socket targets.
 export function portPicking(canvas,scene,camera,orbit,controller,render,obstacles) {
   const groups=[];
-  let outlines,count=0;
+  let outlines,count=0,dirty=true;
   const tip=document.createElement('span');
   tip.className='rail-tip port-tip';
   tip.hidden=true;
   canvas.after(tip);
   let hover,looseVisible=true;
 
-  // A populated ODF has thousands of sockets. Batch all visible rims
-  // into a single draw call and allocate the buffer only on first use.
+  // World-space rims only change with the draft, visibility or hover.
+  // An orbit can reuse the GPU buffer across every frame of the gesture.
+  function invalidate() {
+    dirty=true;
+    render();
+  }
+
+  // Batch all visible rims into a single draw, allocating only on first use.
   function sync() {
+    if (!dirty) return;
+    dirty=false;
     if (outlines) outlines.visible=false;
     if (!count || (!hover && !controller.active)) return;
     if (!outlines) {
@@ -72,11 +80,12 @@ export function portPicking(canvas,scene,camera,orbit,controller,render,obstacle
       outlines.instanceColor.needsUpdate=true;
     }
   }
-  controller.changed=render;
+  controller.changed=invalidate;
 
   // Group the hit planes by mounted item so a ray that misses the chassis
   // skips every port in it. Room transforms include handed ODF bays.
   function add(rack,id,frame,owners) {
+    dirty=true;
     frame?.updateWorldMatrix(true,false);
     const devices=new Map();
     for (const port of connectionPorts(rack,id)) {
@@ -106,6 +115,7 @@ export function portPicking(canvas,scene,camera,orbit,controller,render,obstacle
     }
   }
 
+  const blockerRay=new T.Raycaster();
   // Allow a little depth for pins and surrounds without picking through
   // other devices. Occlusion is checked only after a port is actually hit.
   function find(ray) {
@@ -116,39 +126,57 @@ export function portPicking(canvas,scene,camera,orbit,controller,render,obstacle
       if (candidate && (!hit || candidate.distance<hit.distance)) hit=candidate;
     }
     if (!hit) return;
-    const blocker=ray.intersectObjects(obstacles(),true).find(hit=>hit.object.visible);
-    if (!blocker || blocker.distance>=hit.distance-9) return hit.object.userData.port;
+    // A separate ray keeps the click's original range for device picking.
+    blockerRay.ray.copy(ray.ray);
+    blockerRay.near=ray.near;
+    blockerRay.far=hit.distance-9;
+    const blocked=blockerRay.intersectObjects(obstacles(blockerRay.ray),true)
+      .some(part=>part.object.visible && part.distance<blockerRay.far);
+    if (!blocked) return hit.object.userData.port;
   }
 
   // Suppress stale tooltips while dragging, changing camera or rebuilding.
+  let pending;
+  const ray=new T.Raycaster(),pointer=new T.Vector2();
   function hide() {
+    if (pending!==undefined) cancelAnimationFrame(pending);
+    pending=undefined;
     if (!hover) return;
     hover=null;
     tip.hidden=true;
     canvas.style.cursor='';
-    render();
+    invalidate();
   }
   canvas.addEventListener('pointerdown',hide);
   canvas.addEventListener('pointerleave',hide);
   orbit.addEventListener('change',hide);
   canvas.addEventListener('pointermove',event=>{
     if (event.pointerType==='touch' || event.buttons) return;
-    const rect=canvas.getBoundingClientRect(),ray=new T.Raycaster();
-    const x=event.clientX-rect.left,y=event.clientY-rect.top;
-    ray.setFromCamera(new T.Vector2(2*x/rect.width-1,1-2*y/rect.height),camera);
+    pointer.set(event.clientX,event.clientY);
+    pending??=requestAnimationFrame(showTip);
+  });
+
+  // Coalesce pointer samples, but leave click picking synchronous.
+  function showTip() {
+    pending=undefined;
+    const rect=canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return hide();
+    const x=pointer.x-rect.left,y=pointer.y-rect.top;
+    ray.setFromCamera(pointer.set(2*x/rect.width-1,1-2*y/rect.height),camera);
     const port=find(ray);
     if (!port) return hide();
     if (hover!==port) {
       hover=port;
-      render();
+      invalidate();
     }
     const hint={occupied:'In use',selected:'Cancel',compatible:'Connect',invalid:'Incompatible',free:'Link'};
-    tip.textContent=port.title+' · '+hint[controller.state(port)];
+    const text=port.title+' · '+hint[controller.state(port)];
+    if (tip.textContent!==text) tip.textContent=text;
     tip.hidden=false;
     tip.style.left=Math.max(4,Math.min(rect.width-tip.offsetWidth-4,x+12))+'px';
     tip.style.top=Math.max(4,y-tip.offsetHeight-6)+'px';
     canvas.style.cursor='pointer';
-  });
+  }
 
   // Consume a click before the canvas falls back to device or rack selection.
   function pick(ray) {
@@ -171,7 +199,8 @@ export function portPicking(canvas,scene,camera,orbit,controller,render,obstacle
   }
   // The fixed gland remains selectable when the loose end is hidden.
   function showLoosePlugs(visible) {
+    if (looseVisible!==visible) dirty=true;
     looseVisible=visible;
   }
-  return {add,clear,sync,pick,showLoosePlugs};
+  return {add,clear,sync,pick,invalidate,showLoosePlugs};
 }

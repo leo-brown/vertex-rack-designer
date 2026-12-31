@@ -4,6 +4,7 @@ import {cableFamilies} from '../core/cables.js';
 import {trayAt} from './tray-picking.js';
 import {portPicking} from './port-picking.js';
 import {callouts,labelAnchors} from './callouts.js';
+import {sceneDetail,intersecting} from './detail.js';
 import {filterCables,cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
 import {fibreRunway,disposeRunway} from './runway.js';
 import {scheduleRender,tuneNavigation,focusZoom} from './graphics.js';
@@ -97,16 +98,17 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   const labels=callouts(canvas,camera);
   let anchors=[],cables,names,focus;
   const leads=[],doors=[],equipmentGroups=[],solids=[],trayBays=[];
+  let drawScene;
   const render=scheduleRender(()=>{
     if (room && canvas.clientWidth) {
       sockets?.sync();
-      renderer.render(scene,camera);
+      drawScene(renderer,scene,camera);
       traffic.project();
       labels(anchors,names,focus,tags);
     }
   });
   orbit.addEventListener('change',render);
-  const sockets=linker && portPicking(canvas,scene,camera,orbit,linker,render,()=>solids);
+  const sockets=linker && portPicking(canvas,scene,camera,orbit,linker,render,ray=>intersecting(solids,ray));
   const memory=cameraMemory(camera,orbit,render);
   scene.add(new T.HemisphereLight(0xffffff,0xbfcde2,2.2));
   for (const [x,y,z,intensity] of [[-4,6,3,2.1],[4,3,-2,1.6]]) {
@@ -118,7 +120,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   const root=new T.Group(), unit=new T.BoxGeometry(), plane=new T.PlaneGeometry();
   scene.add(root);
   let room,grid,runway,groups=[],targets=[],tags=[],cleanup=[],mode='orbit';
-  const subjects=()=>[...solids,cables,runway];
+  const subjects=ray=>[...intersecting(solids,ray),cables,runway];
   focusZoom(orbit,new T.Raycaster(),subjects);
   const traffic=trafficLayer(canvas,camera,subjects);
   const indicators=monitorIndicators(render,traffic);
@@ -185,6 +187,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     cables=null;
     runway=null;
     room=null;
+    drawScene=null;
     renderer.renderLists.dispose();
   }
 
@@ -301,6 +304,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
         label.visible=showLabels;
       });
     });
+    drawScene=sceneDetail(root);
     indicators.start(links);
     filterCables(cables,types,leads,sockets);
     scaleTags();
@@ -391,6 +395,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     return {index,id,traced:!!link};
   },onSelect,onOpen);
   return {draw,select,clear,
+    get selection(){return focus;},
     // Show the selected path without redrawing the equipment.
     highlight(link) { highlightCable(cables,link); render(); },
     // Select the room and restore its saved camera for this preset.

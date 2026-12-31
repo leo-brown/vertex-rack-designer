@@ -1,6 +1,9 @@
 import {indicatorLayout} from './indicators.js';
 import * as THREE from '../../vendor/three.module.js';
-import {black,metal,dark,material,cylinder,ventHole,ears,labels,powerInlet} from './parts.js';
+import {black,metal,dark,cylinder,ventHole,ears,labels,powerInlet} from './parts.js';
+
+// Batch identical fan grilles across fans and across devices in a room.
+const fanRings=[6,10,14,17].map(r=>new THREE.TorusGeometry(r,.55,6,32));
 
 // One unit prism, centred on the lens and pointing up in faceplate space.
 const arrow=new THREE.CylinderGeometry(.5,.5,1,3).rotateX(-Math.PI/2);
@@ -322,11 +325,7 @@ function rear(b,device) {
       const a = i*Math.PI*2/9;
       box(x+10*Math.cos(a),10*Math.sin(a),z-4.2,13,4,1,0x515b67,a+0.4);
     }
-    for (const r of [6,10,14,17]) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(r,0.55,6,32),material(grille ?? metal));
-      ring.position.set(x,0,z-5);
-      group.add(ring);
-    }
+    for (const ring of fanRings) b.add(ring,grille ?? metal,x,0,z-5,1,1,1);
     disk(x,0,z-5,5,2,0x6f7882);
     for (const y of [-16,16]) for (const side of [-1,1]) disk(x+side*17,y,z-3,2,2,metal);
   }

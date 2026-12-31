@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Matrix4} from '../public/vendor/three.module.js';
+import {sceneDetail,intersecting} from '../public/js/render/detail.js';
+import {Matrix4,Group,PerspectiveCamera,OrthographicCamera,Vector3,Ray} from '../public/vendor/three.module.js';
 import {newRack,mountingPlane,centreY} from '../public/js/core/rack.js';
 import {equipment} from '../public/js/render/models.js';
 import {roomEquipment,bindRoomPicking} from '../public/js/render/room-view.js';
@@ -98,4 +99,50 @@ test('3D double-click opens only two matching rack picks and ignores orbit drags
   click(rack); click(rack,30); double();
   assert.deepEqual(opened,['demo']);
   assert.deepEqual(selected,[0,0,0,1,2,2,0,0]);
+});
+
+test('overview rendering preserves full detail for inspection, picking and wireframe',()=>{
+  const root=new Group(),model=equipment('blank').clone();
+  root.add(model);
+  root.position.set(300,0,2000);
+  root.rotation.y=Math.PI/2;
+  const draw=sceneDetail(root);
+  const camera=new PerspectiveCamera(45,1,1,20000);
+  const parts=model.children.filter(mesh=>mesh.isInstancedMesh);
+  const full=parts.map(mesh=>mesh.geometry);
+  const triangles=geometry=>(geometry.index??geometry.attributes.position).count/3;
+  const count=()=>parts.reduce((sum,mesh)=>sum+triangles(mesh.geometry)*mesh.count,0);
+  const exact=count();
+  let rendered;
+  const renderer={domElement:{height:1000},render(){rendered=count();}};
+  camera.position.set(300,0,10000);
+  draw(renderer,root,camera);
+  assert.ok(rendered<exact);
+  parts.forEach((mesh,i)=>assert.equal(mesh.geometry,full[i]));
+  camera.position.z=2500;
+  draw(renderer,root,camera);
+  assert.equal(rendered,exact);
+  const preview=new OrthographicCamera(-2000,2000,2000,-2000,1,10000);
+  draw(renderer,root,preview);
+  assert.ok(rendered<exact);
+  for (const mesh of parts) mesh.material={wireframe:true};
+  draw(renderer,root,preview);
+  assert.equal(rendered,exact);
+  for (const mesh of parts) mesh.material={wireframe:false};
+  renderer.render=()=>{throw Error('context lost');};
+  assert.throws(()=>draw(renderer,root,preview),/context lost/);
+  parts.forEach((mesh,i)=>assert.equal(mesh.geometry,full[i]));
+});
+
+test('ray filtering includes hidden equipment and uses new bounds after a move',()=>{
+  const first=equipment('blank').clone(),second=first.clone();
+  first.visible=false;
+  second.position.x=800;
+  const ray=new Ray(new Vector3(0,0,500),new Vector3(0,0,-1));
+  assert.deepEqual(intersecting([first,second],ray),[first]);
+  ray.origin.x=800;
+  assert.deepEqual(intersecting([first,second],ray),[second]);
+  const moved=second.clone();
+  moved.position.x=0;
+  assert.equal(intersecting([moved],ray).length,0);
 });

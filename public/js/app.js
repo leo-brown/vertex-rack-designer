@@ -156,6 +156,7 @@ function start(storage,initial) {
   function save() {
     try {
       rackMap();
+      designer?.invalidate();
       storage.save({racks,rackIds,rooms,labelSettings});
       notify();
     } catch {
@@ -512,7 +513,7 @@ function start(storage,initial) {
     stopCards?.();
     if (document.fullscreenElement===$('room-stage')) document.exitFullscreen().catch(()=>{});
     roomFull(false);
-    designer.close();
+    designer.close(options.room);
     const room=rooms[options.room-1];
     const place=room?.places.findIndex(p=>linkedIds(p).includes(rackIds[i]));
     returnRoom=place>=0?{id:options.room,place,mode:options.from,grid:options.roomGrid}:null;
@@ -803,7 +804,7 @@ function start(storage,initial) {
     remember();
     current().statusLed = event.target.value;
     save();
-    view?.update(rack(),current(),socket);
+    view?.update(rack(),current(),socket,true);
   };
   // Restore the toggle if the pair cannot accommodate a lead.
   $('battery-lead').onchange=event=>{

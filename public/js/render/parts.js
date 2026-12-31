@@ -1,10 +1,12 @@
 import * as THREE from '../../vendor/three.module.js';
+import {withOverview} from './detail.js';
 import {pitch} from '../core/rack.js';
 import {frameSpec} from '../core/catalog.js';
 
 const cube = new THREE.BoxGeometry();
 // Orient the axis before instance scaling so depth never flattens the circular face.
-const cylinder = new THREE.CylinderGeometry(0.5,0.5,1,32).rotateX(Math.PI/2);
+const roundDisk=segments=>new THREE.CylinderGeometry(.5,.5,1,segments).rotateX(Math.PI/2);
+const cylinder=withOverview(roundDisk(32),roundDisk(12),1.5);
 const ventHole = new THREE.CylinderGeometry(0.5,0.5,1,6).rotateX(Math.PI/2);
 const materials = new Map();
 const metal = 0xbac1c9, black = 0x10151b, dark = 0x303944;
@@ -110,8 +112,9 @@ function drilledPlate(width,height,depth,offset,rows,radius) {
     hole.absarc(offset,row,radius,0,2*Math.PI,true);
     shape.holes.push(hole);
   }
-  return new THREE.ExtrudeGeometry(shape,{depth,curveSegments:16,bevelEnabled:false})
+  const plate=curveSegments=>new THREE.ExtrudeGeometry(shape,{depth,curveSegments,bevelEnabled:false})
     .translate(0,0,-depth/2);
+  return withOverview(plate(16),plate(4));
 }
 
 const earProfiles = new Map();
@@ -126,7 +129,10 @@ function screwHead() {
                        [-0.6,-3],[-0.6,-0.6],[-3,-0.6],[-3,0.6],[-0.6,0.6]]) slot.lineTo(x,y);
   slot.closePath();
   face.holes.push(slot);
-  return new THREE.ExtrudeGeometry(face,{depth:1.4,bevelSegments:3,bevelSize:0.28,bevelThickness:0.38});
+  return withOverview(
+    new THREE.ExtrudeGeometry(face,{depth:1.4,bevelSegments:3,bevelSize:0.28,bevelThickness:0.38}),
+    new THREE.ExtrudeGeometry(face,{depth:1.4,curveSegments:4,bevelEnabled:false})
+  );
 }
 const screw = screwHead();
 

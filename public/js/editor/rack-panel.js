@@ -8,7 +8,8 @@ import {batteryPair,span,railNames,railSides,sideOf,orientationOf,isBay,facing,d
 function railPicker(id,sides,value) {
   const picker=$(id);
   picker.parentElement.hidden=sides.length===1;
-  picker.replaceChildren(...sides.map(side=>new Option(railNames[side],side)));
+  if (picker.length!==sides.length || sides.some((side,i)=>picker.options[i].value!==side))
+    picker.replaceChildren(...sides.map(side=>new Option(railNames[side],side)));
   picker.value=sides.includes(value) ? value : 'front';
 }
 
@@ -45,6 +46,9 @@ function usageRow(rack,side) {
   return row;
 }
 
+// Layout edits replace the rack. Selection alone only changes two buttons.
+let contents;
+
 // List devices from the top down and show usage for each mounting face.
 export function showContents(rack,item,select) {
   const sides=railSides(rack);
@@ -58,6 +62,13 @@ export function showContents(rack,item,select) {
   orientation.value=orientationOf(item);
   if (item?.orientation) orientation.dataset.manual='true';
   else delete orientation.dataset.manual;
+  if (contents?.rack===rack && contents.select===select) {
+    contents.rows.get(contents.item)?.setAttribute('aria-pressed','false');
+    contents.rows.get(item)?.setAttribute('aria-pressed','true');
+    contents.item=item;
+    return;
+  }
+  contents={rack,item,select,rows:new Map()};
   $('usage').textContent=quantity(rack.items.length,'device');
   $('bar').replaceChildren(...sides.map(side=>usageRow(rack,side)));
 
@@ -68,6 +79,7 @@ export function showContents(rack,item,select) {
   const order=part=>sides.indexOf(sideOf(part));
   for (const part of [...rack.items].sort((a,b)=>b.u-a.u || order(a)-order(b))) {
     const row=button(part.label || devices[part.type].name,()=>select(part));
+    contents.rows.set(part,row);
     row.title=devices[part.type].model;
     row.setAttribute('aria-pressed',part===item);
     const tag=document.createElement('span');

@@ -40,6 +40,18 @@ export function pickRail(rack,ray,limit=Infinity) {
   return {location,item};
 }
 
+// Frames with the same U count share their number strip. Drop the texture
+// when the last frame using it leaves the room, rack or preview.
+const strips=new Map();
+function acquireStrip(units) {
+  if (!strips.has(units)) strips.set(units,{
+    material:railNumbers(units),geometry:new THREE.PlaneGeometry(11,pitch*units),users:0
+  });
+  const strip=strips.get(units);
+  strip.users++;
+  return strip;
+}
+
 // Paint the unit numbers once for a rail of the requested height.
 function railNumbers(units) {
   const canvas = document.createElement('canvas');
@@ -84,8 +96,8 @@ export function frame(rack,outerSide=0) {
   const {width,depth,units} = rack;
   const h = pitch*units;
   const {add,box,disk,finish,group} = builder();
-  const numbers = railNumbers(units);
-  const strip = new THREE.PlaneGeometry(11,h);
+  const {material:numbers,geometry:strip}=acquireStrip(units);
+  group.userData.railUnits=units;
   const comms = isComms(rack);
   const odf=isBay(rack)?bayModel(rack):null;
   if (odf) {
@@ -185,15 +197,20 @@ export function frame(rack,outerSide=0) {
 
 // Release frame-specific resources while preserving shared materials.
 export function disposeFrame(group) {
-  const labels = group.children.find(mesh=>mesh.material.map);
-  labels.material.map.dispose();
-  labels.material.dispose();
-  const geometries = new Set();
+  const units=group.userData.railUnits;
+  const strip=strips.get(units);
+  if (!strip) return;
+  delete group.userData.railUnits;
+  if (--strip.users===0) {
+    strip.material.map.dispose();
+    strip.material.dispose();
+    strip.geometry.dispose();
+    strips.delete(units);
+  }
   for (const mesh of group.children) {
     if (mesh.isInstancedMesh) mesh.dispose();
-    else geometries.add(mesh.geometry);
+    else if (mesh.geometry!==strip.geometry) mesh.geometry.dispose();
   }
-  for (const geometry of geometries) geometry.dispose();
 }
 
 // Reuse a perforated section across the full channel. The openings pass

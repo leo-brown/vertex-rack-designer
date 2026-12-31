@@ -56,7 +56,7 @@ export function focusZoom(orbit,ray,subjects) {
     camera.updateMatrixWorld();
     ray.setFromCamera({x:2*(x-rect.left)/rect.width-1,y:1-2*(y-rect.top)/rect.height},camera);
     ray.near=camera.near;
-    const hit=ray.intersectObjects(subjects().filter(Boolean),true).find(visible);
+    const hit=ray.intersectObjects(subjects(ray.ray).filter(Boolean),true).find(visible);
     if (!hit) return;
     // From the entrance the far wall can be beyond the zoom-out limit.
     // Approach it in stages without moving the camera on first contact.

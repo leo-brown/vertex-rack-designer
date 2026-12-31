@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Group,Raycaster,Vector3} from '../public/vendor/three.module.js';
 import {newRack} from '../public/js/core/rack.js';
 import {connectionPorts,samePort} from '../public/js/core/ports.js';
-import {socketTarget} from '../public/js/render/port-picking.js';
+import {socketTarget,portPicking} from '../public/js/render/port-picking.js';
 import {powerPair} from '../public/js/core/cables.js';
 import {portLinker} from '../public/js/editor/port-link.js';
 
@@ -129,4 +129,36 @@ test('both duplex halves trace, simplex leaves its neighbour free and IEC never 
   assert.equal(picker.state(optic),'compatible');
   picker.pick(optic);
   assert.deepEqual(picks,[d,optic]);
+});
+
+test('compatible rims upload once until the draft or visibility changes',t=>{
+  const previous=globalThis.document;
+  t.after(()=>{if (previous) globalThis.document=previous; else delete globalThis.document;});
+  globalThis.document={createElement:()=>({})};
+  const canvas={after(){},addEventListener(){}};
+  const scene=new Group(),owner=new Group();
+  const {rack}=fixture();
+  const controller={active:true,state:()=>'compatible'};
+  const picking=portPicking(canvas,scene,null,canvas,controller,()=>{},()=>[]);
+  picking.add(rack,'r',null,new Map(rack.items.map(item=>[item,owner])));
+  picking.sync();
+  const [rims]=scene.children;
+  assert.ok(rims.count>0);
+  const version=rims.instanceMatrix.version;
+  picking.sync();
+  assert.equal(rims.instanceMatrix.version,version);
+  owner.visible=false;
+  picking.invalidate();
+  picking.sync();
+  assert.equal(rims.visible,false);
+  owner.visible=true;
+  picking.invalidate();
+  picking.sync();
+  assert.equal(rims.instanceMatrix.version,version+1);
+  controller.active=false;
+  controller.changed();
+  picking.sync();
+  assert.equal(rims.visible,false);
+  picking.clear();
+  assert.equal(scene.children.length,0);
 });
