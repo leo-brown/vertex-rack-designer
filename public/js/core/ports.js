@@ -13,7 +13,7 @@ export const copperBanks=['MGMT','RJ45','LAN','front','rear'];
 export const opticalBanks=['QSFP28','QSFP+','SFP28','SFP+','SFP','PON','panel'];
 
 // Expand the same rows and numbering conventions used on the faceplate.
-function networkPorts(g,add) {
+export function networkPorts(g,add) {
   const counts=new Map();
   for (const bank of g.ports) {
     const {kind,y}=bank;
@@ -24,7 +24,7 @@ function networkPorts(g,add) {
       const n=(counts.get(name)??0)+1;
       counts.set(name,n);
       const title=name==='MGMT'?'MGMT':(bank.speed??name)+' '+n;
-      add(name,n,title,x,y,0,{width:bank.width,defaultEnd:name==='PON'?'SC/UPC':'LC/UPC'});
+      add(name,n,title,x,y,0,{width:bank.width,defaultEnd:name==='PON'?'SC/UPC':'LC/UPC'},bank);
     }
     for (const x of bank.x) {
       if (kind==='copper-bank') {

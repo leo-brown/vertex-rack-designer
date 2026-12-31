@@ -27,6 +27,7 @@
     "labels": [["$brand", 185, 6, 9, true], ["$model", 181, -3, 3.5]],
     "rear": {"fans": "round-tray", "centres": [-29, 40, 108, 176], "supply": "perforated", "bail": true, "labelY": 17},
     "ledColumn": {
+      "supplies": [null, null, 2, 1],
       "x": 12,
       "y": 7,
       "labelX": 22,

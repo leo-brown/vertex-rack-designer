@@ -43,6 +43,7 @@
     ],
     "rear": {"fans": "hex", "centres": [-160, -73], "supply": "rectangular", "screws": [-216, -117, -10, 90, 216]},
     "ledColumn": {
+      "supplies": [null, null, 2, 1],
       "x": 29,
       "labelX": 36.5,
       "colors": ["#678451", "#678451", "#3478aa", "#3478aa"],

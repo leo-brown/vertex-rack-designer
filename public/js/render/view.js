@@ -1,3 +1,4 @@
+import {monitorIndicators} from './indicators.js';
 import {cableFamilies} from '../core/cables.js';
 import {pickRail,stripZ} from './frames.js';
 import {trayAt} from './tray-picking.js';
@@ -165,6 +166,10 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
     appearance = mode;
     for (const object of [structure,...objects]) {
       for (const mesh of object.children) {
+        if (mesh.name==='Device LEDs') {
+          mesh.visible=mode==='colour';
+          continue;
+        }
         if (mesh.material.map) {
           mesh.visible = object === structure || mode !== 'wireframe';
           continue;
@@ -309,9 +314,11 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
   }
   new ResizeObserver(resize).observe(canvas);
   resize();
+  const indicators=monitorIndicators(canvas,render);
   let flashTimer;
   // Stop the indicator timer when the view no longer needs animation.
   function stopFlashing() {
+    indicators.clear();
     clearInterval(flashTimer);
   }
 
@@ -347,6 +354,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
       const mesh = equipment(item.type,item,cables?.userData.feeds.has(item)).clone();
       placeModel(mesh,rack,item);
       mesh.userData.item=item;
+      indicators.add(mesh,item);
       tagBatteryLead(mesh,rack,item);
       for (const part of mesh.children) if (part.userData.powerLead) leads.push(part);
       if (item.modules) moduleLabels(mesh,item.modules,devices[item.type].module);
@@ -361,6 +369,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
     filterCables(cables,types,leads,sockets);
     sockets?.clear();
     sockets?.add(rack,undefined,null,new Map(objects.map(obj=>[obj.userData.item,obj])));
+    indicators.start(cables?.userData.links??[]);
     if (flashing.length) {
       let on = true;
       flashTimer = setInterval(()=>{

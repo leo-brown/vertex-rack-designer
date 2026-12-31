@@ -44,6 +44,7 @@
     ],
     "rear": {"fans": "hex-tray", "centres": [-179, -110, -41, 28], "supply": "honeycomb", "bail": true},
     "ledColumn": {
+      "supplies": [null, null, 2, 1],
       "x": 69,
       "y": 7,
       "labelX": 79,

@@ -1,3 +1,4 @@
+import {indicatorLayout} from './indicators.js';
 import * as THREE from '../../vendor/three.module.js';
 import {black,metal,dark,material,cylinder,ventHole,ears,labels,powerInlet} from './parts.js';
 
@@ -50,10 +51,6 @@ function portBank({box,disk},bank,markings) {
         cage(x,-y,width,below?0:n);
         cage(x,y,width,below?bank.topLabel:n+1);
         if (below) markings.push([String(n),x-3.6,-15.5,2.6],[String(n+1),x+3.6,-15.5,2.6]);
-        if (bank.lights!==false) {
-          disk(x-3,0,3,1.2,1,0x529c6d);
-          disk(x+3,0,3,1.2,1,0x67747a);
-        }
         break;
       }
       case 'RJ45-pair':
@@ -63,7 +60,6 @@ function portBank({box,disk},bank,markings) {
         break;
       case 'QSFP28':
         cage(x,y,width);
-        for (const side of [-1,1]) disk(x+side*2,0,0.6,1.35,1,black);
         markings.push([String(i+1),x,-16,2.8]);
         break;
       case 'SFP+': {
@@ -141,7 +137,7 @@ function trafficScreen(ctx,text,{x,y,width,height,title}) {
 // Assemble the port banks, indicators and printed faceplate.
 function front(b,device) {
   const {box,disk,group}=b;
-  const {ports,ink,usb,indicators,ledColumn,reset,powerLight,rules}=device.geometry;
+  const {ports,ink,usb,indicators,ledColumn,reset,rules}=device.geometry;
   const markings=[];
   for (const bank of ports) portBank(b,bank,markings);
   vents(box,device.geometry.vents);
@@ -168,7 +164,7 @@ function front(b,device) {
     const [x,y,r=2,z=0.6]=reset;
     disk(x,y,z,r,1,black);
   }
-  if (powerLight) disk(...powerLight,0.8,1.8,1,0x32b9f1);
+  for (const {x,y,z,r} of indicatorLayout(device.geometry)) disk(x,y,z-.45,r,.9,0x344354);
   if (device.status) {
     const {x,y,name,default:mode}=device.status;
     disk(x,y,0.3,2.55,0.5,black);
@@ -182,14 +178,14 @@ function front(b,device) {
   for (const bank of indicators ?? []) {
     for (let i=0;i<bank.count;i++) {
       const x=bank.x+i*bank.spacing;
-      disk(x,bank.y??0,0.55,1.25,0.9,0xe8edef);
+      if (!bank.bank) disk(x,bank.y??0,0.55,1.25,0.9,0xe8edef);
       markings.push([String(i+(bank.first??1)),x,bank.labelY??4.5,bank.font??3.1,true]);
     }
   }
   if (ledColumn) {
     const {x,y,z,radius,depth=2*z,colors,labelX,font}=ledColumn;
     ledColumn.labels.forEach((name,i)=>{
-      disk(x,y-i*5,z,radius,depth,colors[i]);
+      if (!ledColumn.supplies?.[i]) disk(x,y-i*5,z,radius,depth,colors[i]);
       markings.push([name,labelX,y-i*5,font]);
     });
   }

@@ -1,3 +1,4 @@
+import {monitorIndicators} from './indicators.js';
 import {cableFamilies} from '../core/cables.js';
 import {trayAt} from './tray-picking.js';
 import {portPicking} from './port-picking.js';
@@ -18,7 +19,7 @@ import {cableManager,frame,equipment,disposeFrame,setStatusLight,trayLabels,modu
 // Room selection uses rack footprints. Merge fixed parts per rack instead of
 // cloning a full set of instance buffers and draw calls for every device.
 // Labels, ports and status lights remain independently positioned.
-export function roomEquipment(rack,feeds) {
+export function roomEquipment(rack,feeds,indicators) {
   const group=new T.Group(), batches=new Map();
   for (const item of rack.items) {
     const model=equipment(item.type,item,feeds?.has(item));
@@ -34,6 +35,7 @@ export function roomEquipment(rack,feeds) {
       batch.count+=mesh.count;
       batch.sources.push({mesh,transform:obj.matrix});
     }
+    indicators?.add(obj,item);
     if (devices[item.type].status) setStatusLight(obj,item.statusLed);
     if (item.modules?.some(Boolean)) moduleLabels(obj,item.modules,devices[item.type].module);
     if (item.trayLabels?.some(Boolean)) trayLabels(obj,item.trayLabels,devices[item.type]);
@@ -101,6 +103,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
       labels(anchors,names,focus,tags);
     }
   });
+  const indicators=monitorIndicators(canvas,render);
   orbit.addEventListener('change',render);
   const sockets=linker && portPicking(canvas,scene,camera,orbit,linker,render,()=>solids);
   const memory=cameraMemory(camera,orbit,render);
@@ -167,6 +170,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
 
   // Release scene resources before drawing a replacement layout.
   function clear() {
+    indicators.clear();
     for (const fn of cleanup) fn();
     cleanup=[];groups=[];targets=[];tags=[];
     sockets?.clear();
@@ -256,7 +260,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
         }
         anchors.push(...labelAnchors(r,g,i));
         cleanup.push(()=>disposeFrame(f));
-        const contents=roomEquipment(r,cables.userData.feeds);
+        const contents=roomEquipment(r,cables.userData.feeds,indicators);
         g.add(contents);
         equipmentGroups.push(contents);
         contents.traverse(mesh=>{if (mesh.userData.powerLead) leads.push(mesh);});
@@ -293,6 +297,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
         label.visible=showLabels;
       });
     });
+    indicators.start(links);
     filterCables(cables,types,leads,sockets);
     scaleTags();
     select(selected);

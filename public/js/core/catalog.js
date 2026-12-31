@@ -50,8 +50,12 @@ export function checkDevice(id,device) {
           device.socketFace!=='front' || outlets.x.includes(device.sockets[0]))) invalid('PDU feed');
   }
   if (device.geometry.kind==='network') {
-    const {ports,labels,rear}=device.geometry;
+    const {ports,labels,rear,ledColumn}=device.geometry;
     if (!Array.isArray(ports) || !Array.isArray(labels) || !rear?.supply) invalid('network layout');
+    const supplies=ledColumn?.supplies;
+    if (supplies && (!Array.isArray(supplies) || supplies.length!==ledColumn.labels.length ||
+        supplies.some(n=>n!==null && (!Number.isInteger(n) || n<1 || n>device.sockets.length))))
+      invalid('supply indicators');
     for (const bank of ports)
       if (!bank.kind || !Array.isArray(bank.x) || !bank.x.every(Number.isFinite) ||
           !Number.isFinite(bank.y) || !Number.isFinite(bank.width) || bank.width<=0) invalid('port bank');

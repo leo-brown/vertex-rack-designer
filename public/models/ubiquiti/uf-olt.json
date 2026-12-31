@@ -31,7 +31,7 @@
       {"kind": "RJ45", "interface": "console", "x": [184], "y": 7, "width": 15, "labels": ["CONSOLE"], "labelY": 18},
       {"kind": "RJ45", "interface": "MGMT", "x": [184], "y": -7, "width": 15, "labels": ["MGMT"], "labelY": 18}
     ],
-    "indicators": [{"x": -133, "count": 8, "spacing": 7}, {"x": -63, "count": 2, "spacing": 7}],
+    "indicators": [{"bank": "PON", "x": -133, "count": 8, "spacing": 7}, {"bank": "SFP+", "x": -63, "count": 2, "spacing": 7}],
     "rules": [[-133, 4.25, 19, 0.45], [-103, 4.25, 19, 0.45], [-133, 3, 0.45, 1.5], [-84.45, 3, 0.45, 1.5]],
     "labels": [
       ["OLT", -200, 0, 3.2, true],

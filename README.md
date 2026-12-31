@@ -122,6 +122,21 @@ Double-click a bay in Plan, Aisle or 3D to open its editor. You can also select 
 
 Select a chassis and open **Device settings → Edit all trays** to set tray labels, colours and connector types. Slots count up from the bottom. Each tray has 24 fibre positions or 12 duplex pairs. Paired trays share a label and have separate splice feeds.
 
+### Simulated device lights
+
+In the 3D room and the rack’s Colour view, blue power lamps show each fitted router supply. The simulator powers both supplies on dual-supply models even before you add power cables. A connected optical port shows a steady green link and intermittent amber traffic. On equipment with a single lens per port, the lens flashes amber during traffic. Hiding cables leaves the link lights on. Passive panels and spare ports stay dark.
+
+[Device state](public/js/core/device-state.js) lives in memory, separate from the saved design. The default source derives links from the connected endpoints and simulates activity. No live polling takes place. To use a different feed, supply a function to [monitorIndicators](public/js/render/indicators.js) that receives the store, mounted devices and resolved links. Publish a complete snapshot for each device GUID whenever its readings change. For example, this shows PSU 1 on, PSU 2 off and traffic on the second 100G port.
+
+```js
+store.ingest(item.guid, {
+  supplies: [true, false],
+  ports: [{bank: 'QSFP28', port: 2, link: true, activity: true}]
+});
+```
+
+The first array entry represents PSU 1. Port numbers start at one within each bank. Return a `close()` method to release any subscriptions when the scene changes.
+
 ## Maintaining the equipment library
 
 The [catalogue index](public/models/index.json) lists rack equipment under `devices` and room frames under `frame.distributionFrames`. Each model has a JSON file with a stable ID or index key. Keep site names, actual installations and layout backups outside the catalogue.

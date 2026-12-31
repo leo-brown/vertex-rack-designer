@@ -47,6 +47,7 @@
     ],
     "rear": {"fans": "hex", "centres": [-165, 52], "heatsink": true, "supply": "fixed", "bail": true, "labelY": 17},
     "ledColumn": {
+      "supplies": [null, null, 2, 1],
       "x": 83,
       "labelX": 91,
       "colors": ["#678451", "#984f45", "#3478aa", "#3478aa"],

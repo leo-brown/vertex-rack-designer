@@ -30,7 +30,8 @@
       {"x": -100, "y": -8, "count": 5, "spacing": 5, "first": 1, "font": 2.8, "labelY": -3},
       {"x": -100, "y": -13, "count": 5, "spacing": 5, "first": 6, "font": 2.8, "labelY": -17.5}
     ],
-    "lights": [[-202,-8],[-202,-13]],
+    "powerLight": [-202,-8],
+    "lights": [[-202,-13]],
     "ventBands": [{"x": -210, "y": 14, "count": 45, "pitch": 4.75}, {"x": 80, "y": 14, "count": 29, "pitch": 4.75}],
     "display": {"x": 42, "y": 0, "width": 39, "height": 32, "title": "ether1"},
     "rules": [[-17,0.5,14,0.8],[-17,15.5,14,0.8]],
