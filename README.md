@@ -68,7 +68,7 @@ Height counts usable positions. Two-post frames have a fixed 2U base and 1U head
 
 The URL fragment identifies the current project, view and selection. For example, `#room/1/plan` opens the first room in plan view. Refresh to resume a view, or use the browser's Back and Forward buttons to move between panes. Opening the plain site address resumes the last page in this browser. The logo and `#projects` open the gallery.
 
-Camera position, pan and zoom are saved locally for each view. **Fit view** clears the saved camera for that view. Full screen resumes inside the browser window after a reload. Project links work across approved browsers. Camera coordinates stay on each device.
+In rack and room views, point at a port or tray and scroll in, or spread two fingers over it. Camera position, pan and zoom are saved locally for each view. **Fit view** clears the saved camera for that view. Full screen resumes inside the browser window after a reload. Project links work across approved browsers. Camera coordinates stay on each device.
 
 ## Design a data room
 

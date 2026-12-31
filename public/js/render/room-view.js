@@ -4,7 +4,7 @@ import {portPicking} from './port-picking.js';
 import {callouts,labelAnchors} from './callouts.js';
 import {filterCables,cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
 import {fibreRunway,disposeRunway} from './runway.js';
-import {scheduleRender,tuneNavigation} from './graphics.js';
+import {scheduleRender,tuneNavigation,focusZoom} from './graphics.js';
 import {cameraMemory} from '../navigation.js';
 import * as T from '../../vendor/three.module.js';
 import {OrbitControls} from '../../vendor/OrbitControls.js';
@@ -114,6 +114,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   const root=new T.Group(), unit=new T.BoxGeometry(), plane=new T.PlaneGeometry();
   scene.add(root);
   let room,grid,runway,groups=[],targets=[],tags=[],cleanup=[],mode='orbit';
+  focusZoom(orbit,new T.Raycaster(),()=>[...solids,cables,runway]);
   const materials=new Map();
   // Place a rectangular part in room coordinates.
   function block(x,y,z,w,h,d,color,opacity=1) {
@@ -219,8 +220,6 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     grid.visible=showGrid;
     root.add(grid);
     cleanup.push(()=>{geom.dispose();mat.dispose();});
-    orbit.zoomToCursor=room.places.some(p=>p.odf);
-    orbit.minDistance=orbit.zoomToCursor?25:90;
     room.places.forEach((p,i)=>{
       const b=footprint(p,racks),r=b.rack,odf=frameById(p.odf);
       const x=b.x+b.width/2,z=b.z+b.depth/2;

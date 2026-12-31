@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {tuneNavigation} from '../public/js/render/graphics.js';
+import {tuneNavigation,focusZoom} from '../public/js/render/graphics.js';
 import {fragment,parsePage,cameraMemory} from '../public/js/navigation.js';
-import {EventDispatcher,Vector3} from '../public/vendor/three.module.js';
+import {EventDispatcher,Vector3,PerspectiveCamera,Raycaster,BoxGeometry,Mesh,Group} from '../public/vendor/three.module.js';
 
 test('room and rack fragments preserve pane, selection, display settings and return path',()=>{
   const room=fragment('room',2,'plan',{place:3,grid:0,labels:0,full:1});
@@ -63,9 +63,47 @@ test('close views ease the pan and zoom slowdown and wide views regain normal sp
     orbit.dispatchEvent({type:'change'});
     return [orbit.panSpeed,orbit.zoomSpeed];
   };
-  const middle=moveTo(1050),near=moveTo(90);
+  const middle=moveTo(1050),near=moveTo(8);
   assert.ok(middle.every((v,i)=>1<v && v<near[i]));
   assert.deepEqual(near,[1.45,1.2]);
   assert.deepEqual(moveTo(5000),[1,1]);
-  assert.deepEqual([orbit.minDistance,orbit.maxDistance],[90,9000]);
+  assert.deepEqual([orbit.minDistance,orbit.maxDistance],[8,9000]);
+  assert.equal(orbit.zoomToCursor,true);
+});
+
+test('zoom follows visible equipment beyond the old pivot without rotating or moving the camera',()=>{
+  const handlers={};
+  const canvas={
+    getBoundingClientRect:()=>({left:10,top:20,width:200,height:200}),
+    addEventListener:(type,handler)=>{handlers[type]=handler;}
+  };
+  const camera=new PerspectiveCamera(90,1,1,40000);
+  camera.position.z=1000;
+  const orbit={object:camera,domElement:canvas,target:new Vector3(0,0,500),
+    enabled:true,enableZoom:true,minDistance:8,maxDistance:2000};
+  const face=new Mesh(new BoxGeometry(100,100,20));
+  face.position.set(500,0,-10);
+  const hidden=new Group();
+  hidden.visible=false;
+  hidden.add(new Mesh(new BoxGeometry(2000,2000,50)));
+  hidden.position.z=800;
+  for (const object of [face,hidden]) object.updateMatrixWorld();
+  focusZoom(orbit,new Raycaster(),()=>[face,hidden,null]);
+  const wheel=(deltaY,timeStamp)=>handlers.wheel({clientX:160,clientY:120,deltaY,timeStamp});
+  wheel(1,0);
+  assert.equal(orbit.target.z,500);
+  wheel(-1,10);
+  assert.deepEqual(camera.position.toArray(),[0,0,1000]);
+  assert.ok(orbit.target.distanceTo(new Vector3(0,0,1000-Math.hypot(500,1000)))<1e-6);
+  orbit.target.z=500;
+  wheel(-1,20);
+  assert.equal(orbit.target.z,500); // No second pick during the same burst.
+  handlers.touchstart({touches:[{clientX:140,clientY:100},{clientX:180,clientY:140}]});
+  assert.ok(orbit.target.z<0);
+  orbit.maxDistance=800;
+  wheel(-1,300);
+  assert.equal(orbit.target.z,200);
+  face.visible=false;
+  wheel(-1,600);
+  assert.equal(orbit.target.z,200); // Preserve the pivot over empty space.
 });

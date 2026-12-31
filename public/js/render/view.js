@@ -4,7 +4,7 @@ import {trayAt} from './tray-picking.js';
 import {portPicking} from './port-picking.js';
 import {callouts,labelAnchors} from './callouts.js';
 import {filterCables,cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
-import {scheduleRender,tuneNavigation} from './graphics.js';
+import {scheduleRender,tuneNavigation,focusZoom} from './graphics.js';
 import {cameraMemory} from '../navigation.js';
 import * as THREE from '../../vendor/three.module.js';
 import {OrbitControls} from '../../vendor/OrbitControls.js';
@@ -184,6 +184,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
   }
   const labels=callouts(canvas,camera);
   let showNames=true,types=new Set(cableFamilies),anchors=[],cables;
+  focusZoom(orbit,new THREE.Raycaster(),()=>[structure,...objects,cables]);
   const leads=[];
   // Keep overlays independent of the active shading mode.
   function overlays(names,routes) {
@@ -320,8 +321,6 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
     const flashing = [];
     const changed = !rack || ['style','units','width','depth','rearFoot','inset','innerOffset','endPlates'].some(k=>rack[k]!==next[k]);
     rack = next;
-    orbit.zoomToCursor=rack.items.some(item=>item.cassettes?.some(Boolean));
-    orbit.minDistance=orbit.zoomToCursor?25:90;
     anchors=labelAnchors(rack);
     if (changed) {
       if (structure) {
