@@ -111,7 +111,8 @@ async function loadFrame(frame) {
   const {sizes,defaults}=model.managers;
   const widths=new Set(sizes.map(size=>size.width));
   if (!sizes.length || widths.size!==sizes.length ||
-      sizes.some(s=>!s.name || !Number.isInteger(s.width) || s.width<100 || typeof s.covered!=='boolean') ||
+      sizes.some(s=>!s.name || !Number.isInteger(s.width) || s.width<100 || typeof s.covered!=='boolean' ||
+        (s.clipCover!==undefined && (typeof s.clipCover!=='boolean' || (s.clipCover && s.covered)))) ||
       ['start','between','end'].some(k=>defaults[k]!==0 && !widths.has(defaults[k])) ||
       !Number.isInteger(defaults.depth) || defaults.depth<60 || defaults.depth>1500)
     throw Error('Invalid cable manager profiles');

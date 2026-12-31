@@ -453,7 +453,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
   for (const field of [start,between,end]) {
     field.add(new Option('None',0));
     for (const size of sizes) {
-      const finish=size.covered?'Covered':'Open';
+      const finish=size.covered?'Hinged door':size.clipCover?'Clip-on cover':'Open';
       field.add(new Option([size.name,mm(size.width),finish].join(' · '),size.width));
     }
   }

@@ -243,9 +243,11 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
       target.userData.index=i;
       targets.push(target);
       const highlight=block(x,5,z,b.width+38,8,b.depth+38,0x2070ee);
-      groups.push({target,highlight});
+      const group={target,highlight};
+      groups.push(group);
       if (p.manager) {
         const channel=cableManager(p,managerMounts(room,racks,p));
+        group.cover=channel.getObjectByName('Manager cover');
         channel.position.set(x,0,z);
         channel.rotation.y=p.turn*Math.PI/2;
         root.add(channel);
@@ -318,8 +320,10 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   // Move the selection highlight without rebuilding the equipment.
   function select(index) {
     focus=index;
-    groups.forEach(({target,highlight},i)=>{
+    // A clip-on lid follows selection only. It never changes saved door state.
+    groups.forEach(({target,highlight,cover},i)=>{
       target.visible=highlight.visible=i===index;
+      if (cover) cover.visible=i!==index;
     });
     render();
   }
@@ -379,10 +383,15 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     if (sockets?.pick(ray)) return trayHit && {...trayHit,traced:true};
     // Trace the cable on a single click. Still keep the underlying bay
     // available to the double-click gesture in densely wired frames.
-    let link=pickCable(ray,cables,camera,rect.height,e.pointerType==='touch'?13:6);
+    // A visible cover blocks both direct and near-pixel picks on the
+    // cables behind it. Keep exposed leads in front of the cover pickable.
+    const covers=groups.map(g=>g.cover).filter(c=>c?.visible);
+    const lid=ray.intersectObjects(covers,false)[0];
+    let link=pickCable(ray,cables,camera,rect.height,e.pointerType==='touch'?13:6,lid?.distance);
     if (!link && leads[0]?.visible) {
       const lead=ray.intersectObjects(leads,false)[0];
-      if (lead?.object.userData.link && ray.intersectObjects(equipmentGroups,true)[0]?.object===lead.object)
+      if (lead?.object.userData.link && (!lid || lead.distance<lid.distance) &&
+          ray.intersectObjects(equipmentGroups,true)[0]?.object===lead.object)
         link=lead.object.userData.link;
     }
     if (link) {
@@ -391,7 +400,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     }
     const hit=ray.intersectObjects(tags.filter(t=>t.visible),false)[0] ||
       ray.intersectObjects([...targets,...doors],false)[0];
-    if (!hit) return;
+    if (!hit) return !link && groups[focus]?.cover?{index:-1}:undefined;
     const {index,project}=hit.object.userData;
     const {position,scale}=targets[index];
     const id=project??projectAt(room.places[index],.5+(hit.point.x-position.x)/scale.x,

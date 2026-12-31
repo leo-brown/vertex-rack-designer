@@ -237,6 +237,37 @@ const panels=new Map();
 
 const sideFastener=cylinder.clone().rotateY(Math.PI/2);
 
+// A shallow plastic shell clips over the finger tips. Share the rounded
+// profile across heights and keep the perforated rear panel independent.
+const covers=new Map();
+const plastic=new THREE.MeshStandardMaterial({color:0x222730,roughness:.68});
+function managerCover(width,height,front) {
+  if (!covers.has(width)) {
+    const x=width/2-2,shape=new THREE.Shape();
+    shape.moveTo(-x,17);
+    shape.lineTo(-x,7);
+    shape.quadraticCurveTo(-x,0,-x+7,0);
+    shape.lineTo(x-7,0);
+    shape.quadraticCurveTo(x,0,x,7);
+    shape.lineTo(x,17);
+    shape.lineTo(x-3,17);
+    shape.lineTo(x-3,7);
+    shape.quadraticCurveTo(x-3,3,x-7,3);
+    shape.lineTo(-x+7,3);
+    shape.quadraticCurveTo(-x+3,3,-x+3,7);
+    shape.lineTo(-x+3,17);
+    shape.closePath();
+    const profile=new THREE.ExtrudeGeometry(shape,{depth:1,bevelEnabled:false,curveSegments:5});
+    covers.set(width,profile.rotateX(-Math.PI/2));
+  }
+  // Leave the waterfall entry below the top cap clear of the lip.
+  const cover=new THREE.InstancedMesh(covers.get(width),plastic,1);
+  cover.name='Manager cover';
+  cover.position.set(0,18,front);
+  cover.scale.y=height-18-Math.min(70,height/4);
+  return cover;
+}
+
 // Build a covered or perforated channel and add fixings at adjoining rails.
 export function cableManager({width,depth,height:h,doorOpen=false},mounts=[]) {
   const {add,box,disk,finish,group}=builder();
@@ -253,7 +284,7 @@ export function cableManager({width,depth,height:h,doorOpen=false},mounts=[]) {
       box(edgeX-side*12.6,y,z,0.6,6,1.5,black);
     }
   }
-  const {covered}=managerFor(width);
+  const {covered,clipCover}=managerFor(width);
   if (covered) {
     box(0,h/2,back+2,width-4,h,4,steel);
     // Match the full channel depth of the open manager. Rotate the leaf
@@ -271,6 +302,7 @@ export function cableManager({width,depth,height:h,doorOpen=false},mounts=[]) {
       group.add(mesh);
     }
   } else {
+    if (clipCover) group.add(managerCover(width,h,front));
     if (!panels.has(width)) panels.set(width,managerPanel(width));
     const perforated=panels.get(width);
     const count=Math.max(1,Math.round(h/(3*pitch))), step=h/count;

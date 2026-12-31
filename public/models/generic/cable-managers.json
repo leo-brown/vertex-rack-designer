@@ -2,6 +2,6 @@
   "defaults": {"start": 120, "between": 200, "end": 120, "depth": 300},
   "sizes": [
     {"name": "S", "width": 120, "covered": true},
-    {"name": "M", "width": 200, "covered": false}
+    {"name": "M", "width": 200, "covered": false, "clipCover": true}
   ]
 }

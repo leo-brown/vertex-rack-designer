@@ -189,17 +189,25 @@ test('RS822RP+ uses the chassis depth, four tray locks and separate vertical AC 
 });
 
 
-test('open manager has two columns of through holes and the narrow door is closed',()=>{
-  for (const width of [120,200]) {
-    const channel=cableManager({width,height:1950,depth:300});
-    channel.updateMatrixWorld(true);
-    for (const x of [-48,48]) {
-      if (width===200) assert.equal(hit(channel,x,65),undefined);
-      else assert.ok(hit(channel,x,65)>140);
-    }
-    assert.ok(Number.isFinite(hit(channel,0,65)));
-    channel.children.forEach(mesh=>mesh.dispose());
+test('the medium clip-on cover masks both perforated columns until selected',()=>{
+  const medium=cableManager({width:200,height:1950,depth:300});
+  medium.updateMatrixWorld(true);
+  const lid=medium.getObjectByName('Manager cover');
+  assert.ok(lid.visible);
+  assert.equal(medium.getObjectByName('Manager door'),undefined);
+  // Removing the cover must expose the two through holes and the web
+  // between them without changing the frame or the top cable entrance.
+  const ray=new Raycaster(new Vector3(),new Vector3(0,0,-1));
+  function surface(x,y) {
+    ray.ray.origin.set(x,y,700);
+    return ray.intersectObject(medium).find(hit=>hit.object.visible)?.point.z;
   }
+  for (const x of [-48,0,48]) assert.ok(Math.abs(surface(x,65)-150)<1e-6);
+  assert.ok(surface(0,1910)<0);
+  lid.visible=false;
+  for (const x of [-48,48]) assert.equal(surface(x,65),undefined);
+  assert.ok(surface(0,65)<0);
+  medium.children.forEach(mesh=>mesh.dispose());
 });
 
 // Record the same printing commands that go into the faceplate texture.
@@ -257,6 +265,9 @@ test('small door opens at the left post and closes flush with the wider channel'
   const closed=cableManager(spec),open=cableManager({...spec,doorOpen:true});
   const medium=cableManager({...spec,width:200});
   const bounds=object=>new Box3().setFromObject(object);
+  assert.equal(closed.getObjectByName('Manager cover'),undefined);
+  closed.updateMatrixWorld(true);
+  assert.ok(hit(closed,0,975)>140);
   assert.equal(bounds(closed).max.z,bounds(medium).max.z);
   assert.equal(bounds(open).max.z,260);
   assert.ok(hit(open,0,975)<0);
