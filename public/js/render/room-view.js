@@ -205,7 +205,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   const lighting=viewLighting(scene,'room',render,dark=>{
     lightCables(cables,dark);
     surfaces.lighting(dark);
-    if (filming) scene.background=dark?new T.Color(0x080e1c):null;
+    if (filming) scene.background=dark?new T.Color(0x101215):null;
   });
   const subjects=ray=>[...intersecting(solids,ray),cables,runway,surfaces.floor];
   focusZoom(orbit,new T.Raycaster(),subjects);

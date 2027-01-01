@@ -1,4 +1,5 @@
 import * as T from '../../vendor/three.module.js';
+import {nightTint} from './lighting.js';
 
 // All distances are world millimetres. The finish stays fixed to the room
 // across edits, perspective changes and demo camera moves.
@@ -15,7 +16,7 @@ const vertexShader=`
 // Fade distant and grazing reflections before they can flicker during a pan.
 const floorShader=`
   varying vec3 world;
-  uniform vec3 size;
+  uniform vec3 size, nightTint;
   uniform bool dark;
   float grain(vec2 p) {
     vec3 a=fract(vec3(p.xyx)*.1031);
@@ -34,14 +35,12 @@ const floorShader=`
     vec3 base=vec3(.62,.713,.795)+.024*finish+.045*fleck;
     vec3 rgb=base+(.135+.04*finish)*sheen+.065*(1.-eye.y);
     if (dark) {
-      // Reflected aisle lighting, with a cool wash on the left and
-      // softer violet on the right. No animated noise or light maps.
       float x=world.x/size.x;
-      vec3 tint=mix(vec3(.025,.19,.29),vec3(.145,.08,.32),x);
       float side=exp(-min(x,1.-x)*7.);
       float glancing=1.-smoothstep(.05,.8,eye.y);
-      rgb=vec3(.007,.014,.029)*(1.+.13*finish+.19*fleck);
-      rgb+=tint*(.035+.19*side+.19*sheen)*(.45+.55*glancing);
+      float tile=.023*(1.+.13*finish+.19*fleck);
+      float reflection=(.008+.041*side+.043*sheen)*(.45+.55*glancing);
+      rgb=nightTint*(tile+reflection);
     }
     gl_FragColor=vec4(rgb,1.);
     #include <colorspace_fragment>
@@ -52,12 +51,11 @@ const floorShader=`
 // from the wall. Distance from the ceiling is independent of the room height.
 const wallShader=`
   varying vec3 world;
-  uniform vec3 size;
+  uniform vec3 size, nightTint;
   void main() {
     float down=max(0.,size.y-world.y);
-    vec3 tint=mix(vec3(.015,.23,.38),vec3(.14,.066,.35),world.x/size.x);
     float halo=.48*exp(-down/270.)+.09*exp(-down/980.);
-    vec3 rgb=vec3(.005,.009,.024)+tint*halo;
+    vec3 rgb=nightTint*(.016+.21*halo);
     gl_FragColor=vec4(rgb,1.);
     #include <colorspace_fragment>
   }
@@ -108,7 +106,7 @@ function floorGrid(w,d,holes) {
 // needs new grid vertices, never a lighting or visibility change.
 export function roomSurfaces() {
   const size=new T.Vector3();
-  const uniforms={size:{value:size},dark:{value:false}};
+  const uniforms={size:{value:size},dark:{value:false},nightTint:{value:new T.Color(nightTint)}};
   const finish=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader:floorShader});
   const day=new T.MeshStandardMaterial({color:0xe2e8f0});
   const night=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader:wallShader});
@@ -162,7 +160,7 @@ export function roomSurfaces() {
   }
   function lighting(dark) {
     uniforms.dark.value=dark;
-    grid.material.color.setHex(dark?0x537c9e:0x70859a);
+    grid.material.color.setHex(dark?0x747b82:0x70859a);
     grid.material.opacity=dark ? .22 : .36;
     for (const wall of walls) wall.material=dark?night:day;
   }

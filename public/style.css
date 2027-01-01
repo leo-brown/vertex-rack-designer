@@ -752,7 +752,7 @@ body.viewer { display:flex; flex-direction:column; height:100dvh }
   color:var(--ink);
   background:#0c1728;
 
-  .workspace { background:radial-gradient(ellipse at 50% 40%,#162539,#070f1e 77%) }
+  .workspace { background:radial-gradient(ellipse at 50% 40%,#25292d,#101215 77%) }
   aside,.modes,.cable-types,.trace,.port-link,.rail-tip { background:var(--surface); border-color:var(--line) }
   .modes { box-shadow:0 0 0 1px #2b4157,0 5px 18px #0004 }
   :is(button,input,select,textarea),aside :is(input,select),.stepper {
@@ -782,7 +782,7 @@ body.viewer { display:flex; flex-direction:column; height:100dvh }
   .toolbar button:focus-visible { outline-color:#b8e2ff }
   .toolbar [data-icon=lights] { color:#f8d788 }
 }
-.lights-out #demo .picture { background:#080e1c }
+.lights-out #demo .picture { background:#101215 }
 
 /* Metro diagram. Keep the inspector in view while scrolling a dense map. */
 #fibre-map:has(#metro:not([hidden])) #fibre-picker { display:block; max-width:min(100%,320px) }

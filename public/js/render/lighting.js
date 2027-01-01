@@ -7,7 +7,10 @@ const layouts={
   room:{ground:0xbfcde2,ambient:2.2,lamps:[[-4,6,3,2.1],[4,3,-2,1.6]]},
   rack:{ground:0xd4e0f2,ambient:2.15,lamps:[[-4,7,5,2.1],[3,4,-5,2.4],[5,2,3,.8]]}
 };
-const nightLamps=[[0x91ceff,.52],[0x9986ff,.72],[0x61deed,.18]];
+// Vary brightness across the room without tinting either aisle differently.
+// The wall glow and reflected light use this same cool white.
+export const nightTint=0xc4c9ce;
+const nightIntensity=[.52,.42,.16];
 
 export function lightScene(scene,kind) {
   const {ground,ambient,lamps}=layouts[kind];
@@ -21,12 +24,13 @@ export function lightScene(scene,kind) {
   });
   return dark=>{
     scene.userData.dark=dark;
-    sky.color.setHex(dark?0xb6dcff:0xffffff);
-    sky.groundColor.setHex(dark?0x727fbb:ground);
+    sky.color.setHex(dark?nightTint:0xffffff);
+    if (dark) sky.groundColor.copy(sky.color).multiplyScalar(.42);
+    else sky.groundColor.setHex(ground);
     sky.intensity=dark ? .28 : ambient;
     beams.forEach((lamp,i)=>{
-      lamp.color.setHex(dark?nightLamps[i][0]:0xffffff);
-      lamp.intensity=dark?nightLamps[i][1]:lamps[i][3];
+      lamp.color.setHex(dark?nightTint:0xffffff);
+      lamp.intensity=dark?nightIntensity[i]:lamps[i][3];
     });
   };
 }

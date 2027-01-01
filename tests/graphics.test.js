@@ -6,7 +6,7 @@ import {newRack,mountingPlane,centreY} from '../public/js/core/rack.js';
 import {equipment,routerNameplate,disposeEquipmentPart} from '../public/js/render/models.js';
 import {roomEquipment,bindRoomPicking,placementTarget} from '../public/js/render/room-view.js';
 import {callouts} from '../public/js/render/callouts.js';
-import {lightScene} from '../public/js/render/lighting.js';
+import {lightScene,nightTint} from '../public/js/render/lighting.js';
 import {roomSurfaces} from '../public/js/render/room-surfaces.js';
 import {scheduleRender} from '../public/js/render/graphics.js';
 
@@ -163,6 +163,7 @@ test('room and rack lighting is reversible without adding lamps or affecting oth
       assert.equal(id,day[i][n][0]);
       assert.ok(intensity>0 && intensity<day[i][n][1]);
       assert.notEqual(colour,day[i][n][2]);
+      assert.equal(colour,nightTint);
     }
     assert.deepEqual(snapshot(scenes[1-i]),day[1-i]);
     setDark(false);
@@ -185,6 +186,8 @@ test('room lighting and ceiling edits reuse surfaces and only a footprint change
   assert.equal(grid.geometry,initial);
   assert.equal(floor.material.uniforms.dark.value,true);
   assert.ok(walls.every(w=>w.material!==day && w.scale.y===3300));
+  for (const surface of [floor,...walls])
+    assert.equal(surface.material.uniforms.nightTint.value.getHex(),nightTint);
   assert.equal(released,0);
   lighting(false);
   layout({...room,width:5500});
