@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {sceneDetail,intersecting} from '../public/js/render/detail.js';
-import {Scene,Mesh,MeshBasicMaterial,CanvasTexture,Matrix4,Group,PerspectiveCamera,OrthographicCamera,Vector3,Ray} from '../public/vendor/three.module.js';
+import {Scene,BoxGeometry,Raycaster,Mesh,MeshBasicMaterial,CanvasTexture,Matrix4,Group,PerspectiveCamera,OrthographicCamera,Vector3,Ray} from '../public/vendor/three.module.js';
 import {newRack,mountingPlane,centreY} from '../public/js/core/rack.js';
 import {equipment,routerNameplate,disposeEquipmentPart} from '../public/js/render/models.js';
-import {roomEquipment,bindRoomPicking} from '../public/js/render/room-view.js';
+import {roomEquipment,bindRoomPicking,placementTarget} from '../public/js/render/room-view.js';
 import {callouts} from '../public/js/render/callouts.js';
 import {lightScene} from '../public/js/render/lighting.js';
 import {roomSurfaces} from '../public/js/render/room-surfaces.js';
@@ -320,4 +320,17 @@ test('clear OLT tape replaces only the named chassis wordmark',t=>{
     assert.equal(equipment(type,{label:'OLT Y3-2'}),named);
     assert.equal(equipment(type,{label:'   '}),original);
   }
+});
+
+test('room picking works without drawing a box over the rack faces',()=>{
+  const unit=new BoxGeometry();
+  const target=placementTarget(unit,{x:500,z:300,width:600,height:2100,depth:350},3);
+  assert.equal(target.parent,null);
+  const ray=new Raycaster(new Vector3(800,1050,1200),new Vector3(0,0,-1));
+  const [hit]=ray.intersectObject(target);
+  assert.equal(hit.object.userData.index,3);
+  assert.equal(hit.point.z,650);
+  ray.ray.origin.x=1101;
+  assert.equal(ray.intersectObject(target).length,0);
+  unit.dispose();
 });

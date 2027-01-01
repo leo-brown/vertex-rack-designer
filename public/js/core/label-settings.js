@@ -32,7 +32,20 @@ export function initialise(name) {
     ?part:[...part][0]).join('-');
 }
 
-function portName({label,routeLabel,number,end},format) {
+// Match the module's printed identifier. Drop a repeated rack code only
+// for a range like "X2 1 - 24" on IANOS-X2, preserving custom names.
+function moduleName({item,moduleSlot,deviceName}) {
+  const name=item.modules?.[moduleSlot-1]?.trim();
+  if (!name) return 'M'+moduleSlot;
+  const range=name.match(/^(\S+)\s+(\d+)\s*[-–—]\s*(\d+)$/u);
+  if (range && deviceName.toLowerCase().endsWith('-'+range[1].toLowerCase()))
+    return range[2]+'–'+range[3];
+  return name;
+}
+
+function portName(port,format) {
+  const {routeLabel,number,end}=port;
+  let {label}=port;
   if (format==='none') return '';
   // Older QSFP28 ends omit the bank. The faceplate says 100G, which
   // describes speed and is not a socket name.
@@ -43,9 +56,12 @@ function portName({label,routeLabel,number,end},format) {
     return end.bank.toLowerCase()+'-'+end.port+range;
   }
   // Avoid repeating circuit descriptions and fibre counts on a short wrap.
-  if (routeLabel && end?.bank==='trunk') label=routeLabel;
-  if (routeLabel && end?.bank==='panel' && number)
-    label=routeLabel+' · F'+(label.match(/\d+(?:–\d+)?$/)?.[0]??number);
+  if (routeLabel && (end?.bank==='trunk' || end?.bank==='panel')) {
+    const module=port.moduleSlot?moduleName(port):routeLabel;
+    const fibre=end.bank==='panel' && number?'/F'+(label.match(/\d+(?:–\d+)?$/)?.[0]??number):'';
+    label=module+fibre;
+    if (port.moduleSlot) return label;
+  }
   return label.replace(/ · RJ45 module$/, '').replace(/Cassette /g,'C').replace(/Tray /g,'').replace(/\bBay (?=\d)/g,'B').replace(/\bOutlet (?=\d)/g,'Out')
     .replace(/ · /g,'/').replace(/(\d) (?=\d)/g,'$1/').replace(/ (?=\d)/g,'');
 }

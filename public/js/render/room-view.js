@@ -97,6 +97,18 @@ export function bindRoomPicking(canvas,pick,onSelect,onOpen,selection) {
   });
 }
 
+// Picking uses the exact footprint, independent of the visible outline.
+// These boxes stay outside the scene graph, so update their matrices here.
+const pickMaterial=new T.MeshBasicMaterial();
+export function placementTarget(unit,b,index) {
+  const box=new T.Mesh(unit,pickMaterial);
+  box.position.set(b.x+b.width/2,b.height/2+4,b.z+b.depth/2);
+  box.scale.set(b.width,b.height||18,b.depth);
+  box.userData.index=index;
+  box.updateMatrixWorld();
+  return box;
+}
+
 // Bind camera, picking and drawing to the shared room canvas.
 export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   // Keep a 16:9 camera gate. Only recording needs a fixed pixel count.
@@ -133,7 +145,12 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   const memory=cameraMemory(camera,orbit,render);
   const surfaces=roomSurfaces();
   const root=new T.Group(),unit=new T.BoxGeometry();
-  scene.add(root);
+  // Draw only edges. A translucent face at the rack boundary competes
+  // with flush blanking panels for depth and flickers as the camera moves.
+  const outline=new T.LineSegments(new T.EdgesGeometry(unit),
+    new T.LineBasicMaterial({color:0x2070ee,depthWrite:false}));
+  outline.visible=false;
+  scene.add(root,outline);
   let room,runway,groups=[],targets=[],tags=[],cleanup=[],mode='orbit';
   let traced,shotLayers;
   // Only the film scene changes. Remember lit meshes so seeking restores
@@ -167,12 +184,9 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   const indicators=monitorIndicators(render,traffic);
   const materials=new Map();
   // Place a rectangular part in room coordinates.
-  function block(x,y,z,w,h,d,color,opacity=1) {
-    const key=color+':'+opacity;
-    if (!materials.has(key)) materials.set(key,new T.MeshStandardMaterial({
-      color,roughness:0.85,opacity,transparent:opacity<1,depthWrite:opacity===1
-    }));
-    const box=new T.Mesh(unit,materials.get(key));
+  function block(x,y,z,w,h,d,color) {
+    if (!materials.has(color)) materials.set(color,new T.MeshStandardMaterial({color,roughness:.85}));
+    const box=new T.Mesh(unit,materials.get(color));
     box.scale.set(w,h,d);
     box.position.set(x,y,z);
     root.add(box);
@@ -187,6 +201,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     cleanup=[];groups=[];targets=[];tags=[];
     sockets?.clear();
     root.clear();
+    outline.visible=false;
     leads.length=doors.length=equipmentGroups.length=solids.length=trayBays.length=0;
     frames.length=managers.length=floorParts.length=0;
     anchors=[];
@@ -232,10 +247,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     room.places.forEach((p,i)=>{
       const b=footprint(p,racks),r=b.rack,odf=frameById(p.odf);
       const x=b.x+b.width/2,z=b.z+b.depth/2;
-      const target=block(x,b.height/2+4,z,b.width,b.height||18,b.depth,0x146afa,0.10);
-      target.visible=false;
-      target.userData.index=i;
-      targets.push(target);
+      targets.push(placementTarget(unit,b,i));
       // A perimeter highlight leaves the floor opening visible on selection.
       let highlight;
       if (p.floorPort) {
@@ -246,7 +258,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
         }
         root.add(highlight);
       } else highlight=block(x,5,z,b.width+38,8,b.depth+38,0x2070ee);
-      const group={target,highlight};
+      const group={highlight};
       groups.push(group);
       if (p.manager) {
         const channel=cableManager(p,managerMounts(room,racks,p));
@@ -356,10 +368,15 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   function select(index) {
     focus=index;
     // A clip-on lid follows selection only. It never changes saved door state.
-    groups.forEach(({target,highlight,cover},i)=>{
-      target.visible=highlight.visible=i===index && (room.places[i].manager?layers.managers:layers.racks);
+    groups.forEach(({highlight,cover},i)=>{
+      highlight.visible=i===index && (room.places[i].manager?layers.managers:layers.racks);
       if (cover) cover.visible=i!==index;
     });
+    outline.visible=!!groups[index]?.highlight.visible;
+    if (outline.visible) {
+      outline.position.copy(targets[index].position);
+      outline.scale.copy(targets[index].scale).addScalar(6);
+    }
     render();
   }
 

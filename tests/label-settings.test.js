@@ -1,3 +1,4 @@
+import {connectionPorts,forMode} from '../public/js/core/ports.js';
 import {cableHolder,readCables} from '../public/js/core/cables.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -136,4 +137,22 @@ test('measured text fits the tape and the clip on both jacket sizes',()=>{
     for (const r of runs) assert.ok((r.x+ctx.measureText(r.text).width)*size/100<=width-2*inset+1e-8);
     assert.equal(runs.map(r=>r.text).join(''),lines.join(''));
   }
+});
+
+test('compact tags match module markings and keep socket numbers local',()=>{
+  const item={type:'ianos',u:27,label:'IANOS-X2',deviceId:'panel',
+    modules:['X2 1 - 24','X2 25 - 48',null,'','Y3 - 7',null]};
+  const ports=connectionPorts({...newRack(),items:[item]});
+  const get=(n,bank='panel')=>ports.find(p=>p.end.bank===bank && p.end.port===n);
+  const settings={...labelDefaults,origin:'initials',destination:'initials'};
+  const link={ports:[{deviceName:'switch-X1',label:'SFP+ 2',end:{bank:'SFP+',port:2}},get(2)]};
+  assert.deepEqual(cableLabel(link,settings),['A s-X1 sfp+-2','B I-X2 1–24/F2']);
+  assert.equal(cableLabel(link,{...settings,port:'full'})[1],'B I-X2 Top left · X2 1 - 24 · 2');
+  assert.equal(cableLabel(link,{...settings,port:'none'})[1],'B I-X2');
+  assert.deepEqual(cableLabel({ports:[get(26),forMode(get(25),'duplex')]},settings),
+    ['A I-X2 25–48/F2','B I-X2 25–48/F1–2']);
+  assert.deepEqual(cableLabel({ports:[get(73),get(97)]},settings),
+    ['A I-X2 M4/F1','B I-X2 Y3 - 7/F1']);
+  assert.deepEqual(cableLabel({ports:[get(2,'trunk'),get(4,'trunk')]},settings),
+    ['A I-X2 25–48','B I-X2 M4']);
 });

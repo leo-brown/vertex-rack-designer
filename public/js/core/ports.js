@@ -65,6 +65,7 @@ function panelPorts(model,item,add) {
   const g=model.geometry;
   // Expand one physical row into a splice feed and numbered patch sockets.
   function row(index,title,x,y,z,{defaultEnd=g.termination,fixed=g.termination,tag,routeLabel=title}={}) {
+    const moduleSlot=g.kind==='modular' && !g.cablelink?index+1:undefined;
     // The bare feed and patch sockets enter opposite edges of a tray.
     // Rack splice modules still take their trunk through the rear panel.
     if (g.pairs===12 && g.kind==='cassette' && g.spliceEntry) {
@@ -72,7 +73,7 @@ function panelPorts(model,item,add) {
       const sign=g.hand==='right'?1:-1;
       add('trunk',index+1,title+' · 24F',sign*edge,y,inset,{role:g.kind,tag,routeLabel,lateral:sign,bootLength:relief});
     } else if (g.pairs===12 && g.kind==='modular') {
-      add('trunk',index+1,title+' · 24F',x,y,-model.depth,{rear:true,role:g.kind,tag,routeLabel});
+      add('trunk',index+1,title+' · 24F',x,y,-model.depth,{rear:true,role:g.kind,tag,routeLabel,moduleSlot});
     }
     const dx=g.termination?.startsWith('SC/')?6.2:g.kind==='patch'?3.4:3.2;
     for (let i=0;i<g.pairs;i++) {
@@ -85,7 +86,7 @@ function panelPorts(model,item,add) {
         const number=g.cablelink?port:n;
         add('panel',port,title+' · '+number,
           pair.sign?pair.x:pair.x-delta,y,pair.sign?pair.z+delta:pair.z,
-          {fixed,defaultEnd,lateral:pair.sign,pairX:pair.x,pairZ:pair.z,number,tag,routeLabel});
+          {fixed,defaultEnd,lateral:pair.sign,pairX:pair.x,pairZ:pair.z,number,tag,routeLabel,moduleSlot});
       }
     }
   }
