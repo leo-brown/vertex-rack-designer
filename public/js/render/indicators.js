@@ -1,7 +1,7 @@
 import * as T from '../../vendor/three.module.js';
 import {deviceFor} from '../core/catalog.js';
-import {networkPorts,opticalBanks} from '../core/ports.js';
-import {flashChance,trafficSamples,deviceKey,deviceStore,simulatedDevices} from '../core/device-state.js';
+import {networkLayout,opticalBanks} from '../core/ports.js';
+import {activityModes,flashChance,trafficSamples,deviceKey,deviceStore,simulatedDevices} from '../core/device-state.js';
 
 const layouts=new WeakMap();
 
@@ -15,44 +15,46 @@ export function indicatorLayout(g) {
     if (supply) lenses.push({supply,x:column.x,y:column.y-i*5,z:column.z+(column.depth??2*column.z)/2,r:column.radius});
   });
   if (g.powerLight) lenses.push({supply:1,x:g.powerLight[0],y:g.powerLight[1],z:1.3,r:1.8});
-  networkPorts(g,(bank,port,title,x,y,z,options,row)=>{
-    // Copper banks can put link lamps beside each jack or in a status strip.
-    if (row.linkLight) {
-      const light=row.linkLight;
-      const lens={bank,port,y:light.y??y+Math.sign(y)*light.dy,z:light.z??1,r:light.z?1:1.25};
-      lenses.push({...lens,kind:'link',colour:light.colour,x:light.x??x+light.dx});
-      if (light.activityDx!=null) lenses.push({...lens,kind:'activity',x:x+light.activityDx});
-      return;
-    }
-    if (!opticalBanks.includes(bank)) return;
-    const strip=g.indicators?.find(strip=>strip.bank===bank);
-    if (strip) {
-      // Link-only lenses are ordinary depth-tested geometry. They never
-      // allocate a flashing overlay or need a camera visibility test.
-      const kind=strip.activity===false?'link':'combined';
-      lenses.push({bank,port,kind,colour:strip.colour,speedColours:strip.speedColours,
-        x:strip.x+(port-1)*strip.spacing,y:strip.y??0,z:1,r:1.25});
-      return;
-    }
-    if (row.lights===false) return;
-    // A stack can group lamps by socket or interleave the two rows.
-    // A bank can also override the default shape on mixed faceplates.
-    const stacked=row.kind==='stack' || (row.kind==='optic' &&
-      g.ports.some(other=>other!==row && other.kind==='optic' && other.y===-y && other.x.includes(x)));
-    const shape=row.portLenses??g.portLenses??'round';
-    const direction=shape==='arrows'?Math.sign(y):0;
-    const alternate=stacked && g.stackLights==='alternating';
-    const centre=x+(stacked?Math.sign(y)*(alternate?1.5:3.3):0);
-    const labelled=row.kind==='SFP+';
-    const spacing=stacked?(alternate?3:1.45):labelled?5:2.9;
-    const r=stacked?1:labelled?row.indicatorSize/2:1.4;
-    for (const side of [-1,1]) {
-      const kind=side===(labelled?1:-1)?'link':'activity';
-      lenses.push({bank,port,kind,shape,direction,paired:row.pairedActivity,x:centre+side*spacing,y:0,z:stacked?4.2:1.2,r});
-    }
-  });
+  for (const row of networkLayout(g)) {
+    if (row.name==='console') continue;
+    for (const socket of row.sockets) portLenses(lenses,g,row,socket);
+  }
   layouts.set(g,lenses);
   return lenses;
+}
+
+function portLenses(lenses,g,{name:bank,bank:row,strip},{x,y,n:port,stacked}) {
+  // Copper banks can put link lamps beside each jack or in a status strip.
+  if (row.linkLight) {
+    const light=row.linkLight;
+    const lens={bank,port,y:light.y??y+Math.sign(y)*light.dy,z:light.z??1,r:light.z?1:1.25};
+    lenses.push({...lens,kind:'link',colour:light.colour,x:light.x??x+light.dx});
+    if (light.activityDx!=null) lenses.push({...lens,kind:'activity',x:x+light.activityDx});
+    return;
+  }
+  if (!opticalBanks.includes(bank)) return;
+  if (strip) {
+    // Link-only lenses are ordinary depth-tested geometry. They never
+    // allocate a flashing overlay or need a camera visibility test.
+    const kind=strip.activity===false?'link':'combined';
+    lenses.push({bank,port,kind,colour:strip.colour,speedColours:strip.speedColours,
+      x:strip.x+(port-1)*strip.spacing,y:strip.y??0,z:1,r:1.25});
+    return;
+  }
+  if (row.lights===false) return;
+  // A stack can group lamps by socket or interleave the two rows.
+  // A bank can also override the default shape on mixed faceplates.
+  const shape=row.portLenses??g.portLenses??'round';
+  const direction=shape==='arrows'?Math.sign(y):0;
+  const alternate=stacked && g.stackLights==='alternating';
+  const centre=x+(stacked?Math.sign(y)*(alternate?1.5:3.3):0);
+  const labelled=row.kind==='SFP+';
+  const spacing=stacked?(alternate?3:1.45):labelled?5:2.9;
+  const r=stacked?1:labelled?row.indicatorSize/2:1.4;
+  for (const side of [-1,1]) {
+    const kind=side===(labelled?1:-1)?'link':'activity';
+    lenses.push({bank,port,kind,shape,direction,paired:row.pairedActivity,x:centre+side*spacing,y:0,z:stacked?4.2:1.2,r});
+  }
 }
 
 // Draw each lens and its halo on the same depth-tested quad. At night
@@ -147,11 +149,9 @@ export function filmTraffic(motion) {
   const point=new T.Vector3();
   let seed=0,visible=false;
   return {
-    add(host,lens,tint=orange) {
+    add(host,lens,tint=orange,chance=flashChance.normal) {
       if (!groups.has(host)) groups.set(host,{lamps:new Set()});
       const group=groups.get(host);
-      const chance=lens.kind==='link'?flashChance.reverse:
-        lens.bank==='RJ45'?flashChance.intermittent:flashChance.normal;
       const pattern=flashPattern(Math.imul(++seed,2654435761),chance);
       const light={group,matrix:lensMatrix(lens),tint,pattern};
       group.lamps.add(light);
@@ -195,10 +195,11 @@ const templates=new WeakMap();
 function template(g) {
   if (templates.has(g)) return templates.get(g);
   const ports=new Map(),power=[],counts=new Map();
+  const modes=activityModes(g);
   for (const lens of indicatorLayout(g)) {
     const material=glows[lens.shape??'round'];
     const id=lens.bank+':'+lens.port;
-    if (!lens.supply && !ports.has(id)) ports.set(id,{});
+    if (!lens.supply && !ports.has(id)) ports.set(id,{chance:flashChance[modes.get(lens.bank)]??flashChance.normal});
     if (lens.kind==='combined' || lens.kind==='activity') ports.get(id).activity=lens;
     if (lens.kind==='activity') continue;
     const matrix=lensMatrix(lens);
@@ -261,9 +262,9 @@ function attachIndicators(object,item,traffic) {
         const mesh=illuminate(pair.link,traffic.reduced?tint:pair.dim??tint);
         if (!pair.activity) return;
         const shared=pair.reverse || pair.activity.kind==='combined';
-        const light=traffic.add(mesh,pair.activity,shared?tint:undefined);
+        const light=traffic.add(mesh,pair.activity,shared?tint:undefined,pair.chance);
         active.push({light,i,field:'activity'});
-        if (pair.reverse) active.push({light:traffic.add(mesh,pair.reverse,tint),i,field:'reverseActivity'});
+        if (pair.reverse) active.push({light:traffic.add(mesh,pair.reverse,tint,flashChance.reverse),i,field:'reverseActivity'});
       });
       for (const mesh of batches.values()) {
         mesh.instanceMatrix.needsUpdate=true;

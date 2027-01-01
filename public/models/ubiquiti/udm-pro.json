@@ -14,6 +14,7 @@
   "source": "https://techspecs.ui.com/unifi/cloud-gateways/udm-pro",
   "geometry": {
     "kind": "network",
+    "nameplate": {"left": -181, "right": -77, "y": -11},
     "body": "#c7cbd0",
     "face": "#dee1e4",
     "ink": "#48515b",

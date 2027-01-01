@@ -20,6 +20,7 @@
   },
   "geometry": {
     "kind": "network",
+    "nameplate": {"left": -128, "right": -82, "y": 0, "fraction": 1, "wordmark": "UFiber"},
     "body": "#383c42",
     "face": "#303236",
     "ink": "#e2e5ed",

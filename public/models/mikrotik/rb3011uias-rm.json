@@ -13,6 +13,7 @@
   "source": "https://mikrotik.com/product/RB3011UiAS-RM",
   "geometry": {
     "kind": "network",
+    "nameplate": {"left": 66, "right": 147, "y": -4},
     "portLenses": "arrows",
     "body": "#353539",
     "face": "#29292c",

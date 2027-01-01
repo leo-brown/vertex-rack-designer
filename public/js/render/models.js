@@ -27,7 +27,7 @@ export function equipment(type,{modules,secondPsu,cassettes,batteryLead,manageme
   if (device.module) modules??=fullChassis(device);
   // Clear tape cannot mask a factory wordmark. Cache a bare face for
   // named OLTs, never the individual hostname or a mutated catalogue.
-  const wordmark=label?.trim()?nameplateSpace.get(type)?.[4]:undefined;
+  const wordmark=label?.trim()?device.geometry.nameplate?.wordmark:undefined;
   const key=JSON.stringify([type,wordmark,connected,!!secondPsu,!!batteryLead,!!managementCard,cassettes,modules?.map(label=>label!==null)]);
   if (models.has(key)) return models.get(key);
   const draw=renderers.get(device.geometry.kind);
@@ -52,25 +52,12 @@ export function equipment(type,{modules,secondPsu,cassettes,batteryLead,manageme
   return model;
 }
 
-// Faceplate spans in mm [left, right, centre Y, width fraction, replaced wordmark].
-const nameplateSpace=new Map(Object.entries({
-  router:[27,159,2],
-  switch:[73,152,0],
-  crs518:[89,176,7],
-  ccr2004:[45,178,-5],
-  ccr2004Fibre:[98,170,-2],
-  rb2011:[66,147,-4],
-  rb3011:[66,147,-4],
-  udmPro:[-181,-77,-11],
-  olt:[-192,-146,0,1,'UFiber'],
-  olt4:[-128,-82,0,1,'UFiber']
-}));
-
 // Attach to the mounted instance, never the cached chassis or floating callouts.
-export function routerNameplate(model,{type,label}) {
-  const space=nameplateSpace.get(type);
+export function routerNameplate(model,item) {
+  const {label}=item;
+  const space=deviceFor(item).geometry.nameplate;
   if (!space || !label?.trim()) return;
-  const [left,right,y,fraction=.4]=space;
+  const {left,right,y,fraction=.4}=space;
   const width=(right-left)*fraction,height=12;
   const canvas=document.createElement('canvas');
   canvas.width=Math.round(width*10);

@@ -14,6 +14,7 @@
   "variantGroup": "CCR2004",
   "geometry": {
     "kind": "network",
+    "nameplate": {"left": 45, "right": 178, "y": -5},
     "labelDensity": 8,
     "portLenses": "squares",
     "body": "#d9dce0",

@@ -1,3 +1,4 @@
+import {networkLayout} from '../core/ports.js';
 import {indicatorLayout} from './indicators.js';
 import * as THREE from '../../vendor/three.module.js';
 import {black,metal,dark,cylinder,ventHole,ears,labels,powerInlet} from './parts.js';
@@ -28,8 +29,8 @@ export function setStatusLight(model,mode) {
 const psuLight = new THREE.MeshBasicMaterial({color:0x66fd64});
 
 // Lay out one bank of connectors and collect its printed markings.
-function portBank({box,disk},bank,markings) {
-  const {width,y,kind,labels,labelY=16}=bank;
+function portBank({box,disk},{bank,sockets,copper},markings) {
+  const {width,kind,labels,labelY=16}=bank;
   // Span the bank itself so changing cage pitch or count also moves its legend.
   if (bank.legend) {
     const left=bank.x[0]-width/2,right=bank.x.at(-1)+width/2;
@@ -59,8 +60,14 @@ function portBank({box,disk},bank,markings) {
     }
     if (number) markings.push([number,x,y>0 ? labelY : -labelY,bank.font??3.4]);
   }
-  for (const [i,x] of bank.x.entries()) {
-    const n=i*2+(bank.first??1);
+  // Only faceplate details live here. Socket centres and numbering also
+  // drive the cable editor, so changes to pitch or row order move both.
+  if (copper) {
+    const {span,pitch}=copper;
+    for (const x of bank.x) box(x+span/2,0,1,span+pitch+2.2,28,2,metal);
+  }
+  for (const [i,{x,y,n}] of sockets.entries()) {
+    const first=i%2===0;
     switch (kind) {
       case 'RJ45':
       case 'optic':
@@ -68,53 +75,44 @@ function portBank({box,disk},bank,markings) {
         break;
       case 'stack': {
         const below=bank.numbering==='below';
-        cage(x,-y,width,below?0:bank.topFirst?n+1:n);
-        cage(x,y,width,below?0:bank.topFirst?n:n+1);
+        cage(x,y,width,below?0:n);
         if (below) {
-          // Print in port order. The arrows refer to the physical rows.
-          const [first,second]=bank.topFirst?['▲','▼']:['▼','▲'];
-          markings.push([n+first,x-width/4,-labelY,bank.font??2.5],
-            [second+(n+1),x+width/4,-labelY,bank.font??2.5]);
+          const arrow=y>0?'▲':'▼';
+          const number=first?n+arrow:arrow+n;
+          markings.push([number,x+(first?-1:1)*width/4,-labelY,bank.font??2.5]);
         }
         break;
       }
       case 'RJ45-pair':
         cage(x,y,width,n,'RJ45');
-        cage(x,-y,width,n+1,'RJ45');
-        if (!bank.linkLight) for (const dy of [-12,12]) disk(x+6,dy,3.9,0.8,0.5,0xc7b747);
+        if (first && !bank.linkLight)
+          for (const dy of [-12,12]) disk(x+6,dy,3.9,0.8,0.5,0xc7b747);
         break;
       case 'QSFP28':
         cage(x,y,width);
-        markings.push([String(i+1),x,-16,2.8]);
+        markings.push([String(n),x,-labelY,2.8]);
         break;
-      case 'SFP+': {
+      case 'SFP+':
         cage(x,y,width);
-        markings.push(['SFP+ '+(i+1),x,-18,bank.font]);
-        for (const side of [-1,1]) {
+        markings.push(['SFP+ '+n,x,-(bank.labelY??18),bank.font]);
+        for (const side of [-1,1])
           markings.push([side<0?'ACT':'10G',x+side*5,4,bank.indicatorFont]);
-        }
         break;
-      }
       case 'copper-bank':
-        copperBank(box,markings,bank,i,x);
+        copperJack(box,markings,bank,x,y,n);
         break;
       default: throw Error('Unknown port bank '+kind);
     }
   }
 }
 
-// Arrange the Ethernet jacks and label them from the supplied starting number.
-function copperBank(box,markings,bank,index,start) {
-  box(start+24.3,0,1,67,28,2,metal);
-  for (let i=0;i<4;i++) for (const side of [-1,1]) {
-    const x=start+i*16.2, y=side*bank.y;
-    const n=index*8+i*2+(side>0?2:1);
-    box(x,y,2.2,bank.width,10.5,0.6,black);
-    box(x,y+side*5,2.4,4.5,3.5,0.7,black);
-    for(let pin=0;pin<8;pin++) box(x+pin-3.5,y-side*3,2.8,0.45,3.6,0.6,0xc6a157);
-    for (const edge of [-1,1]) box(x+edge*5.4,y+side*3,2.8,3,1.8,0.8,edge<0?0xaca14e:0x628667);
-    markings.push([n===bank.boot?n+'/BOOT':String(n),x,side*17,2.7]);
-  }
+function copperJack(box,markings,bank,x,y,n) {
+  const side=Math.sign(y);
+  box(x,y,2.2,bank.width,10.5,0.6,black);
+  box(x,y+side*5,2.4,4.5,3.5,0.7,black);
+  for (let pin=0;pin<8;pin++) box(x+pin-3.5,y-side*3,2.8,0.45,3.6,0.6,0xc6a157);
+  for (const edge of [-1,1]) box(x+edge*5.4,y+side*3,2.8,3,1.8,0.8,edge<0?0xaca14e:0x628667);
+  markings.push([n===bank.boot?n+'/BOOT':String(n),x,side*(bank.labelY??17),2.7]);
 }
 
 // Repeat the ventilation pattern specified by the device model.
@@ -166,14 +164,14 @@ function trafficScreen(ctx,text,{x,y,width,height,title}) {
 // Assemble the port banks, indicators and printed faceplate.
 function front(b,device) {
   const {box,disk,group}=b;
-  const {ports,ink,usb,indicators,ledColumn,reset,rules}=device.geometry;
+  const {ink,usb,indicators,ledColumn,reset,rules}=device.geometry;
   const markings=[];
   // Recorders have rear network cages and a bank of removable disks up front.
   const panel=device.geometry.rearPorts?{
     box:(x,y,z,...args)=>box(x,y,-device.depth-z,...args),
     disk:(x,y,z,...args)=>disk(x,y,-device.depth-z,...args)
   }:b;
-  for (const bank of ports) portBank(panel,bank,markings);
+  for (const row of networkLayout(device.geometry)) portBank(panel,row,markings);
   for (const {x,width} of device.geometry.driveBays??[]) {
     box(x,0,1,width,35,2,black);
     box(x,0,2,width-2,33,2,0xb4bac2);

@@ -89,3 +89,13 @@ test('rack PDUs have numbered outlets separate from the C20 feed',()=>{
   assert.deepEqual(readLayout({version:1,rack}),rack);
   assert.throws(()=>insert(rack,'pduC13',1,'rear'),/occupied/);
 });
+
+test('network models reject invalid label spans and copper dimensions',()=>{
+  const {geometry:g}=devices.ccr2004;
+  const copper=g.ports.find(b=>b.kind==='copper-bank');
+  const validate=extra=>checkDevice('example',{...devices.ccr2004,geometry:{...g,...extra}});
+  for (const bad of [{fraction:0},{fraction:1.2},{left:200},{right:334},{y:32},{wordmark:'missing'}])
+    assert.throws(()=>validate({nameplate:{...g.nameplate,...bad}}),/nameplate/);
+  for (const bad of [{pitch:2},{pitch:-1},{columns:0},{columns:2.5},{columns:200}])
+    assert.throws(()=>validate({ports:[{...copper,...bad}]}),/copper block/);
+});

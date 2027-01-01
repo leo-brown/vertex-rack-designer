@@ -12,6 +12,7 @@
   "units": 1,
   "geometry": {
     "kind": "network",
+    "nameplate": {"left": 27, "right": 159, "y": 2},
     "labelDensity": 8,
     "portLenses": "arrows",
     "stackLights": "alternating",

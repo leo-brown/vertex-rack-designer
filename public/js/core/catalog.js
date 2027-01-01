@@ -14,6 +14,11 @@ async function read(path) {
 // The cable editor and catalogue must recognise the same fibre finishes.
 export const terminations=['LC/UPC','LC/APC','SC/UPC','SC/APC'];
 
+// Each copper block repeats a pair of sockets at the specified pitch.
+export function copperBlock({columns=4,pitch=16.2}) {
+  return {columns,pitch,span:(columns-1)*pitch};
+}
+
 // Reject incomplete geometry or inconsistent equipment options at load time.
 export function checkDevice(id,device) {
   // Include the model identifier so a bad catalogue entry can be located.
@@ -62,16 +67,32 @@ export function checkDevice(id,device) {
           ![row[1],row[2],row[3]].every(Number.isFinite) || row[3]<=0)) invalid('faceplate labels');
     for (const shape of [portLenses,...ports.map(bank=>bank.portLenses)])
       if (shape!==undefined && !['round','arrows','squares'].includes(shape)) invalid('port lenses');
+    const plate=device.geometry.nameplate;
+    if (plate!==undefined) {
+      const {left,right,y,fraction=.4,wordmark}=plate??{};
+      if (![left,right,y,fraction].every(Number.isFinite) || left>=right ||
+          left< -device.width/2 || right>device.width/2 || Math.abs(y)+6>device.height/2 ||
+          fraction<=0 || fraction>1 || (wordmark!==undefined &&
+          (typeof wordmark!=='string' || !labels.some(([text])=>text===wordmark))))
+        invalid('nameplate');
+    }
     const supplies=ledColumn?.supplies;
     if (supplies && (!Array.isArray(supplies) || supplies.length!==ledColumn.labels.length ||
         supplies.some(n=>n!==null && (!Number.isInteger(n) || n<1 || n>device.sockets.length))))
       invalid('supply indicators');
-    for (const bank of ports)
+    for (const bank of ports) {
+      if (bank.kind==='copper-bank') {
+        const {columns,pitch,span}=copperBlock(bank);
+        if (!Number.isSafeInteger(columns) || columns<1 || !Number.isFinite(pitch) ||
+            pitch<bank.width || span+bank.width>device.width) invalid('copper block');
+      }
       if ((bank.first!==undefined && (!Number.isSafeInteger(bank.first) || bank.first<1)) ||
+          (bank.pairedActivity!==undefined && typeof bank.pairedActivity!=='boolean') ||
           (bank.topFirst!==undefined && typeof bank.topFirst!=='boolean') ||
           (bank.legend!==undefined && (typeof bank.legend!=='string' || !bank.legend.trim())) ||
           !bank.kind || !Array.isArray(bank.x) || !bank.x.length || !bank.x.every(Number.isFinite) ||
           !Number.isFinite(bank.y) || !Number.isFinite(bank.width) || bank.width<=0) invalid('port bank');
+    }
   }
   if (device.geometry.kind==='cassette') {
     const {levels,guideLevels,hand,labels,patchEdge,pairs}=device.geometry;

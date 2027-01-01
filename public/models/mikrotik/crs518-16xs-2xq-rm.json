@@ -12,6 +12,7 @@
   "units": 1,
   "geometry": {
     "kind": "network",
+    "nameplate": {"left": 89, "right": 176, "y": 7},
     "portLenses": "arrows",
     "body": "#d9dce0",
     "face": "#e6e7e9",

@@ -1,5 +1,5 @@
 import {cassettePair,fittedSlots} from './cassettes.js';
-import {deviceFor,fullChassis} from './catalog.js';
+import {copperBlock,deviceFor,fullChassis} from './catalog.js';
 import {pitch,centreY,mountZ,facing} from './mounting.js';
 
 // Keep the centres of LC pairs identical in the renderer and the patch list.
@@ -26,41 +26,58 @@ export const opticalBanks=['QSFP28','QSFP+','SFP28','SFP+','SFP','PON','panel'];
 // Bare bundle splices have no socket to click on the equipment.
 export const isSocket=port=>port?.type==='fibre' || port?.type==='ethernet' || port?.type==='power';
 
-// Expand the same rows and numbering conventions used on the faceplate.
-export function networkPorts(g,add) {
+// Compile a catalogue faceplate once. Drawing, port picking and LEDs all
+// use the same socket centres and bank numbering, including split rows.
+const layouts=new WeakMap();
+export function networkLayout(g) {
+  if (layouts.has(g)) return layouts.get(g);
   const counts=new Map();
-  for (const bank of g.ports) {
+  const rows=g.ports.map(bank=>{
     const {kind,y}=bank;
-    const name=bank.interface??(kind==='SFP+'?kind:'RJ45');
-    if (name==='console') continue;
-    // A mixed chassis may continue printed numbers across interface types.
-    if (bank.first!==undefined) counts.set(name,bank.first-1);
-    // Some models split a numbered pair over two separate banks.
+    const name=bank.interface??(opticalBanks.includes(kind)?kind:'RJ45');
+    let n=bank.first??counts.get(name)??1;
+    const sockets=[];
     function socket(x,y) {
-      const n=(counts.get(name)??0)+1;
-      counts.set(name,n);
-      const title=bank.prefix?bank.prefix+n:name==='MGMT'?'MGMT':(bank.speed??name)+' '+n;
-      // The lower half of a paired cage is upside down. Derive it from
-      // geometry because port numbering can start at either end of a pair.
-      const inverted=y<0 && (kind==='stack' || (kind==='optic' &&
-        g.ports.some(other=>other.kind==='optic' && other.y===-y && other.x.includes(x))));
-      add(name,n,title,x,y,0,{width:bank.width,inverted,linkLight:bank.linkLight,defaultEnd:name==='PON'?'SC/UPC':'LC/UPC'},bank);
+      const stacked=kind==='stack' || (kind==='optic' && g.ports.some(other=>
+        other!==bank && other.kind==='optic' && other.y===-y && other.x.includes(x)));
+      sockets.push({x,y,n:n++,stacked});
     }
-    for (const x of bank.x) {
-      if (kind==='copper-bank') {
-        for (let i=0;i<4;i++) for (const sign of [-1,1]) socket(x+i*16.2,sign*y);
-      } else if (kind==='RJ45-pair') {
-        socket(x,y); socket(x,-y);
-      } else if (kind==='stack') {
-        const first=bank.topFirst?y:-y;
-        socket(x,first); socket(x,-first);
-      } else socket(x,y);
+    const copper=kind==='copper-bank'?copperBlock(bank):null;
+    for (const start of bank.x) {
+      if (copper) {
+        for (let i=0;i<copper.columns;i++) {
+          const x=start+i*copper.pitch;
+          socket(x,-y);
+          socket(x,y);
+        }
+      } else if (kind==='stack' || kind==='RJ45-pair') {
+        const first=kind==='stack' && !bank.topFirst?-y:y;
+        socket(start,first);
+        socket(start,-first);
+      } else socket(start,y);
+    }
+    counts.set(name,n);
+    const strip=g.indicators?.find(light=>light.bank===name);
+    return {bank,name,sockets,copper,strip};
+  });
+  layouts.set(g,rows);
+  return rows;
+}
+
+export function networkPorts(g,add) {
+  for (const {bank,name,sockets} of networkLayout(g)) {
+    // The console is drawn, but is not a patchable network interface.
+    if (name==='console') continue;
+    for (const {x,y,n,stacked} of sockets) {
+      const title=bank.prefix?bank.prefix+n:name==='MGMT'?'MGMT':(bank.speed??name)+' '+n;
+      // The lower half of a paired cage is upside down regardless of numbering.
+      const inverted=stacked && y<0;
+      add(name,n,title,x,y,0,{width:bank.width,inverted,linkLight:bank.linkLight,
+        defaultEnd:name==='PON'?'SC/UPC':'LC/UPC'},bank);
     }
   }
 }
 
-// Lay out individual fibres even when a duplex lead occupies two sockets.
-// Leave stable gaps for empty bays so removing one cannot shift another.
 function panelPorts(model,item,add) {
   const g=model.geometry;
   // Expand one physical row into a splice feed and numbered patch sockets.

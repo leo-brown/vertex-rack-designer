@@ -1,3 +1,4 @@
+import {networkLayout} from './ports.js';
 import {deviceFor} from './catalog.js';
 
 // Saved equipment has a GUID. A newly inserted device can be shown before
@@ -26,6 +27,21 @@ export const trafficHz=12;
 export const trafficSamples=2*trafficHz;
 export const flashChance={normal:.9,intermittent:.13,reverse:.85};
 
+// The simulator and seekable demo use the same bank behaviour. Cache the
+// static profile per geometry, never the signal state of a mounted device.
+const modesByGeometry=new WeakMap();
+export function activityModes(g) {
+  if (modesByGeometry.has(g)) return modesByGeometry.get(g);
+  const modes=new Map();
+  for (const {bank,name,strip} of networkLayout(g)) {
+    if (strip?.activity===false) modes.set(name,'fixed');
+    else if (bank.linkLight) modes.set(name,bank.linkLight.activityDx==null?'fixed':'intermittent');
+    else if (bank.pairedActivity) modes.set(name,'paired');
+  }
+  modesByGeometry.set(g,modes);
+  return modes;
+}
+
 // A source receives the visible inventory and resolved links, independent
 // of cable filters. A polling adapter can publish to the same store and
 // return a close function to cancel its requests when the view changes.
@@ -34,13 +50,7 @@ export function simulatedDevices(store,items,links,random=Math.random) {
   for (const item of items) {
     const device=deviceFor(item);
     if (device.geometry.kind!=='network') continue;
-    const modes=new Map();
-    for (const row of device.geometry.indicators??[]) if (row.activity===false) modes.set(row.bank,'fixed');
-    for (const row of device.geometry.ports) {
-      if (row.linkLight) modes.set(row.interface??'RJ45',row.linkLight.activityDx==null?'fixed':'intermittent');
-      if (row.pairedActivity) modes.set(row.interface,'paired');
-    }
-    profiles.set(deviceKey(item),modes);
+    profiles.set(deviceKey(item),activityModes(device.geometry));
     snapshots.set(deviceKey(item),{supplies:device.sockets.map(()=>true),ports:[]});
   }
   for (const link of links) {
@@ -79,7 +89,7 @@ export function simulatedDevices(store,items,links,random=Math.random) {
       const ports=state.ports.map(p=>{
         const mode=modes.get(p.bank);
         if (mode==='fixed') return p;
-        const activity=p.link && !p.activity && random()<(mode==='intermittent'?flashChance.intermittent:flashChance.normal);
+        const activity=p.link && !p.activity && random()<(flashChance[mode]??flashChance.normal);
         if (mode==='paired') {
           // Independent missed beats let each arrow drift out of phase.
           const reverseActivity=p.link && !p.reverseActivity && random()<flashChance.reverse;

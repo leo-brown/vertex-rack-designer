@@ -193,6 +193,10 @@ The [catalogue index](public/models/index.json) lists rack equipment under `devi
 
 The browser generates 3D meshes from those files. For example, a device with `geometry.kind` set to `network` goes through [models.js](public/js/render/models.js) to [network.js](public/js/render/network.js). That renderer uses [parts.js](public/js/render/parts.js) to build the case, ports and rear hardware. There is no separate mesh to download.
 
+Define each bank once in `geometry.ports`. The renderer, cable editor and indicators share the same socket layout. Set `first` to start a numbering sequence or omit it to continue the previous bank of that interface. For `copper-bank`, each X coordinate starts a block of two rows. Set `columns` and `pitch` to change the default four columns at 16.2 mm spacing.
+
+Use `geometry.nameplate` to reserve a clear area for a device name. For example, `{"left":27,"right":159,"y":2}` centres the name on 40% of that span. Coordinates are in millimetres. Set `fraction` to adjust the width and `wordmark` to hide a matching factory label when the device has a name.
+
 Set `geometry.portLenses` to `"round"` (the default), `"arrows"` or `"squares"`. Individual port banks can override `portLenses`. Use `geometry.verticalLabels` for legends that read upwards, with each entry in the form `[text, x, y, fontSize]` in millimetres.
 
 To add a model using an existing shape, copy a similar file into the manufacturer’s folder, edit the dimensions and geometry, register it in the index and run `npm test`. Keep IDs stable when renaming or moving files.

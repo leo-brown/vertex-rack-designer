@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {Box3,Matrix4, Raycaster, Vector3} from '../public/vendor/three.module.js';
 import {cableManager, frame, equipment, disposeFrame, setStatusLight} from '../public/js/render/models.js';
 import {fitManagers,managerSize,newRoom} from '../public/js/core/room.js';
-import {deviceFor,frameSpec} from '../public/js/core/catalog.js';
+import {networkPorts,networkLayout} from '../public/js/core/ports.js';
+import {indicatorLayout} from '../public/js/render/indicators.js';
+import {devices,checkDevice,deviceFor,frameSpec} from '../public/js/core/catalog.js';
 import {newRack,position,mountingPlane,pitch,frameHeight,baseHeight} from '../public/js/core/rack.js';
 
 // The rail number texture is incidental to the geometry being tested.
@@ -253,6 +255,31 @@ function faceplate(type) {
   try { return {model:equipment(type),marks,rules}; }
   finally { delete globalThis.document; }
 }
+
+test('a new copper layout shares numbering and pitch across printing, picking and LED positions',t=>{
+  const model=structuredClone(devices.ccr2004);
+  const block=model.geometry.ports.find(b=>b.kind==='copper-bank');
+  Object.assign(block,{x:[-120,-40],first:21,columns:3,pitch:18,boot:24});
+  devices.testCopper=checkDevice('testCopper',model);
+  t.after(()=>{delete devices.testCopper;});
+  const {marks}=faceplate('testCopper');
+  const sockets=[];
+  networkPorts(model.geometry,(bank,n,title,x,y)=>{
+    if (bank==='RJ45') sockets.push({n,x,y});
+  });
+  assert.equal(sockets.length,12);
+  assert.deepEqual(sockets.filter(p=>p.y<0).map(p=>p.x),[-120,-102,-84,-40,-22,-4]);
+  const lenses=indicatorLayout(model.geometry);
+  for (const [i,{n,x,y}] of sockets.entries()) {
+    assert.equal(n,21+i);
+    const name=n===24?'24/BOOT':String(n);
+    assert.ok(marks.some(m=>m.name===name && m.x===x && m.y*y<0));
+    const led=lenses.find(l=>l.bank==='RJ45' && l.port===n && l.kind==='link');
+    assert.equal(led.x,x+block.linkLight.dx);
+    assert.equal(Math.sign(led.y),Math.sign(y));
+  }
+  assert.equal(networkLayout(model.geometry),networkLayout(model.geometry));
+});
 
 test('fibre CCR2004 has twelve labelled SFP+ ports, a 25G pair and separate reset and boot legends',()=>{
   const {model,marks}=faceplate('ccr2004Fibre');
