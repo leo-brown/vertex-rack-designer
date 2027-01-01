@@ -108,6 +108,23 @@ check($status===200 && publishedDemo($db,$live['link'])===null);
 check($edit('demoDelete',$private)[0]===200 && $edit('demoList')[1]['demos']===[]);
 echo "Demo snapshots, stale versions, isolation and revocation passed.\n";
 
+$demo->backing='YQ==';
+$demo->backingDb=1;
+check(!validDemo($demo));
+$demo->backingDb=-27;
+[$status,$music]=$edit('demoSave',['version'=>0,'demo'=>$demo]);
+check($status===200);
+$voice=clone $demo;
+unset($voice->backing);
+$voice->voice='Yg==';
+$voice->seconds=9;
+$voice->backingDb=-30;
+$update=$music+['keepBacking'=>true,'demo'=>$voice];
+[$status,$next]=$edit('demoSave',$update);
+check($status===200 && $edit('demoSave',$update)===[409]);
+$cut=$edit('demoLoad',$next)[1]['demo'];
+check($cut->backing==='YQ==' && $cut->voice==='Yg==' && $cut->backingDb===-30);
+check($edit('demoDelete',$next)[0]===200);
 $room->guid=$rack->guid;
 try {
     identifyWorkspace($source);

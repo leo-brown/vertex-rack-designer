@@ -234,11 +234,13 @@ function validDemo(mixed $demo): bool {
         $previous=$shot->at;
     }
     if (!$number($demo->hold ?? null) || $demo->hold<.1 || $previous+$demo->hold>600) return false;
-    if (isset($demo->voice)) {
-        if (!$number($demo->seconds ?? null) || $demo->seconds<=0 || $demo->seconds>600 ||
-            !is_string($demo->voice) || strlen($demo->voice)>5592408) return false;
-        $bytes=base64_decode($demo->voice,true);
-        if (!$bytes || strlen($bytes)>4194304) return false;
+    if (isset($demo->voice) && (!$number($demo->seconds ?? null) || $demo->seconds<=0 || $demo->seconds>600)) return false;
+    if (isset($demo->backing) && (!$number($demo->backingDb ?? null) || $demo->backingDb< -60 || $demo->backingDb>0)) return false;
+    foreach (['voice','backing'] as $track) {
+        if (!isset($demo->$track)) continue;
+        if (!is_string($demo->$track) || strlen($demo->$track)>5592408) return false;
+        $bytes=base64_decode($demo->$track,true);
+        if ($bytes===false || $bytes==='' || strlen($bytes)>4194304) return false;
     }
     return true;
 }
@@ -259,9 +261,20 @@ function editDemo(PDO $db, object $data): array {
     $id=$data->id ?? null;
     $version=$data->version ?? null;
     if ($action==='demoSave') {
+        // Reuse audio only from this exact private version. This keeps
+        // replacement voiceovers within the existing request size limit.
+        if (($data->keepBacking ?? false)===true) {
+            if (!isGuid($id) || !is_int($version) || !is_object($data->demo ?? null)) return [400];
+            $original=query($db,'SELECT draft FROM demos WHERE guid=? AND room=? AND version=?',
+                [$id,$room,$version])->fetchColumn();
+            if (!$original) return [409];
+            $data->demo->backing=json_decode($original,false,64,JSON_THROW_ON_ERROR)->backing ?? null;
+            unset($original);
+            if (!$data->demo->backing) return [400];
+        }
         if (!validDemo($data->demo ?? null)) return [400];
         $draft=json_encode($data->demo,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES);
-        if (strlen($draft)>6291456) return [413];
+        if (strlen($draft)-strlen($data->demo->backing ?? '')>6291456) return [413];
         if ($id===null && $version===0) {
             $id=newGuid();
             query($db,'INSERT INTO demos (guid,room,version,title,draft) VALUES (?,?,1,?,?)',

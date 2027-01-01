@@ -38,6 +38,9 @@ export function checkDemo(demo) {
   if (demo.voice!=null && (typeof demo.voice!=='string' || !Number.isFinite(demo.seconds) ||
       demo.seconds<=0 || demo.seconds>600 || demo.voice.length>5592408))
     throw Error('Invalid voiceover.');
+  if (demo.backing!=null && (typeof demo.backing!=='string' || !demo.backing || demo.backing.length>5592408 ||
+      !Number.isFinite(demo.backingDb) || demo.backingDb>0 || demo.backingDb< -60))
+    throw Error('Invalid backing track.');
   return demo;
 }
 

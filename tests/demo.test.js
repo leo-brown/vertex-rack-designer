@@ -125,3 +125,13 @@ test('empty room and successive layers change on arrival, including cuts and rev
     assert.throws(()=>checkDemo(demo),/layers/);
   }
 });
+
+test('backing is independent of narration and cannot extend the camera timeline',()=>{
+  const demo={...tour(),backing:'YQ==',backingDb:-27};
+  assert.equal(duration(checkDemo(demo)),5);
+  assert.equal(duration(checkDemo({...demo,voice:'Yg==',seconds:9})),9);
+  for (const backingDb of [1,-61,'0',undefined,NaN])
+    assert.throws(()=>checkDemo({...demo,backingDb}),/backing/);
+  for (const backing of [5,'','a'.repeat(5592409)])
+    assert.throws(()=>checkDemo({...demo,backing}),/backing/);
+});

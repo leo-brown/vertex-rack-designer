@@ -32,11 +32,11 @@ function reveal(ctx,bus,at,span) {
   }
 }
 
-// Voice data is never inserted into markup or fetched as an external URL.
-async function decode(ctx,base64) {
-  const bytes=Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
+// Embedded audio is never inserted into markup or fetched as an external URL.
+async function decode(ctx,base64,name='voiceover') {
+  const bytes=Uint8Array.fromBase64?Uint8Array.fromBase64(base64):Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
   try { return await ctx.decodeAudioData(bytes.buffer); }
-  catch { throw Error('Cannot play this voiceover. Try an MP3 or WAV file.'); }
+  catch { throw Error('Cannot play this '+name+'. Try an MP3 or WAV file.'); }
 }
 
 export async function readVoice(file) {
@@ -136,18 +136,37 @@ export function player(view,caption,update,failed) {
     update(from,true,exporting);
     try {
       await ctx.resume();
-      const voice=demo.voice && await decode(ctx,demo.voice);
+      // Decode before starting the shared clock. Music follows the camera
+      // timeline without extending the final hold or changing voice levels.
+      const [voice,music]=await Promise.all([
+        demo.voice && decode(ctx,demo.voice),
+        demo.backing && demo.backingDb> -60 && decode(ctx,demo.backing,'backing track')
+      ]);
       if (current!==session) return;
       const bus=ctx.createGain();
       bus.gain.value=.85;
       bus.connect(ctx.destination);
       if (exporting) session.video=recording(ctx,bus,caption,demo.title,message=>{stop();failed(message);});
       const start=ctx.currentTime+.06,end=duration(demo);
-      if (voice && from<voice.duration) {
+      function track(buffer,output) {
+        if (!buffer || from>=buffer.duration) return;
         const source=ctx.createBufferSource();
-        source.buffer=voice;
-        source.connect(bus);
+        source.buffer=buffer;
+        source.connect(output);
         source.start(start,from);
+      }
+      track(voice,bus);
+      if (music) {
+        const level=ctx.createGain(),gain=10**(demo.backingDb/20);
+        level.gain.setValueAtTime(gain,start);
+        // A shorter recut may finish before the music's own fade.
+        if (end<music.duration) {
+          const stop=start+end-from;
+          level.gain.setValueAtTime(gain,Math.max(start,stop-1));
+          level.gain.linearRampToValueAtTime(0,stop);
+        }
+        level.connect(bus);
+        track(music,level);
       }
       for (const shot of demo.shots.slice(1)) {
         if (shot.sound && shot.at>from) reveal(ctx,bus,start+shot.at-from,Math.min(shot.pan,shot.at-from));

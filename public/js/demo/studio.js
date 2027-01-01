@@ -68,7 +68,11 @@ const template=`
       <details><summary>Voiceover <span id="film-length"></span></summary>
         <p>Narration starts at 0:00. Choose an audio file up to 4 MB, or record here.</p>
         <input type="file" accept="audio/*" aria-label="Voiceover file" id="film-file">
-        <div class="film-row"><button id="film-record">Record voice</button><button id="film-clear">Remove audio</button></div>
+        <div class="film-row"><button id="film-record">Record voice</button><button id="film-clear">Remove voice</button></div>
+      </details>
+      <details id="film-music" hidden><summary>Backing music <span id="film-level"></span></summary>
+        <label>Level (dB)<input id="film-gain" type="range" min="-60" max="0" step="1"></label>
+        <p>Move fully left to mute. Replacing the voice keeps this track.</p>
       </details>
       <label class="switch" id="film-privacy"><input type="checkbox" id="film-hide-fibres"> Exclude individual fibre labels from the public link</label>
       <div class="film-row"><button id="film-video">Download video</button><button id="film-share" class="primary">Publish link</button></div>
@@ -229,6 +233,11 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
     $('film-share').textContent=meta.link?'Republish':'Publish link';
     $('film-url').value=meta.link?location.origin+location.pathname+'?demo#'+meta.link:'';
     $('film-clear').disabled=!demo.voice;
+    $('film-music').hidden=!demo.backing;
+    if (demo.backing) {
+      $('film-gain').value=demo.backingDb;
+      $('film-level').textContent=demo.backingDb===-60?' · Muted':' · '+demo.backingDb+' dB';
+    }
     $('film-length').textContent=demo.voice?' · '+clock(demo.seconds):'';
   }
   function rows() {
@@ -343,7 +352,10 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
   }
   async function save() {
     if (meta.id && !dirty) return;
-    Object.assign(meta,await ask('demoSave',{demo:checkDemo(demo)}));
+    const {backing,...draft}=checkDemo(demo);
+    // Keep the saved music server-side during ordinary narration edits.
+    const retain=!!(server && meta.id && backing);
+    Object.assign(meta,await ask('demoSave',retain?{demo:draft,keepBacking:true}:{demo}));
     dirty=false;
     $('film-save').textContent='Saved';
     publication();
@@ -365,7 +377,7 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
     await refresh();
   });
   $('film-share').onclick=task(async()=>{
-    if (!confirm('Publish this demo? Anyone with the link can access the narration and a snapshot of this room, its racks and cables.')) return;
+    if (!confirm('Publish this demo? Anyone with the link can access the demo audio and a snapshot of this room, its racks and cables.')) return;
     if (demo.shots.some(s=>(s.trace && !routes.has(s.trace)) || s.highlights?.some(h=>!routes.has(h.id))))
       throw Error('A highlighted cable is missing. Choose another cable or remove that highlight before publishing.');
     await save();
@@ -439,6 +451,10 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
     if (file) voice(await readVoice(file));
   });
   $('film-clear').onclick=()=>voice(null);
+  $('film-gain').oninput=e=>{
+    demo.backingDb=e.target.valueAsNumber;
+    changed();publication();
+  };
   const record=$('film-record');
   record.hidden=!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder;
   record.onclick=async()=>{
