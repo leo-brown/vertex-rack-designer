@@ -215,3 +215,23 @@ test('precomputed moves match seeking before and after a cut in either direction
     assert.deepEqual(frameAt(time),sample(cues,time));
   }
 });
+
+test('layer fades follow the playback clock through a pan, repeated cue and reverse seek',()=>{
+  const demo=tour();
+  const [a,b]=demo.shots;
+  a.layers=[];
+  b.layers=['racks','devices'];
+  demo.shots.push({...b,at:4.25,pan:.25,layers:['devices','racks'],target:[5,2,0]},
+    {...b,at:6,pan:0,layers:[]});
+  const frame=preparePlayback(checkDemo(demo));
+  assert.equal(frame(0).fade,undefined);
+  assert.equal(frame(3.99).fade,undefined);
+  assert.deepEqual(frame(4).fade,{from:[],progress:0});
+  assert.equal(frame(4.125).fade.progress,.25);
+  assert.equal(frame(4.25).fade.progress,.5);
+  assert.equal(frame(4.5).fade,undefined);
+  assert.deepEqual(frame(6.25).fade,{from:['devices','racks'],progress:.5});
+  assert.equal(frame(6.5).fade,undefined);
+  assert.deepEqual(frame(4.25),sample(playbackShots(demo),4.25));
+  assert.ok(!demo.shots.some(s=>'fade' in s));
+});

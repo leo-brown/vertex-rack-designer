@@ -5,6 +5,18 @@ import {cableFamilies} from './cables.js';
 export const demoLayers={racks:'Racks',managers:'Cable managers',runway:'Overhead runway',devices:'Devices',
   ...Object.fromEntries(cableFamilies.map(name=>[name,name+' cables']))};
 export const allLayers=Object.keys(demoLayers);
+export const layerFadeSeconds=.5;
+
+// Compare memberships, not array identity. Waypoints with the same layers
+// carry an existing fade through the pan without restarting it.
+function layerTransition(shots,index,time) {
+  const layers=shots[index].layers??allLayers;
+  for (let i=index;i>0 && time-shots[i].at<layerFadeSeconds;i--) {
+    const from=shots[i-1].layers??allLayers;
+    if (from.length!==layers.length || from.some(key=>!layers.includes(key)))
+      return {from,progress:(time-shots[i].at)/layerFadeSeconds};
+  }
+}
 
 // A shot is an arrival, in seconds from playback start. The movement into it
 // occupies the last part of the preceding interval, leaving time to narrate.
@@ -115,13 +127,16 @@ export function preparePlayback(demo) {
 
 export function sample(shots,time,curves) {
   const i=shots.findIndex(s=>s.at>time);
-  if (i<1) return i<0?shots.at(-1):shots[0];
-  const a=shots[i-1],b=shots[i];
-  if (time<=b.at-b.pan || !b.pan) return a;
+  if (!i) return shots[0];
+  const index=i<0?shots.length-1:i-1;
+  const a=shots[index],b=shots[i];
+  const fade=layerTransition(shots,index,time);
+  // A new frame keeps the still-shot optimisation from freezing a fade.
+  if (!b?.pan || time<=b.at-b.pan) return fade?{...a,fade}:a;
   const t=1-(b.at-time)/b.pan;
   const [x,y,z,angle,pitch,radius]= (curves?.[i]??panCurve(shots,i))(t);
   const target=[x,y,z],flat=radius*Math.cos(pitch);
-  return {target,position:[target[0]+flat*Math.sin(angle),target[1]+radius*Math.sin(pitch),
+  return {fade,target,position:[target[0]+flat*Math.sin(angle),target[1]+radius*Math.sin(pitch),
     target[2]+flat*Math.cos(angle)],caption:a.caption,
     // Lighting and the physical trace change on arrival, including cuts.
     dark:a.dark,powerOff:a.powerOff,trace:a.trace,layers:a.layers,

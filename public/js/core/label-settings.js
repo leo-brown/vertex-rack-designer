@@ -81,7 +81,8 @@ export function cableLabel(link,settings) {
 
 // Distances run from each connector to the near edge of its holder, in mm.
 // Keep the common case implicit so existing leads follow the workspace format.
-export function placement(length,{holderLength=30,offsetA,offsetB}={}) {
+const stockLength=settings=>Math.min(30,Math.ceil(settings.width));
+export function placement(length,{holderLength=stockLength(labelDefaults),offsetA,offsetB}={}) {
   const free=length-2*holderLength;
   const available=offsetA==null && offsetB==null?free/2:free-(offsetA??offsetB);
   const auto=Math.max(50,Math.min(100,Math.floor(available)));
@@ -128,10 +129,13 @@ export function labelEligible(link) {
 export function printedLabel(link,settings,profile=link.cable?.printLabel) {
   const generated=cableLabel(link,settings);
   const length=link.cable.length;
+  // Fit the stock to the next whole millimetre. Keep the original 30 mm
+  // slide as the upper limit, and honour any physically specified length.
+  const fit={holderLength:stockLength(settings),...profile};
   return {
     generated,lines:[profile?.lineA || generated[0],profile?.lineB || generated[1]],
-    ...placement(length,profile),
-    enabled:profile?.enabled!==false && placementFits(length,profile)
+    ...placement(length,fit),
+    enabled:profile?.enabled!==false && placementFits(length,fit)
   };
 }
 
@@ -169,5 +173,8 @@ export function labelLayout(lines,ctx,settings,holder) {
     longest=Math.max(longest,x);
   });
   const size=Math.min(Math.max(height-1,height*.5)/2.4,(width-2*inset)*100/longest);
-  return {width,height,inset,size,runs};
+  // Leave 1 mm at each wrap edge and enough plastic around every jacket.
+  // The font is measured before trimming, so long lines stay legible.
+  const section=Math.min(holder.width,Math.max(holder.jackets*holder.diameter+2,2.4*size+2));
+  return {width,height:Math.min(height,section),inset,size,runs,section};
 }

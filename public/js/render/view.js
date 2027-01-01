@@ -1,3 +1,4 @@
+import {layerFade} from './layer-fade.js';
 import {showCableTags} from './cable-tags.js';
 import {labelDefaults} from '../core/label-settings.js';
 import {sceneLayers} from '../cable-filter.js';
@@ -164,6 +165,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
   // switch modes, suppress cable picking or reset the current orbit.
   const isolated=()=>cameraMode==='detail' || cameraMode==='face';
   const layers=sceneLayers(canvas,()=>{
+    fade.begin();
     sockets?.invalidate();
     render();
   });
@@ -204,6 +206,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
   const leads=[];
   // Keep overlays independent of the active shading mode.
   function overlays(names,routes) {
+    fade.begin();
     showNames=names;
     types=routes;
     filterCables(cables,types,leads,sockets);
@@ -211,6 +214,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
   }
   // Rebuild only when the layout or its connections change.
   function connections(links,settings=labelDefaults) {
+    fade.reset();
     ready=false;
     if (cables) disposeCables(cables);
     cables=cableMeshes(links,scene.userData.dark,settings);
@@ -232,12 +236,15 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
       showCableTags(cables,layers.tags!==false);
       if (cables) cables.visible=types.size>0 && !detail;
       sockets?.sync();
-      drawLit(drawScene,scene,camera,appearance!=='wireframe');
+      fade.draw(()=>drawLit(drawScene,scene,camera,appearance!=='wireframe'));
       traffic.project();
       labels(anchors,showNames && !detail && layers.devices,selected,[],scene.userData.dark);
     }
   });
   const indicators=monitorIndicators(render,traffic);
+  const fade=layerFade(renderer,render,()=>[
+    structure,...objects,active,band,marker,...leads,cables,...(cables?.children??[])
+  ]);
   const drawLit=contactShadows(renderer,render);
   viewLighting(scene,'rack',render,dark=>{
     lightCables(cables,dark);
@@ -355,6 +362,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
 
   // Rebuild only for a new layout, wiring change or indicator update.
   function rebuild(next,changed) {
+    fade.reset();
     stopFlashing();
     const flashing = [];
     rack = next;

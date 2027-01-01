@@ -66,6 +66,8 @@ test('opposed captive leads turn through the free U below the strip in every rac
       assert.equal(Math.abs(cropped.points.at(-1)[0]),racks.get(id).width/2);
     }
   }
+  racks.get('b').items.push({type:'blank',u:14});
+  assert.equal(roomRoutes(room,racks)[0].via,'Between racks');
   racks.get('b').items.push({type:'blank',u:14,side:'rear'});
   assert.match(roomRoutes(room,racks)[0].error,/free U/);
   cable.powerRoute='overhead';

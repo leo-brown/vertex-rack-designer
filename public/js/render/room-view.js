@@ -1,3 +1,4 @@
+import {layerFade} from './layer-fade.js';
 import {showCableTags} from './cable-tags.js';
 import {labelDefaults} from '../core/label-settings.js';
 import {sceneLayers} from '../cable-filter.js';
@@ -124,11 +125,11 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   const {draw:labels,pick:pickLabel}=callouts(canvas,camera);
   let anchors=[],cables,names,focus,showChannel;
   const frames=[],managers=[],floorParts=[];
-  const layers=sceneLayers(canvas,applyLayers);
+  const layers=sceneLayers(canvas,()=>{fade.begin();applyLayers();});
   const leads=[],doors=[],equipmentGroups=[],solids=[],trayBays=[];
   let drawScene;
   function paintScene() {
-    drawLit(drawScene,scene,camera);
+    fade.draw(()=>drawLit(drawScene,scene,camera));
     overlay?.(camera,canvas.width,canvas.height);
   }
   const render=scheduleRender(()=>{
@@ -139,6 +140,10 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
       labels(layers.devices?anchors:[],names,focus,layers.racks?tags:[],scene.userData.dark);
     }
   });
+  const fade=layerFade(renderer,render,()=>[
+    ...frames,...equipmentGroups,...managers,...floorParts,surfaces.group,runway,
+    outline,...groups.map(g=>g.highlight),...leads,cables,...(cables?.children??[])
+  ]);
   const drawLit=contactShadows(renderer,render);
   orbit.addEventListener('change',render);
   const sockets=linker && portPicking(canvas,scene,camera,orbit,linker,render,ray=>intersecting(solids,ray));
@@ -152,7 +157,32 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   outline.visible=false;
   scene.add(root,outline);
   let room,runway,groups=[],targets=[],tags=[],cleanup=[],mode='orbit';
-  let traced,shotLayers;
+  let traced,shotLayers,fadeFrom;
+  function setShotLayers(visible) {
+    shotLayers=visible;
+    for (const key of Object.keys(layers)) layers[key]=key==='floor' || !visible || visible.includes(key);
+    filterCables(cables,new Set(visible??cableFamilies),leads);
+    applyLayers();
+  }
+  function filmLayers(visible,transition,editing) {
+    if (editing) {
+      if (fadeFrom) fade.reset();
+      fadeFrom=undefined;
+      if (shotLayers!==visible) {
+        fade.begin();
+        setShotLayers(visible);
+      }
+      return;
+    }
+    if (transition && (fadeFrom!==transition.from || shotLayers!==visible)) {
+      fade.reset();
+      setShotLayers(transition.from);
+      fade.begin();
+      setShotLayers(visible);
+    } else if (shotLayers!==visible) setShotLayers(visible);
+    fadeFrom=transition?.from;
+    fade.sample(transition?.progress);
+  }
   // Only the film scene changes. Remember lit meshes so seeking restores
   // their original state without changing device feeds or the room model.
   let suppressedLights=null;
@@ -195,6 +225,8 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
 
   // Release scene resources before drawing a replacement layout.
   function clear() {
+    fade.reset();
+    fadeFrom=undefined;
     indicators.clear();
     suppressedLights=null;
     for (const fn of cleanup) fn();
@@ -490,18 +522,12 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     overlay(draw) { overlay=draw;if (!playing) render(); },
     // Reuse the interactive splice walk once per route. The player
     // supplies the clock, so a paused film never leaves a timer running.
-    shotEffects(dark,link,time,visible,powerOff=false) {
+    shotEffects({dark,powerOff=false,layers:visible,fade:transition,at},link,clock) {
+      const time=clock??at;
       if (filming) {
         showIndicators(powerOff);
         shotTime=powerOff || motion.matches ? null : time;
-      }
-      // The film canvas owns its layers. Reuse the installed scene and
-      // only refilter on a change, never once per frame during a pan.
-      if (filming && shotLayers!==visible) {
-        shotLayers=visible;
-        for (const key of Object.keys(layers)) layers[key]=key==='floor' || !visible || visible.includes(key);
-        filterCables(cables,new Set(visible??cableFamilies),leads);
-        applyLayers();
+        filmLayers(visible,transition,clock==null);
       }
       lighting(dark);
       if (link!==traced) {
@@ -555,6 +581,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     fit() { memory.reset(); frameRoom(true); },
     // Change layer visibility without rebuilding the room.
     options(showGrid,showLabels,showRunway=true,types=new Set(cableFamilies)) {
+      fade.begin();
       names=showLabels;
       filterCables(cables,types,leads,sockets);
       surfaces.grid.visible=showGrid;

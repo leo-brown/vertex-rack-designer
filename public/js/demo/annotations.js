@@ -132,14 +132,14 @@ export function annotations(canvas,view) {
       traced=frame=undefined;
       spans=[];
     },
-    write(next,time=next.at) {
+    write(next,time) {
       frame=next;
       const link=visibleLink(next.trace);
       if (link!==traced) {
         traced=link;
         spans=traceSplices(link);
       }
-      traceColour=view.shotEffects(next.dark,link,time,next.layers,next.powerOff);
+      traceColour=view.shotEffects(next,link,time);
       view.overlay(draw);
     }
   };

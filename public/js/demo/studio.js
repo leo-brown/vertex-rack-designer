@@ -129,10 +129,13 @@ function surface(guest) {
     if (!active) message('');
   }
   const transport=player(view,$('film-caption'),update,message);
-  function jump(seconds,scrub=false) {
+  function jump(seconds,scrub=false,cue) {
     transport.stop();
     resume=scrub;
-    transport.seek(demo,seconds);
+    if (cue) {
+      transport.write(cue);
+      view.showPose(cue);
+    } else transport.seek(demo,seconds);
     update(seconds);
   }
   function start(save=false) {
@@ -335,7 +338,8 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
     if (s.trace && !trace.value) trace.add(new Option('Cable missing',s.trace,false,true));
     $('film-hold').value=demo.hold;
     for (const key of ['at','pan','sound','remove']) $('film-'+key).disabled=!i;
-    jump(s.at);
+    // Editing a cue should show its finished layers, even at a fade boundary.
+    jump(s.at,false,s);
   }
   function load(data) {
     const {demo:next,...record}=data;

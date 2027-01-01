@@ -61,7 +61,7 @@ export function tagPlacements(link,settings) {
     // Allow for the jacket facets and the curved centreline between samples.
     centre.addScaledVector(z,Math.min(.22,centre.distanceTo(middle)*8));
     const matrix=new T.Matrix4().makeBasis(x,y,z).setPosition(centre);
-    tags.push({link,end,matrix,length,width,depth,lines:label.lines});
+    tags.push({link,end,matrix,length,width,depth,holder,lines:label.lines});
   }
   return tags;
 }
@@ -103,13 +103,12 @@ function batch(tags,settings) {
   ctx.textAlign='left';
   ctx.textBaseline='middle';
   const tiles=new Map(),vertices=[],uv=[],indices=[];
-  tags.forEach(({matrix,width,length,depth,link,lines},i)=>{
-    body.setMatrixAt(i,matrix.clone().scale(new T.Vector3(length,width,depth)));
+  tags.forEach(({matrix,length,depth,holder,link,lines},i)=>{
     if (!tiles.has(link)) {
       const tile=tiles.size;
       const left=(tile%columns)*tileWidth,top=Math.floor(tile/columns)*tileHeight;
-      const {width:w,height:h,inset,size,runs}=labelLayout(lines,ctx,settings,{length,width});
-      tiles.set(link,{left,top,w,h});
+      const {width:w,height:h,inset,size,runs,section}=labelLayout(lines,ctx,settings,holder);
+      tiles.set(link,{left,top,w,h,section});
       ctx.save();
       ctx.translate(left+tileWidth*inset/w,top+tileHeight/2);
       ctx.scale(tileWidth*size/(100*w),tileHeight*size/(100*h));
@@ -119,7 +118,8 @@ function batch(tags,settings) {
       }
       ctx.restore();
     }
-    const {left,top,w,h}=tiles.get(link);
+    const {left,top,w,h,section}=tiles.get(link);
+    body.setMatrixAt(i,matrix.clone().scale(new T.Vector3(length,section,depth)));
     for (const [u,v] of [[0,0],[1,0],[1,1],[0,1]]) {
       const p=new T.Vector3((u-.5)*w,(v-.5)*h,depth/2+.08).applyMatrix4(matrix);
       vertices.push(p.x,p.y,p.z);

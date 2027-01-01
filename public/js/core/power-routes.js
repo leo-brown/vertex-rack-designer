@@ -60,12 +60,22 @@ const lane=p=>p.frame.rack.items.filter(i=>i.type===p.item.type && i.u>p.item.u)
 function inletReturn(port,radius) {
   const {frame,item,boot,normal}=port;
   const u=item.u-1;
-  if (u<1 || radius>=pitch/2 || frame.rack.items.some(i=>i.u<=u && u<i.u+span(i.type))) return;
+  if (u<1 || radius>=pitch/2) return;
+  // A plate on the opposite rails can share this U. Only reject hardware
+  // reaching the return bend or the path back through the strip's rails.
+  const rail=mountZ(frame.rack,item);
+  const tip=frame.local(offset(boot,normal,55))[2];
+  const blocked=frame.rack.items.some(other=>{
+    if (other.u>u || other.u+span(other.type)<=u) return false;
+    const {min,max}=chassis(frame.rack,other);
+    return min<Math.max(rail,tip)+radius && max>Math.min(rail,tip)-radius;
+  });
+  if (blocked) return;
   const drop=frame.base+position(u)-boot[1];
   const bend=offset(boot,normal,55);
   const exit=offset(bend,normal,0,drop);
   const turn=curve(boot,bend,exit,offset(boot,normal,0,drop));
-  const back=frame.world([frame.local(boot)[0],position(u),mountZ(frame.rack,item)]);
+  const back=frame.world([frame.local(boot)[0],position(u),rail]);
   return [...turn,back];
 }
 

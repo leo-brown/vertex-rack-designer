@@ -32,16 +32,16 @@ test('a cropped B run starts at its own plug and never gains a phantom A tag',()
   const stub={...fullRoute,fullRoute,remote:true,localEnd:1,plugs:[fullRoute.ports[1]],points:[[0,0,0],[0,150,0]]};
   const [tag]=tagPlacements(stub,labelDefaults);
   assert.equal(tag.end,1);
-  assert.deepEqual(centre(tag),[0,40,0]);
+  assert.deepEqual(centre(tag),[0,35,0]);
   assert.equal(tag.lines[0],'A border-X SFP+2');
-  stub.points[1][1]=50;
+  stub.points[1][1]=44;
   assert.deepEqual(tagPlacements(stub,labelDefaults),[]);
 });
 
 test('visible slack compresses clearances only, preserving the inventory and ODF exclusions',()=>{
   const link=lead({offsetA:100,offsetB:100});
   link.points=[[0,0,0],[80,0,0]];
-  assert.deepEqual(tagPlacements(link,labelDefaults).map(centre),[[25,0,0],[55,0,0]]);
+  assert.deepEqual(tagPlacements(link,labelDefaults).map(centre),[[30,0,0],[50,0,0]]);
   assert.equal(link.cable.printLabel.offsetA,100);
   link.cable.printLabel.enabled=false;
   assert.deepEqual(tagPlacements(link,labelDefaults),[]);
@@ -50,7 +50,7 @@ test('visible slack compresses clearances only, preserving the inventory and ODF
   assert.deepEqual(tagPlacements(link,labelDefaults),[]);
   link.ports[1].frame.rack.style='two-post';
   assert.equal(tagPlacements(link,labelDefaults).length,2);
-  link.points[1][0]=55;
+  link.points[1][0]=39;
   assert.deepEqual(tagPlacements(link,labelDefaults),[]);
 });
 
@@ -87,7 +87,7 @@ test('batches retain picking ownership through tracing, layer changes and dispos
   assert.equal(disposed,6);
 });
 
-test('compact slides fit the jacket and leave the standard holder unchanged',()=>{
+test('compact slides fit the jacket and auto lengths follow tape width',()=>{
   const link=lead({holderLength:21,offsetA:80,offsetB:130});
   const [a,b]=tagPlacements(link,labelDefaults);
   assert.equal(a.length,21);
@@ -95,5 +95,5 @@ test('compact slides fit the jacket and leave the standard holder unchanged',()=
   link.cable.mode='duplex';
   assert.equal(tagPlacements(link,labelDefaults)[0].width,8.2);
   assert.deepEqual([centre(a),centre(b)],[[90.5,0,0],[859.5,0,0]]);
-  assert.equal(tagPlacements(lead(),labelDefaults)[0].length,30);
+  assert.equal(tagPlacements(lead(),labelDefaults)[0].length,20);
 });

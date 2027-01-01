@@ -86,12 +86,12 @@ test('holder designs match the actual jacket count, diameter and length',()=>{
 });
 
 test('offsets adapt to short leads, validating both holders and explicit distances',()=>{
-  assert.deepEqual(placement(250),{holderLength:30,offsetA:95,offsetB:95});
-  assert.equal(placement(250,{offsetA:120}).offsetB,70);
-  assert.equal(placementFits(159),false);
-  assert.equal(placementFits(160),true);
+  assert.deepEqual(placement(250),{holderLength:20,offsetA:100,offsetB:100});
+  assert.equal(placement(250,{offsetA:120}).offsetB,90);
+  assert.equal(placementFits(139),false);
+  assert.equal(placementFits(140),true);
   assert.equal(readPrintLabel({lineA:'  '},1000),undefined);
-  for (const value of [{offsetA:49},{offsetB:301},{holderLength:0},{lineA:'A\nB'},{offsetA:120,offsetB:71}])
+  for (const value of [{offsetA:49},{offsetB:301},{holderLength:0},{lineA:'A\nB'},{offsetA:120,offsetB:91}])
     assert.throws(()=>readPrintLabel(value,250));
 });
 
@@ -155,4 +155,18 @@ test('compact tags match module markings and keep socket numbers local',()=>{
     ['A I-X2 M4/F1','B I-X2 Y3 - 7/F1']);
   assert.deepEqual(cableLabel({ports:[get(2,'trunk'),get(4,'trunk')]},settings),
     ['A I-X2 25–48','B I-X2 M4']);
+});
+
+test('automatic clips follow the tape, measured lines and jacket without shrinking the type',()=>{
+  const ctx={measureText:text=>({width:text.length*55})};
+  const link={cable:{type:'aoc',length:1000},ports:['bng-Y1','b-X'].map(deviceName=>({deviceName,label:'SFP28 3'}))};
+  const {holderLength}=printedLabel(link,labelDefaults);
+  assert.equal(holderLength,20);
+  assert.equal(printedLabel(link,labelDefaults,{holderLength:30}).holderLength,30);
+  const holder=cableHolder(link.cable,holderLength);
+  const fit=lines=>labelLayout(lines,ctx,labelDefaults,holder);
+  const slim=fit(['A bng-Y1 sfp28-3','B b-X sfp28-5']);
+  assert.ok(slim.section<holder.width && slim.section>=holder.diameter+2);
+  assert.ok(slim.size>=1.8);
+  assert.ok(fit(['A bng','B b-X']).section>slim.section);
 });
