@@ -27,13 +27,20 @@ export function labelSettings(source={}) {
 // Keep the final identifier, numeric segments and the original case.
 export function initialise(name) {
   const parts=name.split('-');
-  return parts.map((part,i)=>i===parts.length-1 || !/^\p{L}/u.test(part)
+  return parts.map((part,i)=>i===parts.length-1 || /^bng$/i.test(part) || !/^\p{L}/u.test(part)
     ?part:[...part][0]).join('-');
 }
 
 function portName({label,routeLabel,number,end},format) {
   if (format==='none') return '';
+  // Older QSFP28 ends omit the bank. The faceplate says 100G, which
+  // describes speed and is not a socket name.
+  if (end?.port && (end.bank==null || end.bank==='QSFP28')) return 'qsfp28-'+end.port;
   if (format==='full') return label;
+  if (end?.port && /^(?:Q?SFP[+]?|SFP28)$/.test(end.bank)) {
+    const range=label.match(/–[0-9]+/u)?.[0]??'';
+    return end.bank.toLowerCase()+'-'+end.port+range;
+  }
   // Avoid repeating circuit descriptions and fibre counts on a short wrap.
   if (routeLabel && end?.bank==='trunk') label=routeLabel;
   if (routeLabel && end?.bank==='panel' && number)
@@ -118,15 +125,28 @@ export function labelParts(line,index,settings) {
   return prefix && line.startsWith(prefix+' ')?[prefix+' ',line.slice(prefix.length+1)]:['',line];
 }
 
-// Measure both weights at the same scale used by the 3D texture.
+// Keep the two lines together on the flat part of the holder. The
+// stock supplies the rest of the wrap, including the transparent tail.
+export function labelArea(settings,length,faceWidth) {
+  return {width:Math.min(settings.width,length),printable:Math.min(settings.printable,faceWidth)};
+}
+
+export const portSuffix=/ ((?:q?sfp(?:28|\+)?)-\d+(?:–\d+)?)$/;
+export function labelRuns(line,index,settings) {
+  const [prefix,value]=labelParts(line,index,settings);
+  const port=value.match(portSuffix)?.[1]??'';
+  return [prefix,value.slice(0,value.length-port.length),port];
+}
+export const labelFonts=['bold 100px Arial','100px Arial','100px monospace'];
+
+// Measure each run at the same scale used by the 3D texture.
 export function labelFontSize(lines,ctx,settings) {
   const {width,printable}=settings;
   const longest=Math.max(...lines.map((line,i)=>{
-    const [prefix,text]=labelParts(line,i,settings);
-    ctx.font='bold 100px Arial';
-    const start=ctx.measureText(prefix).width;
-    ctx.font='100px Arial';
-    return start+ctx.measureText(text).width;
+    return labelRuns(line,i,settings).reduce((sum,run,j)=>{
+      ctx.font=labelFonts[j];
+      return sum+ctx.measureText(run).width;
+    },0);
   }));
-  return Math.min(2.8,(printable-1)/2.4,Math.max(width-1.6,width*.5)*100/longest);
+  return Math.min(Math.max(printable-1,printable*.5)/2.4,Math.max(width-2,width*.5)*100/longest);
 }

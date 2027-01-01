@@ -634,6 +634,7 @@ export function highlightCable(group,link,render,canvas) {
     strands.get(cable)?.forEach((mesh,i)=>{if (mask & (1<<i)) mark(mesh);});
   }
   select(link.cable);
+  for (const cable of link.copperPath??[]) if (cable!==link.cable) select(cable);
   if (link.input || link.cable?.type==='fibre' || link.cable?.type==='bundle') {
     data.walk??=fibreTraces(data.links,entries.flatMap(m=>m.userData.jacketEntries?.map(e=>e.input)??[]));
     const {cables,parts}=data.walk(link);

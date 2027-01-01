@@ -536,8 +536,9 @@ body.viewer { display:flex; flex-direction:column; height:100dvh }
 #label-selection[hidden] + .label-output { grid-column:1/-1 }
 .label-output { background:#f2f6fc; padding:16px; border-radius:12px }
 #label-preview { display:grid; place-items:center; margin:12px 0; min-height:100px }
-.label-face { display:flex; flex-direction:column; justify-content:center; align-items:flex-start; text-align:left; padding-inline:.8mm; color:black;
+.label-face { display:flex; flex-direction:column; justify-content:center; align-items:flex-start; text-align:left; padding:.5mm 1mm; color:black;
   font-family:Arial,sans-serif; font-weight:400; line-height:1.2; white-space:pre; background:transparent }
+.label-face code, #label-list code { font:1em monospace; color:inherit; background:none; padding:0 }
 #label-status { font-size:13px; color:#42566c; margin:12px 0 }
 #label-list { max-height:min(390px,46dvh); overflow:auto; margin-top:6px; border-top:1px solid var(--line) }
 #label-list > div:not([hidden]) { display:flex; align-items:center; gap:8px; padding:4px 0; border-bottom:1px solid var(--line) }

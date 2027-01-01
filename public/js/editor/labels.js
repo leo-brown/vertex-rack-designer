@@ -1,6 +1,6 @@
-import {cableHolder} from '../core/cables.js';
+import {cableHolder,holderSection} from '../core/cables.js';
 import {$,button,quantity} from '../ui.js';
-import {labelParts,labelFontSize,labelDefaults,labelSettings,labelEligible,printedLabel,readPrintLabel} from '../core/label-settings.js';
+import {labelRuns,labelArea,labelFontSize,labelDefaults,labelSettings,labelEligible,printedLabel,readPrintLabel} from '../core/label-settings.js';
 
 const example={cable:{length:1000},ports:[
   {deviceName:'border-X',rackName:'R01',label:'SFP+ 1'},
@@ -42,14 +42,23 @@ export function setupLabels(initial,store,currentLinks) {
   // current preview and the final print job, even in a large room.
   function lineText(line,i) {
     const span=document.createElement('span');
-    const [prefix,value]=labelParts(line,i,settings);
+    const [prefix,value,port]=labelRuns(line,i,settings);
     if (prefix) {
       const bold=document.createElement('b');
       bold.textContent=prefix;
       span.append(bold);
     }
     span.append(value);
+    if (port) {
+      const code=document.createElement('code');
+      code.textContent=port;
+      span.append(code);
+    }
     return span;
+  }
+  function sizeFor(label,design) {
+    const area=labelArea(settings,label.holderLength,holderSection(design).width);
+    return labelFontSize(label.lines,measure,{...settings,...area});
   }
   function face(lines,fontSize) {
     const el=document.createElement('div');
@@ -103,7 +112,7 @@ export function setupLabels(initial,store,currentLinks) {
       [row.design.size,
         profile.lineA||profile.lineB?'Custom':'Auto',label.offsetA/10+' / '+label.offsetB/10+' cm',label.holderLength+' mm'].join(' · ');
     show.append(note);
-    row.fontSize=labelFontSize(label.lines,measure,settings);
+    row.fontSize=sizeFor(label,row.design);
   }
 
   function update(event) {
@@ -163,7 +172,7 @@ export function setupLabels(initial,store,currentLinks) {
       field('lineB').placeholder=label.generated[1];
       for (const key of fields.slice(2)) field(key).placeholder=label[key]/scale(key);
     }
-    const fontSize=labelFontSize(label.lines,measure,settings),el=face(label.lines,fontSize);
+    const fontSize=active?.fontSize??sizeFor(label,cableHolder(example.cable,label.holderLength)),el=face(label.lines,fontSize);
     preview.replaceChildren(el);
     const zoom=Math.min(4,(preview.clientWidth-24)/el.offsetWidth,106/el.offsetHeight);
     el.style.transform='scale('+zoom+')';

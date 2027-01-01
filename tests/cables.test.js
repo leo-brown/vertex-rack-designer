@@ -503,6 +503,17 @@ test('rear copper crosses the shared manager to an adjacent rack in either direc
   assert.match(jumper.through,/MGMT/);
   assert.match(second.through,/Rear MGMT/);
   assert.match(remote.through,/RJ45 1/);
+  for (const links of [[jumper,second,remote,ups],rackRoutes('a',racks,[room])]) {
+    const group=cableMeshes(links);
+    for (const i of [0,2]) {
+      highlightCable(group,links[i]);
+      const {strands,trace}=group.userData;
+      assert.deepEqual(links.map(l=>strands.get(l.cable)[0].material===trace),[true,false,true,false]);
+    }
+    highlightCable(group,null);
+    assert.equal(group.userData.highlighted.length,0);
+    disposeCables(group);
+  }
   assert.equal(remote.via,'Shared manager · rear opening');
   assert.equal(ups.via,'Between racks · rear');
   for (const link of [remote,ups]) {
@@ -523,6 +534,7 @@ test('rear copper crosses the shared manager to an adjacent rack in either direc
   assert.deepEqual(roomRoutes(room,racks)[2].points,routed[2].points.slice().reverse());
   room.cables=[];
   assert.equal(roomRoutes(room,racks)[0].through,'Lab');
+  assert.equal(roomRoutes(room,racks)[0].copperPath,undefined);
   assert.equal(roomRoutes(room,racks)[1].through,undefined);
   assert.ok(!connectionPorts(rackWith(item('ups'))).some(p=>p.end.bank==='MGMT'));
   panel.externalPeers={25:'Outside'};

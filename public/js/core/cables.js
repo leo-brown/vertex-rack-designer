@@ -82,6 +82,13 @@ export function cableHolder(cable,length) {
   return {size,jackets,diameter,length,project:design?.project};
 }
 
+// The small tape-retained clips have 2.1 mm shoulders and 1.4 mm
+// skins per side. Preserve the dimensions of the original 30 mm slides.
+export function holderSection({length,jackets,diameter}) {
+  const t=Math.max(0,Math.min(1,(length-21)/9));
+  return {width:jackets*diameter+(42+34*t)/10,depth:diameter+(28+24*t)/10};
+}
+
 // Cosmetic and connector changes must never change socket identity.
 export const portKey=end=>JSON.stringify([end.rack,end.device,end.bank,end.port]);
 

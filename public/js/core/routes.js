@@ -790,7 +790,7 @@ function localRoutes(rack,frame=transform(rack)) {
 // Front and rear jacks with the same panel number are electrically continuous.
 // Keep the two replaceable leads separate, deriving the far end on every edit.
 function traceCouplers(routes) {
-  const jacks=new Map();
+  const jacks=new Map(),circuits=new Map();
   for (const link of routes) {
     if (link.error || link.cable.type!=='ethernet') continue;
     for (const [i,p] of link.ports.entries()) {
@@ -800,11 +800,19 @@ function traceCouplers(routes) {
       // A fitted rear patch always supersedes the panel's external legend.
       if (p.end.bank==='front' && p.item.externalPeers?.[p.end.port])
         link.through=p.item.externalPeers[p.end.port];
-      if (other && other.link!==link) {
+      if (other && other.link!==link && other.bank!==p.end.bank) {
+        // A patch can join two passive panels. Merge the two paths so
+        // either end traces every lead, stopping at active equipment.
+        const path=new Set([...(circuits.get(link)??[link]),...(circuits.get(other.link)??[other.link])]);
+        for (const part of path) circuits.set(part,path);
         link.through=other.peer.title;
         other.link.through=peer.title;
-      } else jacks.set(key,{link,peer});
+      } else jacks.set(key,{link,peer,bank:p.end.bank});
     }
+  }
+  for (const path of new Set(circuits.values())) {
+    const cables=Array.from(path,part=>part.cable);
+    for (const part of path) part.copperPath=cables;
   }
 }
 
@@ -983,6 +991,7 @@ export function rackRoutes(id,racks,rooms,preferredRoom) {
         if (local && (!local.fullRoute || room===preferredRoom)) local.fullRoute=link;
         if (local && link.feed) local.feed=link.feed;
         if (local && link.through) local.through=link.through;
+        if (local && link.copperPath && local.fullRoute===link) local.copperPath=link.copperPath;
         if (local && link.splices) local.splices=link.splices;
         continue;
       }

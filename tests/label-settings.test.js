@@ -1,15 +1,30 @@
 import {cableHolder,readCables} from '../public/js/core/cables.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {labelParts,labelDefaults,labelSettings,cableLabel,initialise,printedLabel,labelEligible,readPrintLabel,placement,placementFits} from '../public/js/core/label-settings.js';
+import {labelRuns,labelParts,labelDefaults,labelSettings,cableLabel,initialise,printedLabel,labelEligible,readPrintLabel,placement,placementFits} from '../public/js/core/label-settings.js';
 import {validateWorkspace} from '../public/js/workspace.js';
 import {newRack} from '../public/js/core/rack.js';
 
 test('initials preserve the final identifier and numeric segments',()=>{
   assert.equal(initialise('border-X'),'b-X');
+  assert.equal(initialise('bng-X2'),'bng-X2');
+  assert.equal(initialise('BNG-Y1'),'BNG-Y1');
   assert.equal(initialise('core-switch-02'),'c-s-02');
   assert.equal(initialise('Core-12-edge-A1'),'C-12-e-A1');
   assert.equal(initialise('Router'),'Router');
+});
+
+test('the compact port name uses the actual socket even on legacy 100G ends',()=>{
+  const link={ports:[
+    {deviceName:'border-X',label:'100G 2',end:{port:2}},
+    {deviceName:'border-Y',label:'100G 2',end:{bank:'QSFP28',port:2}}
+  ]};
+  const settings={...labelDefaults,origin:'initials',destination:'initials'};
+  const lines=cableLabel(link,settings);
+  assert.deepEqual(lines,['A b-X qsfp28-2','B b-Y qsfp28-2']);
+  assert.deepEqual(labelRuns(lines[0],0,settings),['A ','b-X ','qsfp28-2']);
+  link.ports[1]={deviceName:'bng-X2',label:'SFP28 9–12',end:{bank:'SFP28',port:9}};
+  assert.equal(cableLabel(link,settings)[1],'B bng-X2 sfp28-9–12');
 });
 
 test('the two ends can use different formats without changing the underlying names',()=>{

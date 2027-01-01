@@ -1,7 +1,7 @@
 import test from 'node:test';
 import {demoLibrary} from '../public/js/demo/library.js';
 import assert from 'node:assert/strict';
-import {checkDemo,duration,sample,shot} from '../public/js/core/demo.js';
+import {checkDemo,duration,playbackShots,sample,shot} from '../public/js/core/demo.js';
 
 function tour() {
   const a=shot({position:[1,0,-10],target:[0,0,0]},0);
@@ -187,4 +187,21 @@ test('a failed audio request can be retried without reloading the timeline',asyn
   const {demo}=await request({action:'demoLoad',id:'demo'});
   await assert.rejects(demo.voice(),/audio changed/);
   assert.equal((await demo.voice()).byteLength,8);
+});
+
+test('caption timing spans quick moves and leaves short isolated cues out of playback',()=>{
+  const shots=['Start','Skip','Next','','Too brief'].map((caption,i)=>({
+    ...shot({position:[i,0,10],target:[i,0,0]},2*i),caption,pan:i?2:0
+  }));
+  const frames=playbackShots({shots,hold:1});
+  assert.deepEqual(frames.map(f=>f.caption),['Start','Start','','','']);
+  assert.equal(sample(frames,3.8).caption,'Start');
+  assert.equal(shots[1].caption,'Skip');
+  assert.equal(playbackShots({shots,hold:4}).at(-1).caption,'Too brief');
+});
+
+test('contiguous pans carry speed across an intermediate waypoint',()=>{
+  const shots=[0,2,4].map(at=>({...shot({position:[at,0,10],target:[at,0,0]},at),pan:at?2:0}));
+  const x=t=>sample(shots,t).target[0];
+  assert.ok(Math.abs(x(2.001)-x(1.999)-.002)<.00001);
 });

@@ -1,6 +1,6 @@
 import * as T from '../../vendor/three.module.js';
-import {cableFamily,cableHolder} from '../core/cables.js';
-import {labelParts,labelFontSize,labelEligible,printedLabel} from '../core/label-settings.js';
+import {cableFamily,cableHolder,holderSection} from '../core/cables.js';
+import {labelRuns,labelArea,labelFonts,labelFontSize,labelEligible,printedLabel} from '../core/label-settings.js';
 import {pathLength} from '../core/cable-path.js';
 
 // Walk the rendered jacket from the local boot. A cropped B end already
@@ -22,11 +22,8 @@ export function tagPlacements(link,settings) {
   if (!link.points?.length || !labelEligible(link)) return [];
   const label=printedLabel(link,settings);
   if (!label.enabled) return [];
-  const {length,diameter,jackets}=cableHolder(link.cable,label.holderLength);
-  // Short holders have slimmer walls, but still enclose both jackets.
-  // At 30 mm retain the original 9.6 × 7.2 and 11.6 × 7.2 mm sections.
-  const wall=Math.max(.35,Math.min(1,(length-10)/20));
-  const width=7.6*wall+jackets*diameter,depth=5.2*wall+diameter;
+  const holder=cableHolder(link.cable,label.holderLength);
+  const {length}=holder,{width,depth}=holderSection(holder);
   const gaps=[label.offsetA,label.offsetB].map((offset,i)=>Math.max(0,offset-link.ports[i].bootLength));
   const span=pathLength(link.points);
   // The model doesn't draw surplus lead. On short runs absorb missing
@@ -39,17 +36,31 @@ export function tagPlacements(link,settings) {
     const gap=gaps[end]*scale;
     if (gap+length>span+1e-6) continue;
     const reverse=!link.remote && end===1;
-    const a=along(link.points,reverse,gap),b=along(link.points,reverse,gap+length);
+    // On a fan-out, attach to the exposed tail. A second cable can
+    // otherwise run across the print when the four plugs separate.
+    const [nx,nz]=(link.remote?link.plugs[0]:link.ports[end]).normal;
+    const front=new T.Vector3(nx,.24,nz).normalize();
+    let points=link.points,middle=along(points,reverse,gap+length/2);
+    for (const path of link.paths??[]) {
+      if (path===link.points) continue;
+      const mid=along(path,reverse,gap+length/2);
+      if (mid.dot(front)>middle.dot(front)) {points=path;middle=mid;}
+    }
+    const a=along(points,reverse,gap),b=along(points,reverse,gap+length);
     const x=b.clone().sub(a).normalize();
     if (!x.lengthSq()) continue;
     // Point the print out of the rack and keep horizontal lines upright.
-    const [nx,nz]=(link.remote?link.plugs[0]:link.ports[end]).normal;
-    const z=new T.Vector3(nx,.24,nz).normalize();
+    const z=front;
     if (Math.abs(x.dot(z))>.98) z.set(0,1,0);
     const y=z.clone().cross(x).normalize();
     if (y.y<0) { x.negate(); y.negate(); }
     z.crossVectors(x,y);
-    const matrix=new T.Matrix4().makeBasis(x,y,z).setPosition(a.lerp(b,.5));
+    // Centre a rigid clip between the chord and the arc. A tight
+    // breakout bend would otherwise protrude through the printed face.
+    const centre=a.lerp(b,.5).lerp(middle,.8);
+    // Allow for the jacket facets and the curved centreline between samples.
+    centre.addScaledVector(z,Math.min(.22,centre.distanceTo(middle)*8));
+    const matrix=new T.Matrix4().makeBasis(x,y,z).setPosition(centre);
     tags.push({link,end,matrix,length,width,depth,lines:label.lines});
   }
   return tags;
@@ -94,22 +105,22 @@ function batch(tags,settings) {
   const tiles=new Map(),vertices=[],uv=[],indices=[];
   tags.forEach(({matrix,width,length,depth,link,lines},i)=>{
     body.setMatrixAt(i,matrix.clone().scale(new T.Vector3(length,width,depth)));
-    const w=Math.min(settings.width,length*.94),h=Math.min(settings.printable,width*.96);
+    const {width:w,printable:h}=labelArea(settings,length,width);
     const tile=tiles.get(link)??tiles.size;
     const left=(tile%columns)*tileWidth,top=Math.floor(tile/columns)*tileHeight;
     if (!tiles.has(link)) {
       tiles.set(link,tile);
       ctx.save();
-      ctx.translate(left+tileWidth*Math.min(.8/w,.25),top+tileHeight/2);
+      ctx.translate(left+tileWidth*Math.min(1/w,.25),top+tileHeight/2);
       const size=labelFontSize(lines,ctx,{...settings,width:w,printable:h});
       ctx.scale(tileWidth*size/(100*w),tileHeight*size/(100*h));
       lines.forEach((line,j)=>{
-        const [prefix,text]=labelParts(line,j,settings),y=(j-.5)*120;
-        ctx.font='bold 100px Arial';
-        ctx.fillText(prefix,0,y);
-        const start=ctx.measureText(prefix).width;
-        ctx.font='100px Arial';
-        ctx.fillText(text,start,y);
+        let x=0;
+        labelRuns(line,j,settings).forEach((run,k)=>{
+          ctx.font=labelFonts[k];
+          ctx.fillText(run,x,(j-.5)*120);
+          x+=ctx.measureText(run).width;
+        });
       });
       ctx.restore();
     }
