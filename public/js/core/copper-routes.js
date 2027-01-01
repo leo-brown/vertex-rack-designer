@@ -1,3 +1,4 @@
+import {portKey} from './cables.js';
 import {devices} from './catalog.js';
 import {brushWidth,chassis,span,itemAt,centreY,mountZ,facing,sideOf,pitch} from './mounting.js';
 import {curve,distance,offset} from './cable-path.js';
@@ -177,4 +178,44 @@ export function throughBrushes(a,b,start,passage,lane,tailOffset) {
   const across=[a.normal[1]*side,-a.normal[0]*side],reach=distance(p,q)/3;
   const span=curve(p,offset(p,across,reach,-9),offset(q,across,-reach,-9),q);
   return first.concat(span.slice(1,-1),last.reverse());
+}
+
+// Match opposite faces by physical socket identity. A patch can bridge
+// two passive panels, but a switch or an external legend ends the trace.
+export function traceCouplers(routes) {
+  const jacks=new Map(),adjacent=new Map();
+  function join(link,other) {
+    if (!adjacent.has(link)) adjacent.set(link,[]);
+    adjacent.get(link).push(other);
+  }
+  for (const link of routes) {
+    if (link.error || link.cable.type!=='ethernet') continue;
+    for (const [i,p] of link.ports.entries()) {
+      const {bank,port}=p.end;
+      if (bank!=='front' && bank!=='rear') continue;
+      const key=portKey({...p.end,rack:p.frame.rackId,bank:undefined});
+      const other=jacks.get(key),peer=link.ports[1-i];
+      if (bank==='front' && p.item.externalPeers?.[port]) link.through=p.item.externalPeers[port];
+      if (!other) jacks.set(key,{link,peer,bank});
+      else if (other.link!==link && other.bank!==bank) {
+        link.through=other.peer.title;
+        other.link.through=peer.title;
+        join(link,other.link);
+        join(other.link,link);
+      }
+    }
+  }
+  // One walk per circuit, even for a loop. Share only cable identities
+  // so the path is also usable in a cropped rack with different meshes.
+  for (const start of adjacent.keys()) {
+    const path=[],pending=[start];
+    while (pending.length) {
+      const link=pending.pop(),next=adjacent.get(link);
+      if (!next) continue;
+      adjacent.delete(link);
+      link.copperPath=path;
+      path.push(link.cable);
+      pending.push(...next);
+    }
+  }
 }

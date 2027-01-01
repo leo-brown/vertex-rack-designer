@@ -1,7 +1,7 @@
 import test from 'node:test';
 import {demoLibrary} from '../public/js/demo/library.js';
 import assert from 'node:assert/strict';
-import {checkDemo,duration,playbackShots,sample,shot} from '../public/js/core/demo.js';
+import {checkDemo,duration,playbackShots,preparePlayback,sample,shot} from '../public/js/core/demo.js';
 
 function tour() {
   const a=shot({position:[1,0,-10],target:[0,0,0]},0);
@@ -204,4 +204,14 @@ test('contiguous pans carry speed across an intermediate waypoint',()=>{
   const shots=[0,2,4].map(at=>({...shot({position:[at,0,10],target:[at,0,0]},at),pan:at?2:0}));
   const x=t=>sample(shots,t).target[0];
   assert.ok(Math.abs(x(2.001)-x(1.999)-.002)<.00001);
+});
+
+test('precomputed moves match seeking before and after a cut in either direction',()=>{
+  const shots=[0,2,4,7,9].map((at,i)=>({
+    ...shot({position:[i-2,5,i%2?-4:-2],target:[0,0,0]},at),caption:'Track',pan:i===3?0:i?2:0
+  }));
+  const demo={shots,hold:4},frameAt=preparePlayback(demo),cues=playbackShots(demo);
+  for (const time of [0,1,1.75,2.1,3.9,7,7.1,9,6,3,0]) {
+    assert.deepEqual(frameAt(time),sample(cues,time));
+  }
 });

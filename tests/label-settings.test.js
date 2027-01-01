@@ -1,7 +1,7 @@
 import {cableHolder,readCables} from '../public/js/core/cables.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {labelRuns,labelParts,labelDefaults,labelSettings,cableLabel,initialise,printedLabel,labelEligible,readPrintLabel,placement,placementFits} from '../public/js/core/label-settings.js';
+import {labelLayout,labelRuns,labelParts,labelDefaults,labelSettings,cableLabel,initialise,printedLabel,labelEligible,readPrintLabel,placement,placementFits} from '../public/js/core/label-settings.js';
 import {validateWorkspace} from '../public/js/workspace.js';
 import {newRack} from '../public/js/core/rack.js';
 
@@ -123,4 +123,17 @@ test('only the matching prefix is bold, without changing custom lines',()=>{
   assert.deepEqual(labelParts('Backbone',1,labelDefaults),['','Backbone']);
   assert.deepEqual(labelParts('From X',0,{prefixA:'From'}),['From ','X']);
   assert.deepEqual(labelParts('X',1,{prefixB:''}),['','X']);
+});
+
+test('measured text fits the tape and the clip on both jacket sizes',()=>{
+  const ctx={measureText:text=>({width:text.length*55})};
+  for (const mode of ['simplex','duplex']) {
+    const holder=cableHolder({type:'fibre',diameter:2,mode},21);
+    const lines=['A b-X qsfp28-2','B bng-Y2 sfp28-9–12'];
+    const {width,height,inset,size,runs}=labelLayout(lines,ctx,labelDefaults,holder);
+    assert.ok(height<=holder.width && width<=labelDefaults.width);
+    assert.ok(size*2.4<=height-1+1e-8);
+    for (const r of runs) assert.ok((r.x+ctx.measureText(r.text).width)*size/100<=width-2*inset+1e-8);
+    assert.equal(runs.map(r=>r.text).join(''),lines.join(''));
+  }
 });

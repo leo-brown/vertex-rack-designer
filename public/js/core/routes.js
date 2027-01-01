@@ -3,7 +3,7 @@ import {fibre,lcHalfPitch,cableSpec,portKey,socketKeys,socketNumbers,isDac,dacEx
 import {connectionPorts,supplyPorts,supplyId,forMode,withModule} from './ports.js';
 import {deviceFor,frameById,managerFor} from './catalog.js';
 import {postOffset} from './mounting.js';
-import {sharedCopper,managementBrush,rearToBrush,rearCopper,brushPassage,throughBrushes} from './copper-routes.js';
+import {traceCouplers,sharedCopper,managementBrush,rearToBrush,rearCopper,brushPassage,throughBrushes} from './copper-routes.js';
 import {pitch,baseHeight,frameHeight,displayName} from './rack.js';
 import {outletRadius,profile,radius} from './runway.js';
 import {aroundSide,climb,curve,distance,offset,overheadHeight,pathLength,supportPoint} from './cable-path.js';
@@ -785,35 +785,6 @@ function localRoutes(rack,frame=transform(rack)) {
   const tracks=new Map();
   for (const group of Object.values(groups)) patchTracks(group,tracks);
   return rack.cables.map(cable=>route(cable,lookup,undefined,displayName(rack),tracks.get(cable)));
-}
-
-// Front and rear jacks with the same panel number are electrically continuous.
-// Keep the two replaceable leads separate, deriving the far end on every edit.
-function traceCouplers(routes) {
-  const jacks=new Map(),circuits=new Map();
-  for (const link of routes) {
-    if (link.error || link.cable.type!=='ethernet') continue;
-    for (const [i,p] of link.ports.entries()) {
-      if (!['front','rear'].includes(p.end.bank)) continue;
-      const key=portKey({...p.end,rack:p.frame.rackId,bank:undefined});
-      const other=jacks.get(key),peer=link.ports[1-i];
-      // A fitted rear patch always supersedes the panel's external legend.
-      if (p.end.bank==='front' && p.item.externalPeers?.[p.end.port])
-        link.through=p.item.externalPeers[p.end.port];
-      if (other && other.link!==link && other.bank!==p.end.bank) {
-        // A patch can join two passive panels. Merge the two paths so
-        // either end traces every lead, stopping at active equipment.
-        const path=new Set([...(circuits.get(link)??[link]),...(circuits.get(other.link)??[other.link])]);
-        for (const part of path) circuits.set(part,path);
-        link.through=other.peer.title;
-        other.link.through=peer.title;
-      } else jacks.set(key,{link,peer,bank:p.end.bank});
-    }
-  }
-  for (const path of new Set(circuits.values())) {
-    const cables=Array.from(path,part=>part.cable);
-    for (const part of path) part.copperPath=cables;
-  }
 }
 
 // The Incoming bay is the street boundary. Index only valid cross-patches

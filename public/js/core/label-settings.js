@@ -25,9 +25,10 @@ export function labelSettings(source={}) {
 }
 
 // Keep the final identifier, numeric segments and the original case.
+const keepWords=new Set(['bng']);
 export function initialise(name) {
   const parts=name.split('-');
-  return parts.map((part,i)=>i===parts.length-1 || /^bng$/i.test(part) || !/^\p{L}/u.test(part)
+  return parts.map((part,i)=>i===parts.length-1 || keepWords.has(part.toLowerCase()) || !/^\p{L}/u.test(part)
     ?part:[...part][0]).join('-');
 }
 
@@ -125,28 +126,32 @@ export function labelParts(line,index,settings) {
   return prefix && line.startsWith(prefix+' ')?[prefix+' ',line.slice(prefix.length+1)]:['',line];
 }
 
-// Keep the two lines together on the flat part of the holder. The
-// stock supplies the rest of the wrap, including the transparent tail.
-export function labelArea(settings,length,faceWidth) {
-  return {width:Math.min(settings.width,length),printable:Math.min(settings.printable,faceWidth)};
-}
-
-export const portSuffix=/ ((?:q?sfp(?:28|\+)?)-\d+(?:–\d+)?)$/;
+const portSuffix=/ ((?:q?sfp(?:28|\+)?)-\d+(?:–\d+)?)$/;
 export function labelRuns(line,index,settings) {
   const [prefix,value]=labelParts(line,index,settings);
   const port=value.match(portSuffix)?.[1]??'';
   return [prefix,value.slice(0,value.length-port.length),port];
 }
-export const labelFonts=['bold 100px Arial','100px Arial','100px monospace'];
+const fonts=['bold 100px Arial','100px Arial','100px monospace'];
 
-// Measure each run at the same scale used by the 3D texture.
-export function labelFontSize(lines,ctx,settings) {
-  const {width,printable}=settings;
-  const longest=Math.max(...lines.map((line,i)=>{
-    return labelRuns(line,i,settings).reduce((sum,run,j)=>{
-      ctx.font=labelFonts[j];
-      return sum+ctx.measureText(run).width;
-    },0);
-  }));
-  return Math.min(Math.max(printable-1,printable*.5)/2.4,Math.max(width-2,width*.5)*100/longest);
+// Measure once for both lines. The preview, print sheet and texture all
+// use these proportions, regardless of the length of the clear tape tail.
+export function labelLayout(lines,ctx,settings,holder) {
+  const width=Math.min(settings.width,holder.length);
+  const height=Math.min(settings.printable,holder.width);
+  const inset=Math.min(1,width/4);
+  let longest=0;
+  const runs=[];
+  lines.forEach((line,i)=>{
+    let x=0;
+    labelRuns(line,i,settings).forEach((text,j)=>{
+      if (!text) return;
+      ctx.font=fonts[j];
+      runs.push({text,font:ctx.font,x,y:(i-.5)*120});
+      x+=ctx.measureText(text).width;
+    });
+    longest=Math.max(longest,x);
+  });
+  const size=Math.min(Math.max(height-1,height*.5)/2.4,(width-2*inset)*100/longest);
+  return {width,height,inset,size,runs};
 }

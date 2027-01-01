@@ -62,16 +62,19 @@ function polar({position,target}) {
 // Work on a copy so every original cue remains editable.
 export function playbackShots(demo) {
   const minimum=3,end=duration(demo);
-  let since=-Infinity,text='';
+  // Work back from explicit blanks to find each uninterrupted interval.
+  const until=[];
+  let boundary=end;
+  for (let i=demo.shots.length-1;i>=0;i--) {
+    if (!demo.shots[i].caption) boundary=demo.shots[i].at;
+    until[i]=boundary;
+  }
+  let release=0,text='';
   return demo.shots.map((shot,i,shots)=>{
     const next=shots[i+1];
-    if (!shot.caption) text='';
-    else if (!text || shot.at-since>=minimum) {
-      let fits=shot.at+minimum<=end;
-      for (let j=i+1;fits && j<shots.length && shots[j].at<shot.at+minimum;j++)
-        if (!shots[j].caption) fits=false;
-      if (!fits) text='';
-      else if (text!==shot.caption) {text=shot.caption;since=shot.at;}
+    if (shot.at>=release && shot.caption!==text) {
+      text=until[i]-shot.at>=minimum?shot.caption:'';
+      if (text) release=shot.at+minimum;
     }
     // A connector callout loses its anchor as soon as the next pan starts.
     const stationary=(next?next.at-next.pan:end)-shot.at;
@@ -86,30 +89,37 @@ const turn=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
 function slope(a,b) {
   return a*b>0?2*a*b/(a+b):0;
 }
-function travel(shots,i,t) {
+function panCurve(shots,i) {
   const a=shots[i-1],b=shots[i],before=shots[i-2],after=shots[i+1];
   const incoming=before && a.pan>0 && Math.abs(b.at-a.at-b.pan)<1e-7;
   const outgoing=after && after.pan>0 && Math.abs(after.at-b.at-after.pan)<1e-7;
   const point=s=>[...s.target,...polar(s)];
   const start=point(a),finish=point(b),prev=incoming&&point(before),next=outgoing&&point(after);
-  return start.map((x,j)=>{
-    const delta=d=>j===3?turn(d):d;
-    const d=delta(finish[j]-x);
-    if (!prev && !next) return x+d*t*t*t*(10+t*(6*t-15));
-    const v=d/b.pan;
-    const m=prev?slope(delta(x-prev[j])/a.pan,v):0;
-    const n=next?slope(v,delta(next[j]-finish[j])/after.pan):0;
-    return x+d*t*t*(3-2*t)+b.pan*t*(1-t)*((1-t)*m-t*n);
-  });
+  const delta=(a,b,j)=>j===3?turn(b[j]-a[j]):b[j]-a[j];
+  const span=start.map((_,j)=>delta(start,finish,j));
+  if (!prev && !next) return t=>{
+    const ease=t*t*t*(10+t*(6*t-15));
+    return start.map((x,j)=>x+span[j]*ease);
+  };
+  const m=span.map((d,j)=>prev?b.pan*slope(delta(prev,start,j)/a.pan,d/b.pan):0);
+  const n=span.map((d,j)=>next?b.pan*slope(d/b.pan,delta(finish,next,j)/after.pan):0);
+  return t=>start.map((x,j)=>x+span[j]*t*t*(3-2*t)+t*(1-t)*((1-t)*m[j]-t*n[j]));
 }
 
-export function sample(shots,time) {
+// A playback session owns its curves. A fresh play sees any camera edits.
+export function preparePlayback(demo) {
+  const shots=playbackShots(demo);
+  const curves=shots.map((s,i)=>s.pan?panCurve(shots,i):null);
+  return time=>sample(shots,time,curves);
+}
+
+export function sample(shots,time,curves) {
   const i=shots.findIndex(s=>s.at>time);
   if (i<1) return i<0?shots.at(-1):shots[0];
   const a=shots[i-1],b=shots[i];
   if (time<=b.at-b.pan || !b.pan) return a;
   const t=1-(b.at-time)/b.pan;
-  const [x,y,z,angle,pitch,radius]=travel(shots,i,t);
+  const [x,y,z,angle,pitch,radius]= (curves?.[i]??panCurve(shots,i))(t);
   const target=[x,y,z],flat=radius*Math.cos(pitch);
   return {target,position:[target[0]+flat*Math.sin(angle),target[1]+radius*Math.sin(pitch),
     target[2]+flat*Math.cos(angle)],caption:a.caption,

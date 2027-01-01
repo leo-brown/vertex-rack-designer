@@ -79,14 +79,12 @@ export function cableHolder(cable,length) {
   const jackets=type==='fibre' && mode==='duplex'?2:1;
   const design=holders.find(h=>h.jackets===jackets && h.diameter===diameter && h.length===length);
   const size=(jackets===2?'Duplex · 2 × ':'Round · Ø ')+diameter+' mm';
-  return {size,jackets,diameter,length,project:design?.project};
-}
-
-// The small tape-retained clips have 2.1 mm shoulders and 1.4 mm
-// skins per side. Preserve the dimensions of the original 30 mm slides.
-export function holderSection({length,jackets,diameter}) {
+  // Interpolate between tape-retained clips and the original slides.
+  // The jacket diameter itself must never scale with holder length.
   const t=Math.max(0,Math.min(1,(length-21)/9));
-  return {width:jackets*diameter+(42+34*t)/10,depth:diameter+(28+24*t)/10};
+  const section=(compact,standard)=>compact*(1-t)+standard*t;
+  const width=jackets*diameter+section(4.2,7.6),depth=diameter+section(2.8,5.2);
+  return {size,jackets,diameter,length,width,depth,project:design?.project};
 }
 
 // Cosmetic and connector changes must never change socket identity.

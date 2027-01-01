@@ -1,6 +1,6 @@
 import * as T from '../../vendor/three.module.js';
-import {cableFamily,cableHolder,holderSection} from '../core/cables.js';
-import {labelRuns,labelArea,labelFonts,labelFontSize,labelEligible,printedLabel} from '../core/label-settings.js';
+import {cableFamily,cableHolder} from '../core/cables.js';
+import {labelLayout,labelEligible,printedLabel} from '../core/label-settings.js';
 import {pathLength} from '../core/cable-path.js';
 
 // Walk the rendered jacket from the local boot. A cropped B end already
@@ -23,7 +23,7 @@ export function tagPlacements(link,settings) {
   const label=printedLabel(link,settings);
   if (!label.enabled) return [];
   const holder=cableHolder(link.cable,label.holderLength);
-  const {length}=holder,{width,depth}=holderSection(holder);
+  const {length,width,depth}=holder;
   const gaps=[label.offsetA,label.offsetB].map((offset,i)=>Math.max(0,offset-link.ports[i].bootLength));
   const span=pathLength(link.points);
   // The model doesn't draw surplus lead. On short runs absorb missing
@@ -105,25 +105,21 @@ function batch(tags,settings) {
   const tiles=new Map(),vertices=[],uv=[],indices=[];
   tags.forEach(({matrix,width,length,depth,link,lines},i)=>{
     body.setMatrixAt(i,matrix.clone().scale(new T.Vector3(length,width,depth)));
-    const {width:w,printable:h}=labelArea(settings,length,width);
-    const tile=tiles.get(link)??tiles.size;
-    const left=(tile%columns)*tileWidth,top=Math.floor(tile/columns)*tileHeight;
     if (!tiles.has(link)) {
-      tiles.set(link,tile);
+      const tile=tiles.size;
+      const left=(tile%columns)*tileWidth,top=Math.floor(tile/columns)*tileHeight;
+      const {width:w,height:h,inset,size,runs}=labelLayout(lines,ctx,settings,{length,width});
+      tiles.set(link,{left,top,w,h});
       ctx.save();
-      ctx.translate(left+tileWidth*Math.min(1/w,.25),top+tileHeight/2);
-      const size=labelFontSize(lines,ctx,{...settings,width:w,printable:h});
+      ctx.translate(left+tileWidth*inset/w,top+tileHeight/2);
       ctx.scale(tileWidth*size/(100*w),tileHeight*size/(100*h));
-      lines.forEach((line,j)=>{
-        let x=0;
-        labelRuns(line,j,settings).forEach((run,k)=>{
-          ctx.font=labelFonts[k];
-          ctx.fillText(run,x,(j-.5)*120);
-          x+=ctx.measureText(run).width;
-        });
-      });
+      for (const {font,text,x,y} of runs) {
+        ctx.font=font;
+        ctx.fillText(text,x,y);
+      }
       ctx.restore();
     }
+    const {left,top,w,h}=tiles.get(link);
     for (const [u,v] of [[0,0],[1,0],[1,1],[0,1]]) {
       const p=new T.Vector3((u-.5)*w,(v-.5)*h,depth/2+.08).applyMatrix4(matrix);
       vertices.push(p.x,p.y,p.z);

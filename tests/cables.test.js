@@ -581,3 +581,17 @@ test('a custom brush inherits the route and keeps the jacket inside its end plat
   assert.ok(Math.abs(entry[0][0])+route.cable.diameter/2<edge);
   assert.throws(()=>checkDevice('invalid',{...panel,width:390}),/brush opening/);
 });
+
+test('a copper jumper continues through two couplers and stops when the bridge is removed',()=>{
+  const rack=rackWith(item('coupler',45),item('coupler',42,{deviceId:'panel2'}),item('ccr2004',40),item('olt',20));
+  const jack=(device,bank,port=1)=>({device,bank,port});
+  rack.cables=[
+    ethernet([jack('ccr2004','RJ45'),jack('coupler','front')]),
+    ethernet([jack('panel2','rear'),jack('olt','MGMT')]),
+    ethernet([jack('coupler','rear'),jack('panel2','front')])
+  ];
+  const routes=()=>rackRoutes('x',new Map([['x',rack]]),[]);
+  for (const link of routes()) assert.deepEqual(new Set(link.copperPath),new Set(rack.cables));
+  rack.cables.pop();
+  assert.ok(routes().every(l=>!l.copperPath));
+});

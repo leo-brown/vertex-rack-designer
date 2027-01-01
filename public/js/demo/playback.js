@@ -1,5 +1,5 @@
 import {annotations} from './annotations.js';
-import {checkDemo,duration,playbackShots,sample} from '../core/demo.js';
+import {checkDemo,duration,playbackShots,preparePlayback,sample} from '../core/demo.js';
 
 // A short filtered rush settles into a glassy impact. Both the preview
 // and the recording use the same synthesised effect and audio clock.
@@ -127,7 +127,7 @@ export function player(view,caption,update,message) {
   }
   let current;
   function seek(demo,time,copy) {
-    const frame=sample(current?.shots??playbackShots(demo),time);
+    const frame=current?current.frameAt(time):sample(playbackShots(demo),time);
     // Hold still shots cheaply, but keep a traced fibre pulsing on the
     // audio clock. Seeking and replay must land on the same pulse phase.
     if (current && !copy && frame===current.frame) {
@@ -151,7 +151,7 @@ export function player(view,caption,update,message) {
   async function play(demo,from,exporting=false) {
     checkDemo(demo);
     stop();
-    const ctx=new AudioContext(),session={ctx,shots:playbackShots(demo)};
+    const ctx=new AudioContext(),session={ctx,frameAt:preparePlayback(demo)};
     current=session;
     view.film(true,exporting);
     update(from,true,exporting);
