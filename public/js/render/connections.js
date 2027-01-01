@@ -392,7 +392,7 @@ export function lightCables(group,dark) {
 // One selectable assembly can carry several independent copper jackets.
 function addJacket(group,link,spec,points,material) {
   const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
-  const sampled=link.via==='Underfloor' || link.via==='ODF spools' || spec.type==='bundle' || (spec.managerSide && spec.mode==='simplex');
+  const sampled=link.passthrough || link.via==='Underfloor' || link.via==='ODF spools' || spec.type==='bundle' || (spec.managerSide && spec.mode==='simplex');
   if (spec.type==='bundle') path.arcLengthDivisions=4*(points.length-1);
   const segments=sampled?points.length-1:Math.max(32,Math.min(600,points.length*2));
   // TubeGeometry already computes its own frames. Only paired strands

@@ -514,10 +514,41 @@ test('rear copper crosses the shared manager to an adjacent rack in either direc
   assert.deepEqual(reversed[2].points,remote.points.slice().reverse());
   assert.deepEqual(reversed[3].points,ups.points.slice().reverse());
   assert.equal(rackRoutes('a',racks,[room])[0].through,jumper.through);
+  b.items.push(item('brush',31));
+  const routed=roomRoutes(room,racks);
+  assert.equal(routed[2].via,'U31 passthrough');
+  assert.equal(routed[3].via,ups.via);
+  assert.equal(rackRoutes('b',racks,[room])[0].via,routed[2].via);
+  remote.cable.ends.reverse();
+  assert.deepEqual(roomRoutes(room,racks)[2].points,routed[2].points.slice().reverse());
   room.cables=[];
   assert.equal(roomRoutes(room,racks)[0].through,'Lab');
   assert.equal(roomRoutes(room,racks)[1].through,undefined);
   assert.ok(!connectionPorts(rackWith(item('ups'))).some(p=>p.end.bank==='MGMT'));
   panel.externalPeers={25:'Outside'};
   assert.throws(()=>readLayout({version:1,rack:a}),/coupler/);
+});
+
+test('managed RJ45 leads turn vertically into the front brush above MGMT, in either direction',()=>{
+  const rack=rackWith(item('coupler',40),item('switch',28),item('brush',29),item('ccr2004',39));
+  const racks=new Map([['a',rack]]);
+  const room={...newRoom(),places:[{id:'a',x:0,z:0,turn:0},
+    {manager:true,width:200,depth:300,height:2134,x:600,z:250,turn:0}]};
+  for (const [device,bank] of [['coupler','rear'],['ccr2004','RJ45']]) {
+    const ends=[{device,bank,port:1},{device:'switch',bank:'MGMT',port:1}];
+    const cable={...ethernet(ends),managerSide:'right'};
+    rack.cables=[cable];
+    const [link]=roomRoutes(room,racks);
+    assert.match(link.via,/U29 passthrough/);
+    const {frame,boot}=link.ports[1];
+    const points=link.points.map(frame.local);
+    assert.ok(points.some(([x,y,z])=>Math.abs(x-frame.local(boot)[0])<.01 &&
+      Math.abs(y-28.5*44.45)<.01 && Math.abs(z-rack.depth/2+rack.inset)<.01));
+    assert.deepEqual(points.at(-1),frame.local(boot));
+    cable.ends.reverse();
+    assert.deepEqual(roomRoutes(room,racks)[0].points,link.points.slice().reverse());
+    rack.items[2].type='blank';
+    assert.match(roomRoutes(room,racks)[0].via,/^Right manager/);
+    rack.items[2].type='brush';
+  }
 });

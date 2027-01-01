@@ -36,14 +36,17 @@ const metres=n=>Number((n/1000).toFixed(2))+' m';
 const estimate=link=>link.error || (metres(link.used)+' route · '+metres(Math.abs(link.spare))+(link.spare<0?' short':' spare'));
 
 // Share the same description between connection cards and the 3D inspector.
-function description(cable,ports) {
+function description({cable,ports,room,passthrough,via}) {
   const spec=cableSpec(cable);
   if (ports[1]?.captive) return 'IEC power · captive '+ports[1].end.bank;
   if (spec.type==='power') return 'IEC power · '+powerLead(spec.ends).name;
   if (spec.type==='dac10') return '10G DAC · SFP+ ↔ SFP+'+(spec.managerSide?' · '+spec.managerSide+' manager':'');
   if (spec.type==='dac') return '40G DAC · QSFP+ ↔ QSFP+';
   if (spec.type==='breakout') return '40G breakout DAC · QSFP+ → 4 × 10G SFP+';
-  if (spec.type==='ethernet') return 'Ethernet · RJ45'+(spec.managerSide?' · '+spec.managerSide+' manager':'');
+  if (spec.type==='ethernet') {
+    const route=passthrough && !room?via:spec.managerSide && spec.managerSide+' manager';
+    return 'Ethernet · RJ45'+(route?' · '+route:'');
+  }
   if (spec.type==='bundle') return '24F bundle · bare splices'+(spec.managerSide?' · '+spec.managerSide+' manager':'');
   const route=spec.managerSide?' · '+spec.managerSide+' manager':'';
   if (spec.type==='aoc') return '25G AOC · SFP28 ↔ SFP28'+route;
@@ -95,7 +98,7 @@ export function cableInspector(workspace,highlight,edit) {
     const heading=document.createElement('strong');
     const input=link.input;
     heading.textContent=input ? input.name :
-      link.cable?.type==='bundle'?'24F fibre bundle':link.battery?.name || description(link.cable,link.ports);
+      link.cable?.type==='bundle'?'24F fibre bundle':link.battery?.name || description(link);
     const dismiss=button('×',close);
     dismiss.setAttribute('aria-label','Close cable details');
     panel.append(dismiss);
@@ -223,7 +226,7 @@ export function showConnections(context) {
     card.className='connection';
     const name=document.createElement('strong'),detail=document.createElement('span'),length=document.createElement('small');
     name.textContent=link.ports.map(p=>p?.title??'Disconnected').join(' ↔ ');
-    detail.textContent=metres(link.cable.length)+' · '+description(link.cable,link.ports);
+    detail.textContent=metres(link.cable.length)+' · '+description(link);
     length.textContent=estimate(link);
     if (link.error || link.spare<0) length.className='short';
     card.append(name,detail,jacketInfo(link.cable),length);

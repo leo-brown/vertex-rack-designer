@@ -2,7 +2,7 @@ import {trayFibreNumber} from './cassettes.js';
 import {fibre,lcHalfPitch,cableSpec,portKey,socketKeys,socketNumbers,isDac,dacExit} from './cables.js';
 import {connectionPorts,supplyPorts,supplyId,forMode,withModule} from './ports.js';
 import {deviceFor,frameById,managerFor} from './catalog.js';
-import {chassis,postOffset,centreY,mountZ,facing,sideOf} from './mounting.js';
+import {chassis,span,itemAt,postOffset,centreY,mountZ,facing,sideOf} from './mounting.js';
 import {pitch,baseHeight,frameHeight,displayName} from './rack.js';
 import {outletRadius,profile,radius} from './runway.js';
 import {aroundSide,climb,curve,distance,offset,overheadHeight,pathLength,supportPoint} from './cable-path.js';
@@ -426,6 +426,63 @@ function sharedCopper(a,b) {
   if (manager) return {rear,peer,manager};
 }
 
+// A front management plug turns straight up into the brush immediately
+// above its chassis. Keep the opening in the plug's vertical plane so it
+// can share the brush with a DAC without crossing the adjacent cages.
+function managementBrush(a,b) {
+  const [peer,source]=a.end.bank==='MGMT'?[a,b]:[b,a];
+  if (peer.end.bank!=='MGMT' || peer.sign<0 || sideOf(peer.item)!=='front' ||
+      !['rear','RJ45'].includes(source.end.bank)) return;
+  const {frame}=peer;
+  const brush=itemAt(frame.rack,peer.item.u+span(peer.item.type));
+  if (brush?.type!=='brush' || facing(brush)<0) return;
+  const boot=frame.local(peer.boot),y=centreY(brush),z=mountZ(frame.rack,brush);
+  const x=Math.max(-198,Math.min(198,boot[0]));
+  const front=boot[2]+Math.min(65,(y-boot[1])*.7);
+  const loop=curve(boot,[boot[0],boot[1],front],[x,y,front],[x,y,z]);
+  loop.push([x,y,z-18]);
+  return {source,peer,loop,via:'U'+brush.u+' passthrough'};
+}
+
+// A rear coupler already faces the back of the rack. Cross behind the
+// equipment at coupler height, descend and enter the brush from behind.
+function rearToBrush({source,peer,loop,via},track) {
+  const {frame}=peer;
+  const start=frame.local(source.boot),[x,y,z]=loop.at(-1);
+  const [sx,sy,sz]=start;
+  // Only clear chassis along this drop. The much deeper batteries at
+  // the foot of a rack can otherwise push an upper lead through the wall.
+  const low=Math.min(y,sy)+frame.base,high=Math.max(y,sy)+frame.base;
+  function clearance(f) {
+    let back=-f.rack.depth/2;
+    for (const item of f.rack.items) {
+      const box=chassis(f.rack,item);
+      if (f.base+(box.u-1)*pitch<=high && f.base+(box.top-1)*pitch>=low)
+        back=Math.min(back,box.min);
+    }
+    return frame.local(f.world([0,0,back]))[2];
+  }
+  const lane=(track.layer*track.perLayer+track.slot)*track.spacing;
+  const depth=Math.min(sz,z,clearance(frame),clearance(source.frame))-65-lane;
+  const sign=Math.sign(y-sy),bend=Math.min(45,Math.abs(y-sy)/3);
+  const across=Math.sign(x-sx),k=.552285*bend;
+  const rise=[x,y-sign*bend,depth],exit=[x,y,depth+bend];
+  let path;
+  if (bend && Math.abs(x-sx)>2*bend) {
+    // For adjacent racks, clear both rear uprights before crossing.
+    const turn=[sx,sy,depth+bend],corner=[x-across*bend,sy,depth];
+    path=[start,...curve(turn,[sx,sy,turn[2]-k],[sx+across*(bend-k),sy,depth],
+      [sx+across*bend,sy,depth],8),
+      ...curve(corner,[corner[0]+across*k,sy,depth],[x,sy+sign*(bend-k),depth],
+        [x,sy+sign*bend,depth],8)];
+  } else {
+    path=curve(start,[sx,sy,depth],[x,sy,depth],[x,sy+sign*bend,depth]);
+  }
+  if (bend) path.push(...curve(rise,[x,rise[1]+sign*k,depth],[x,y,exit[2]-k],exit,8));
+  path.push(...loop.slice().reverse());
+  return {points:path.map(frame.world),via,passthrough:true};
+}
+
 // Use the same centre spacing as the oval cutouts in the manager backplate.
 // Approach the nearest cutout from behind the rack, clear of the chassis.
 function rearCopper(rear,peer,m,track) {
@@ -507,7 +564,7 @@ function acrossManager(a,b) {
 
 // Enter through a gap between the manager fingers, run vertically inside
 // the channel, then turn back to the other port at its own mounting height.
-function managedPatch(a,b,manager,track) {
+function managedPatch(a,b,manager,track,brush) {
   const {frame}=a;
   const side=Math.sign(manager.x),edge=manager.x-side*manager.width/2;
   const front=manager.z+manager.depth/2;
@@ -526,7 +583,7 @@ function managedPatch(a,b,manager,track) {
   // Reverse the fan at the lower end so the outside lead also gets
   // the outside of the second bend. The ordering is independent of A/B.
   const gap=port=>{
-    const y=frame.local(port.boot)[1]+frame.base;
+    const y=(port===brush?.peer?brush.loop.at(-1)[1]:frame.local(port.boot)[1])+frame.base;
     const first=30+pitch/2;
     const last=first+pitch*Math.floor((manager.height-first-18)/pitch);
     return Math.max(first,Math.min(last,first+pitch*Math.round((y-first)/pitch)))-frame.base;
@@ -555,6 +612,16 @@ function managedPatch(a,b,manager,track) {
     return approach.concat(inside.slice(1),turn.slice(1));
   }
   function lead(port,y,sign) {
+    if (port===brush?.peer) {
+      // A front switch still feeds the vertical manager. Use a finger
+      // gap behind the mounting rail to reach the open U at the brush.
+      const [bx,by,bz]=brush.loop.at(-1);
+      const inner=Math.min(bz-40,manager.z+manager.depth*.1);
+      const opening=[edge,y,inner];
+      return brush.loop.concat(
+        curve(brush.loop.at(-1),[bx,by,inner],[edge-side*60,y,inner],opening).slice(1),
+        curve(opening,[x,y,inner],[x,y,lane],[x,y+sign*bend,lane]).slice(1));
+    }
     const boot=frame.local(port.boot);
     if (port.sign<0) return rearLead(boot,y,sign);
     const approach=frontApproach(boot,edge,side,y,lane,reach,drop);
@@ -683,6 +750,12 @@ function spoolPatch(a,b,track) {
 // links require a runway, while newer room patches can go directly overhead.
 function routePath(a,b,spec,room,legacy,track) {
   if (spec.type==='power') return powerRoute(a,b,spec,room);
+  const brush=spec.type==='ethernet' && track && managementBrush(a,b);
+  if (brush && brush.source.end.bank==='rear' && brush.source.sign<0) {
+    const result=rearToBrush(brush,track);
+    if (brush.source!==a) result.points.reverse();
+    return result;
+  }
   if (!room && spec.managerSide) {
     a.managerSide=spec.managerSide;
     const [manager]=availableChannels(a);
@@ -693,7 +766,7 @@ function routePath(a,b,spec,room,legacy,track) {
       const points=a.sign<0?rearCopper(a,b,manager,track):rearCopper(b,a,manager,track).reverse();
       return {points,via:via+' · rear opening'};
     }
-    return {points:managedPatch(a,b,manager,track),via};
+    return {points:managedPatch(a,b,manager,track,brush),via:brush?via+' · '+brush.via:via,passthrough:!!brush};
   }
   if (!room) return {points:patch(a,b)};
   if (spec.type==='ethernet' && track) {
@@ -843,11 +916,11 @@ function route(cable,lookup,room,localName,track) {
         return {...result,error:'No '+spec.managerSide+' manager on this rack. Refit it or change the cable route.'};
     }
   }
-  const {points,via,error}=routePath(a,b,spec,room,cable.type===fibre.id,track);
+  const {points,via,error,passthrough}=routePath(a,b,spec,room,cable.type===fibre.id,track);
   if (error) return {...result,error};
   if (!points) return {...result,error:'Fit a runway with at least two exits'};
   const used=Math.round(pathLength(points)+a.bootLength+b.bootLength);
-  return {...result,via,points,used,spare:cable.length-used};
+  return {...result,via,points,passthrough,used,spare:cable.length-used};
 }
 
 // Store each physical position once, then resolve only the linked endpoints.
