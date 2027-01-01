@@ -294,7 +294,9 @@ test('fibre CCR2004 has twelve labelled SFP+ ports, a 25G pair and separate rese
 
 test('CCR2216 prints port pairs below the cages, vertical jack legends and a reset leader',()=>{
   const {marks,rules}=faceplate('router');
-  const labels=marks.filter(m=>/[▲▼]/.test(m.name));
+  const key=marks.filter(m=>/^(▲|▼|25G|ACT)$/.test(m.name)).sort((a,b)=>a.x-b.x);
+  assert.deepEqual(key.map(m=>m.name),['▼','ACT','▲','25G','▼','25G','▲','ACT']);
+  const labels=marks.filter(m=>/^(▲\d+|\d+▼)$/.test(m.name));
   assert.equal(labels.length,12);
   const bank=deviceFor({type:'router'}).geometry.ports.find(p=>p.kind==='stack');
   for (const [i,x] of bank.x.entries()) {

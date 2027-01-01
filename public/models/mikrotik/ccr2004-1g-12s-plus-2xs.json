@@ -23,8 +23,8 @@
     "ink": "#202936",
     "cover": "ribs",
     "ports": [
-      {"kind": "optic", "interface": "SFP28", "x": [-201], "y": -7, "width": 14},
-      {"kind": "optic", "interface": "SFP28", "x": [-201], "y": 7, "width": 14},
+      {"kind": "optic", "interface": "SFP28", "speedLampMbps": 25000, "activity": "slow", "x": [-201], "y": -7, "width": 14},
+      {"kind": "optic", "interface": "SFP28", "speedLampMbps": 25000, "activity": "slow", "x": [-201], "y": 7, "width": 14},
       {
         "kind": "SFP+",
         "activity": "slow",

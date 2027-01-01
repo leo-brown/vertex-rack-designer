@@ -122,6 +122,9 @@ export function cableDraft({room,id,racks,rooms=[],placementRoom},original,picks
       return end;
     });
     const cable={...properties,ends};
+    // A recorded rate belongs to this circuit, not a repatched lead.
+    if (original?.speedMbps && cable.type==='fibre' &&
+        ends.every((end,i)=>portKey(end)===portKey(original.ends[i]))) cable.speedMbps=original.speedMbps;
     if (original?.printLabel) cable.printLabel=original.printLabel;
     if (original?.guid) cable.guid=original.guid;
     const current=layout.cables??[];

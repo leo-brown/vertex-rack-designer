@@ -25,8 +25,7 @@ const models=new Map();
 export function equipment(type,{modules,secondPsu,cassettes,batteryLead,managementCard,label}={},connected=false) {
   const device=deviceFor({type,secondPsu});
   if (device.module) modules??=fullChassis(device);
-  // Clear tape cannot mask a factory wordmark. Cache a bare face for
-  // named OLTs, never the individual hostname or a mutated catalogue.
+  // Cache the bare face behind the sticker, independent of the hostname.
   const wordmark=label?.trim()?device.geometry.nameplate?.wordmark:undefined;
   const key=JSON.stringify([type,wordmark,connected,!!secondPsu,!!batteryLead,!!managementCard,cassettes,modules?.map(label=>label!==null)]);
   if (models.has(key)) return models.get(key);
@@ -63,6 +62,8 @@ export function routerNameplate(model,item) {
   canvas.width=Math.round(width*10);
   canvas.height=height*10;
   const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#ffda48';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
   ctx.fillStyle='#000';
   ctx.textAlign='center';
   ctx.textBaseline='middle';
@@ -82,7 +83,7 @@ export function routerNameplate(model,item) {
   const map=new THREE.CanvasTexture(canvas);
   map.colorSpace=THREE.SRGBColorSpace;
   map.anisotropy=4;
-  const plate=new THREE.Mesh(new THREE.PlaneGeometry(width,height),new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false}));
+  const plate=new THREE.Mesh(new THREE.PlaneGeometry(width,height),new THREE.MeshBasicMaterial({map}));
   plate.name='Router nameplate';
   plate.position.set((left+right)/2,y,.4);
   model.add(plate);

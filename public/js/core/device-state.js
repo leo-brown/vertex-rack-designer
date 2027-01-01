@@ -75,6 +75,12 @@ export function simulatedDevices(store,items,links,random=Math.random) {
       // Simulate a 10G uplink unless the peer is a 1G SFP socket.
       // A monitoring source can supply the negotiated rate directly.
       if (bank==='SFP+') status.speedMbps=link.ports?.some(p=>p?.end.bank==='SFP')?1000:10000;
+      if (bank==='SFP28') {
+        // A passive panel alone tells us nothing about negotiated speed.
+        const rate=link.cable?.speedMbps ?? (link.cable?.type==='aoc'?25000:
+          link.cable?.type==='breakout'||link.ports?.some(p=>p?.end.bank==='SFP+')?10000:undefined);
+        if (rate) status.speedMbps=rate;
+      }
       state.ports.push(status);
     }
   }

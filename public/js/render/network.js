@@ -29,7 +29,7 @@ export function setStatusLight(model,mode) {
 const psuLight = new THREE.MeshBasicMaterial({color:0x66fd64});
 
 // Lay out one bank of connectors and collect its printed markings.
-function portBank({box,disk},{bank,sockets,copper},markings) {
+function portBank({box,disk},{bank,name,sockets,copper},markings,lenses) {
   const {width,kind,labels,labelY=16}=bank;
   // Span the bank itself so changing cage pitch or count also moves its legend.
   if (bank.legend) {
@@ -41,6 +41,16 @@ function portBank({box,disk},{bank,sockets,copper},markings) {
       const edge=side<0?left:right;
       box(edge-side*line/2,base,.3,line,.18,.1,dark);
       box(edge,base+1,.3,.18,2,.1,dark);
+    }
+  }
+  // The printed key repeats the first column's real lens positions.
+  if (bank.lampKey) {
+    const [cx,cy]=bank.lampKey;
+    for (const lens of lenses) {
+      if (lens.bank!==name || !sockets.slice(0,2).some(s=>s.n===lens.port)) continue;
+      const x=cx+1.15*(lens.x-bank.x[0]);
+      markings.push([lens.direction>0?'▲':'▼',x,cy,2.7]);
+      markings.push([lens.kind==='activity'?'ACT':bank.speedLampMbps/1000+'G',x,cy+lens.direction*2.65,1.75]);
     }
   }
   // Model a single port opening and register its number on the faceplate.
@@ -171,7 +181,8 @@ function front(b,device) {
     box:(x,y,z,...args)=>box(x,y,-device.depth-z,...args),
     disk:(x,y,z,...args)=>disk(x,y,-device.depth-z,...args)
   }:b;
-  for (const row of networkLayout(device.geometry)) portBank(panel,row,markings);
+  const lenses=indicatorLayout(device.geometry);
+  for (const row of networkLayout(device.geometry)) portBank(panel,row,markings,lenses);
   for (const {x,width} of device.geometry.driveBays??[]) {
     box(x,0,1,width,35,2,black);
     box(x,0,2,width-2,33,2,0xb4bac2);
@@ -202,7 +213,7 @@ function front(b,device) {
     const [x,y,r=2,z=0.6]=reset;
     disk(x,y,z,r,1,black);
   }
-  for (const {x,y,z,r,shape,direction} of indicatorLayout(device.geometry)) {
+  for (const {x,y,z,r,shape,direction} of lenses) {
     if (shape==='squares') box(x,y,z-.45,2*r,2*r,.9,black);
     else if (direction) b.add(arrow,0x344354,x,y,z-.45,2*r,2*r,.9,direction<0?Math.PI:0);
     else disk(x,y,z-.45,r,.9,0x344354);

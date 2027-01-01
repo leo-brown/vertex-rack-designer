@@ -52,9 +52,13 @@ function portLenses(lenses,g,{name:bank,bank:row,strip},{x,y,n:port,stacked}) {
   const labelled=row.kind==='SFP+';
   const spacing=stacked?(alternate?3:1.45):labelled?5:2.9;
   const r=stacked?1:labelled?row.indicatorSize/2:1.4;
+  // On stacked 25G cages the inside arrows indicate speed, the outside
+  // arrows activity. Both arrowheads point at the socket they belong to.
+  const linkSide=row.speedLampMbps && stacked ? -direction : labelled?1:-1;
   for (const side of [-1,1]) {
-    const kind=side===(labelled?1:-1)?'link':'activity';
-    lenses.push({bank,port,kind,shape,direction,paired:row.pairedActivity,x:centre+side*spacing,y:0,z:stacked?4.2:1.2,r});
+    const kind=side===linkSide?'link':'activity';
+    lenses.push({bank,port,kind,shape,direction,paired:row.pairedActivity,speedLampMbps:row.speedLampMbps,
+      x:centre+side*spacing,y:0,z:stacked?4.2:1.2,r});
   }
 }
 
@@ -112,7 +116,7 @@ function glowMaterial(shape) {
   return material;
 }
 const glows={round:glowMaterial(0),arrows:glowMaterial(1),squares:glowMaterial(2)};
-const blue=new T.Color(0x009dff),green=new T.Color(0x00f573);
+const blue=new T.Color(0x009dff),green=new T.Color(0x00f573),amber=new T.Color(0xffad16);
 
 // Batch like lenses together. The cached device geometry stays dark so
 // identical devices can have different power and link states.
@@ -146,11 +150,11 @@ function flashPattern(seed,chance) {
 // The film and export share a clock. Batch flashes in WebGL so the actual
 // cables occlude them and scrubbing back to a frame repeats the same blink.
 export function filmTraffic(motion) {
-  const groups=new Map(),orange=new T.Color(0xffad16);
+  const groups=new Map();
   const point=new T.Vector3();
   let seed=0,visible=false;
   return {
-    add(host,lens,tint=orange,mode='normal') {
+    add(host,lens,tint=amber,mode='normal') {
       if (!groups.has(host)) groups.set(host,{lamps:new Set()});
       const group=groups.get(host);
       const pattern=mode==='slow'
@@ -204,7 +208,14 @@ function template(g) {
     const id=lens.bank+':'+lens.port;
     if (!lens.supply && !ports.has(id)) ports.set(id,{mode:modes.get(lens.bank)});
     if (lens.kind==='combined' || lens.kind==='activity') ports.get(id).activity=lens;
-    if (lens.kind==='activity') continue;
+    if (lens.kind==='activity') {
+      if (lens.speedLampMbps) {
+        // Reduced motion shows a steady ACT lamp even below the top rate.
+        ports.get(id).idle={material,matrix:lensMatrix(lens)};
+        counts.set(material,(counts.get(material)??0)+1);
+      }
+      continue;
+    }
     const matrix=lensMatrix(lens);
     counts.set(material,(counts.get(material)??0)+1);
     if (lens.supply) power.push({material,matrix,supply:lens.supply});
@@ -213,7 +224,7 @@ function template(g) {
       const speedColours=lens.speedColours && new Map(
         Object.entries(lens.speedColours).map(([speed,tint])=>[Number(speed),new T.Color(tint)]));
       const pair=ports.get(id);
-      pair.link={material,matrix,colour,speedColours};
+      pair.link={material,matrix,colour,speedColours,speedLampMbps:lens.speedLampMbps};
       if (lens.paired) {
         pair.reverse=lens;
         pair.dim=colour.clone().multiplyScalar(.07);
@@ -262,7 +273,10 @@ function attachIndicators(object,item,traffic) {
         if (!link || !pair) return;
         const tint=pair.link.speedColours?.get(speedMbps)??pair.link.colour;
         // Paired arrows share a tint, with a low link glow between flashes.
-        const mesh=illuminate(pair.link,traffic.reduced?tint:pair.dim??tint);
+        const rate=pair.link.speedLampMbps;
+        const mesh=batches.get(pair.link.material);
+        if (!rate || speedMbps===rate) illuminate(pair.link,traffic.reduced?tint:pair.dim??tint);
+        if (rate && traffic.reduced) illuminate(pair.idle,amber);
         if (!pair.activity) return;
         const shared=pair.reverse || pair.activity.kind==='combined';
         const light=traffic.add(mesh,pair.activity,shared?tint:undefined,pair.mode);

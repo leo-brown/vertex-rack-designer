@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {Group,Color,Matrix4,PerspectiveCamera} from '../public/vendor/three.module.js';
 import {devices,frameById} from '../public/js/core/catalog.js';
 import {deviceKey,deviceStore,simulatedDevices} from '../public/js/core/device-state.js';
+import {readCables} from '../public/js/core/cables.js';
 import {connectionPorts,networkLayout,networkPorts} from '../public/js/core/ports.js';
 import {newBay,newRack} from '../public/js/core/rack.js';
 import {newRoom} from '../public/js/core/room.js';
@@ -128,7 +129,7 @@ test('PON lights follow the exact fibre across a bundle and ODF patch in room an
 });
 
 test('a replacement source updates a single PSU and activity without rebuilding the chassis',()=>{
-  const item={type:'router',guid:'a'},object=new Group();
+  const item={type:'switch',guid:'a'},object=new Group();
   let store,closed=false,renders=0;
   const flashes=new Map();
   const traffic={
@@ -144,7 +145,7 @@ test('a replacement source updates a single PSU and activity without rebuilding 
   monitor.add(object,item);
   monitor.start([]);
   const [mesh,links]=object.children.filter(m=>m.name==='Device LEDs');
-  const port={bank:'SFP28',port:2,link:true,activity:true};
+  const port={bank:'SFP+',port:2,link:true,activity:true};
   store.ingest('a',{supplies:[false,true],ports:[port]});
   assert.equal(mesh.count,1);
   assert.equal(links.count,1);
@@ -231,7 +232,10 @@ test('stacked arrows alternate across each column and light the matching sockets
       lamps.sort((a,b)=>a.x-b.x);
       const where=model+' at '+x;
       assert.deepEqual(lamps.map(l=>l.direction),[-1,1,-1,1],where);
-      assert.deepEqual(lamps.map(l=>l.kind),['link','link','activity','activity'],where);
+      const order=lamps[0].bank==='SFP28'
+        ? ['activity','link','link','activity']
+        : ['link','link','activity','activity'];
+      assert.deepEqual(lamps.map(l=>l.kind),order,where);
     }
   }
 });
@@ -358,11 +362,11 @@ test('UFiber uplinks show speed without flashing or lighting spare ports',()=>{
 });
 
 test('paired arrows skip independently and copper flashes only on linked jacks',()=>{
-  const store=deviceStore(),router={type:'router'},mgmt={type:'ccr2004'};
+  const store=deviceStore(),router={type:'switch'},mgmt={type:'ccr2004'};
   const port=(item,bank,number)=>({item,type:bank==='RJ45'?'ethernet':'fibre',linkLight:bank==='RJ45',end:{bank,port:number}});
   const draws=[.2,.97,.2,.01, .2,.04];
   const feed=simulatedDevices(store,[router,mgmt],[
-    {ports:[port(router,'SFP28',1)]},
+    {ports:[port(router,'SFP+',1)]},
     {ports:[port(mgmt,'RJ45',1)]},{ports:[port(mgmt,'RJ45',4)]},
     {ports:[port(mgmt,'RJ45',5),{end:{bank:'front'}}]}
   ],()=>draws.shift());
@@ -378,12 +382,12 @@ test('paired arrows skip independently and copper flashes only on linked jacks',
 
 test('film activity repeats on seek and stops when equipment loses power',()=>{
   const camera=new PerspectiveCamera(41,16/9,5,5000);
-  camera.position.set(-144,0,90);
-  const item={type:'router'},object=new Group();
+  camera.position.set(-198.6,0,90);
+  const item={type:'switch'},object=new Group();
   const traffic=filmTraffic({matches:false});
   const monitor=monitorIndicators(()=>{},traffic);
   monitor.add(object,item);
-  monitor.start([{ports:[{type:'fibre',item,end:{bank:'SFP28',port:1}}]}]);
+  monitor.start([{ports:[{type:'fibre',item,end:{bank:'SFP+',port:1}}]}]);
   object.updateMatrixWorld();
   const host=object.children.at(-1);
   const sample=t=>{
@@ -401,7 +405,7 @@ test('film activity repeats on seek and stops when equipment loses power',()=>{
 
 test('stacking switch arrows flash green independently on the same clock as the editor',()=>{
   const camera=new PerspectiveCamera(41,16/9,5,5000);
-  for (const [type,bank] of [['switch','SFP+'],['switch','QSFP+'],['crs518','SFP28']]) {
+  for (const [type,bank] of [['switch','SFP+'],['switch','QSFP+']]) {
     const item={type},object=new Group(),traffic=filmTraffic({matches:false});
     const monitor=monitorIndicators(()=>{},traffic);
     const lens=indicatorLayout(devices[type].geometry).find(l=>l.bank===bank);
@@ -460,4 +464,57 @@ test('CCR2004 ACT blinks once per second while 10G stays lit in the editor and d
     assert.equal(host.children[0].count,1);
     monitor.clear();
   }
+});
+
+
+test('stacked SFP28 speed and activity point to the connected row, even at lower rates',()=>{
+  for (const type of ['router','ccr2004Fibre','crs518']) {
+    const object=new Group(),item={type},camera=new PerspectiveCamera(41,16/9,5,5000);
+    const traffic=filmTraffic({matches:false});
+    let store;
+    const monitor=monitorIndicators(()=>{},traffic,s=>{store=s;return {};});
+    monitor.add(object,item);
+    monitor.start([]);
+    object.updateMatrixWorld();
+    const lenses=indicatorLayout(devices[type].geometry).filter(l=>l.bank==='SFP28');
+    const host=object.children.find(m=>m.material.uniforms.shape.value===1);
+    const matrix=new Matrix4(),tint=new Color();
+    for (const port of [1,2]) {
+      const speed=lenses.find(l=>l.port===port && l.kind==='link');
+      const act=lenses.find(l=>l.port===port && l.kind==='activity');
+      camera.position.set(speed.x,0,90);
+      for (const [cable,lit] of [[{type:'aoc'},true],[{type:'fibre',speedMbps:25000},true],
+        [{type:'breakout'},false],[{type:'fibre',speedMbps:10000},false],[{type:'fibre'},false]]) {
+        simulatedDevices(store,[item],[{cable,ports:[{item,type:'fibre',end:{bank:'SFP28',port}}]}]);
+        assert.equal(host.count,Number(lit));
+        if (lit) {
+          host.getMatrixAt(0,matrix);
+          assert.ok(Math.abs(matrix.elements[12]-speed.x)<.001);
+          host.getColorAt(0,tint);
+          assert.equal(tint.getHex(),0x00f573);
+        }
+        const states=new Set();
+        for (let i=0;i<48;i++) {
+          traffic.sample(camera,i/24);
+          const flash=host.children[0];
+          states.add(flash?.count??0);
+          if (!flash?.count) continue;
+          flash.getMatrixAt(0,matrix);
+          assert.ok(Math.abs(matrix.elements[12]-act.x)<.001);
+          flash.getColorAt(0,tint);
+          assert.equal(tint.getHex(),0xffad16);
+        }
+        assert.deepEqual(states,new Set([0,1]));
+      }
+    }
+    monitor.clear();
+  }
+});
+
+test('a recorded optical rate survives a cable round trip without changing port identity',()=>{
+  const cable={type:'fibre',mode:'simplex',speedMbps:25000,diameter:2,jacket:'#ffd324',length:1000,
+    ends:[{device:'a',port:1,bank:'SFP28',termination:'LC/UPC'},
+      {device:'b',port:1,bank:'panel',termination:'SC/APC'}]};
+  assert.deepEqual(readCables([cable]),[cable]);
+  assert.throws(()=>readCables([{...cable,speedMbps:-1}]),/rate/);
 });

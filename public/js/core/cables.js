@@ -133,6 +133,11 @@ export function readCables(input,resolve) {
       throw Error(legacy?'Invalid duplex fibre.':'Invalid cable.');
     const optical=legacy || c.type==='fibre';
     const result={type:c.type,length:c.length};
+    if (c.speedMbps!==undefined) {
+      if (!optical || !Number.isSafeInteger(c.speedMbps) || c.speedMbps<=0)
+        throw Error('Invalid optical link rate.');
+      result.speedMbps=c.speedMbps;
+    }
     if (c.printLabel!==undefined) {
       const profile=readPrintLabel(c.printLabel,c.length);
       if (profile) result.printLabel=profile;

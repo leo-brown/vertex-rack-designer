@@ -267,7 +267,9 @@ test('router tape belongs to the named chassis and respects each clear faceplate
   t.after(()=>{ if (previous) globalThis.document=previous; else delete globalThis.document; });
   globalThis.document={createElement:()=>{
     const lines=[];
-    return {lines,getContext:()=>({measureText:text=>({width:text.length*40}),
+    const fills=[];
+    return {lines,fills,getContext:()=>({measureText:text=>({width:text.length*40}),
+      fillRect(...args){fills.push([this.fillStyle,...args]);},
       fillText:text=>lines.push(text)})};
   }};
   const group=new Group();
@@ -283,8 +285,9 @@ test('router tape belongs to the named chassis and respects each clear faceplate
   ]) {
     routerNameplate(group,{type,label});
     const plate=group.children.at(-1);
-    assert.equal(plate.material.transparent,true);
-    assert.equal(plate.material.depthWrite,false);
+    const image=plate.material.map.image;
+    assert.deepEqual(image.fills,[['#ffda48',0,0,image.width,image.height]]);
+    assert.equal(plate.material.transparent,false);
     assert.equal(plate.position.x,(left+right)/2);
     assert.equal(plate.geometry.parameters.width,(right-left)*.4);
     assert.equal(plate.material.map.image.lines.join('').replaceAll(' ',''),label.replaceAll(' ',''));
@@ -307,7 +310,7 @@ test('router tape belongs to the named chassis and respects each clear faceplate
   assert.equal(released,3);
 });
 
-test('clear OLT tape replaces only the named chassis wordmark',t=>{
+test('yellow OLT tape replaces only the named chassis wordmark',t=>{
   const previous=globalThis.document;
   t.after(()=>{if (previous) globalThis.document=previous;else delete globalThis.document;});
   globalThis.document={createElement:()=>{
