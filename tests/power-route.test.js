@@ -40,3 +40,34 @@ test('the IEC route is per lead, rotates with both racks and survives a room exp
   cable.powerRoute='bad';
   assert.throws(()=>roomFile(room,racks),/supported route/);
 });
+
+test('opposed captive leads turn through the free U below the strip in every rack rotation',()=>{
+  const load={type:'pduC13',deviceId:'strip',side:'rear',u:15};
+  const racks=new Map([
+    ['a',{...newRack(),items:[{type:'pdu6C19',deviceId:'feed',side:'rear',u:14}]}],
+    ['b',{...newRack(),items:[load]}]
+  ]);
+  const cable={type:'power',powerRoute:'between',length:7000,diameter:10,jacket:'#23262c',
+    ends:[{rack:'a',device:'feed',port:2,bank:'C19'},{rack:'b',device:'strip',port:1,bank:'C20'}]};
+  const room={...newRoom(),cables:[cable]};
+  for (const turn of [0,1,2,3]) {
+    room.places=[{id:'a',x:1700,z:1700,turn},{id:'b',x:turn%2?1700:900,z:turn%2?900:1700,turn}];
+    const [link]=roomRoutes(room,racks);
+    assert.equal(link.via,'Between racks');
+    const [a,b]=link.ports;
+    assert.deepEqual(link.points[0],a.boot);
+    assert.deepEqual(link.points.at(-1),b.boot);
+    assert.ok(link.spare>0 && link.points.every(p=>p[1]>0 && p[1]<=b.boot[1]));
+    const atStrip=link.points.map(b.frame.local);
+    assert.ok(atStrip.at(-2)[2]>atStrip.at(-1)[2]);
+    assert.ok(atStrip.some(([,y,z])=>Math.abs(y-13.5*44.45)<.01 && z<b.frame.local(b.boot)[2]));
+    for (const id of racks.keys()) {
+      const [cropped]=rackRoutes(id,racks,[room]);
+      assert.equal(Math.abs(cropped.points.at(-1)[0]),racks.get(id).width/2);
+    }
+  }
+  racks.get('b').items.push({type:'blank',u:14,side:'rear'});
+  assert.match(roomRoutes(room,racks)[0].error,/free U/);
+  cable.powerRoute='overhead';
+  assert.equal(roomRoutes(room,racks)[0].via,'direct overhead');
+});

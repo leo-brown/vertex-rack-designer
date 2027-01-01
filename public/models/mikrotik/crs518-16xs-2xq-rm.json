@@ -24,8 +24,7 @@
         "x": [-138, -116.8, -95.6, -74.4, -53.2, -32, -10.8, 10.4],
         "y": 7,
         "width": 14,
-        "numbering": "below",
-        "topLabel": 1
+        "numbering": "below"
       },
       {"kind": "RJ45", "interface": "console", "x": [38], "y": 7.6, "width": 15},
       {"kind": "RJ45", "interface": "MGMT", "x": [38], "y": -7.6, "width": 15}

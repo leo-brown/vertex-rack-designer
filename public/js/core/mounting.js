@@ -15,6 +15,9 @@ export const span=type=>devices[type].units;
 export const position=(u,units=1)=>(u-1+units/2)*pitch;
 // Include the full height of a multi-unit chassis when centring it.
 export const centreY=item=>position(item.u,span(item.type));
+// A brush has two solid end plates. Drawing and cable entry use the same
+// clear width, including when a narrower model overrides the standard lip.
+export const brushWidth=device=>device.width-2*(device.geometry.endPlate??19);
 // Measure the outer mounting face from the centre of the frame.
 export const mountingPlane=rack=>isComms(rack) ? postDepth/2 : rack.depth/2-rack.inset;
 // Only frames with opposing rails have a rail-to-rail clearance.

@@ -1,3 +1,4 @@
+import {brushWidth} from '../core/mounting.js';
 import {pairCentre} from '../core/ports.js';
 import * as THREE from '../../vendor/three.module.js';
 import {black,dark,metal,ears,labels} from './parts.js';
@@ -10,12 +11,14 @@ export function panel(b,device) {
   const face = 0x282d35;
   ears(b,device.height,face);
   if (kind==='brush') {
+    const width=brushWidth(device),plate=(device.width-width)/2;
+    const half=device.height/2,bristles=half-8,count=Math.floor(width)-1;
     for (const side of [-1,1]) {
-      box(side*212,0,-1,19,44,2,face);
-      box(0,side*18,-1,405,8,2,face);
-      box(0,side*15,-8.5,405,2,13,dark);
-      for (let i=0;i<404;i++) {
-        box(i-201.5,side*7,-6,0.92,14,4,i%4 ? 0x101217 : 0x20242a);
+      box(side*(width+plate)/2,0,-1,plate,device.height,2,face);
+      box(0,side*(half-4),-1,width,8,2,face);
+      box(0,side*(bristles+1),-1-device.depth/2,width,2,device.depth-2,dark);
+      for (let i=0;i<count;i++) {
+        box(i-(count-1)/2,side*bristles/2,-6,0.92,bristles,4,i%4 ? 0x101217 : 0x20242a);
       }
     }
     return;

@@ -49,6 +49,11 @@ export function checkDevice(id,device) {
           !Number.isFinite(lead.projection) || lead.projection<100 :
           device.socketFace!=='front' || outlets.x.includes(device.sockets[0]))) invalid('PDU feed');
   }
+  if (device.geometry.kind==='brush') {
+    const {endPlate=19}=device.geometry;
+    if (!Number.isFinite(endPlate) || endPlate<=0 || device.width-2*endPlate<=9 ||
+        device.height<=16 || device.depth<=2) invalid('brush opening');
+  }
   if (device.geometry.kind==='network') {
     const {ports,labels,rear,ledColumn,portLenses,labelDensity=4,verticalLabels=[]}=device.geometry;
     if (!Array.isArray(ports) || !Array.isArray(labels) || !rear?.supply) invalid('network layout');
@@ -64,7 +69,8 @@ export function checkDevice(id,device) {
     for (const bank of ports)
       if ((bank.first!==undefined && (!Number.isSafeInteger(bank.first) || bank.first<1)) ||
           (bank.topFirst!==undefined && typeof bank.topFirst!=='boolean') ||
-          !bank.kind || !Array.isArray(bank.x) || !bank.x.every(Number.isFinite) ||
+          (bank.legend!==undefined && (typeof bank.legend!=='string' || !bank.legend.trim())) ||
+          !bank.kind || !Array.isArray(bank.x) || !bank.x.length || !bank.x.every(Number.isFinite) ||
           !Number.isFinite(bank.y) || !Number.isFinite(bank.width) || bank.width<=0) invalid('port bank');
   }
   if (device.geometry.kind==='cassette') {

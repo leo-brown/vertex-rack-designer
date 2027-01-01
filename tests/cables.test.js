@@ -1,6 +1,6 @@
 import {flightFrame,flightPlan} from '../public/js/render/cable-flight.js';
 import test from 'node:test';
-import {frameById} from '../public/js/core/catalog.js';
+import {frameById,devices,checkDevice} from '../public/js/core/catalog.js';
 import assert from 'node:assert/strict';
 import {newRack,newBay,readLayout} from '../public/js/core/rack.js';
 import {newRoom,readRoom,roomFile,checkRoom} from '../public/js/core/room.js';
@@ -551,4 +551,21 @@ test('managed RJ45 leads turn vertically into the front brush above MGMT, in eit
     assert.match(roomRoutes(room,racks)[0].via,/^Right manager/);
     rack.items[2].type='brush';
   }
+});
+
+test('a custom brush inherits the route and keeps the jacket inside its end plates',t=>{
+  const geometry={kind:'brush',endPlate:200};
+  const panel={...devices.brush,geometry,depth:25};
+  devices.narrowBrush=checkDevice('narrowBrush',panel);
+  t.after(()=>delete devices.narrowBrush);
+  const rack=rackWith(item('coupler',40),item('switch',28),item('narrowBrush',29));
+  rack.cables=[{...ethernet([{device:'coupler',bank:'rear',port:1},{device:'switch',bank:'MGMT',port:1}]),managerSide:'right'}];
+  const [route]=rackRoutes('a',new Map([['a',rack]]),[]);
+  assert.equal(route.via,'U29 passthrough');
+  const edge=panel.width/2-geometry.endPlate;
+  const face=rack.depth/2-rack.inset;
+  const entry=route.points.filter(([,y,z])=>Math.abs(y-28.5*44.45)<.01 && z===face);
+  assert.equal(entry.length,1);
+  assert.ok(Math.abs(entry[0][0])+route.cable.diameter/2<edge);
+  assert.throws(()=>checkDevice('invalid',{...panel,width:390}),/brush opening/);
 });

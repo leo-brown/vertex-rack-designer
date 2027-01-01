@@ -143,7 +143,7 @@ test('a replacement source updates a single PSU and activity without rebuilding 
   monitor.add(object,item);
   monitor.start([]);
   const [mesh,links]=object.children.filter(m=>m.name==='Device LEDs');
-  const port={bank:'QSFP28',port:2,link:true,activity:true};
+  const port={bank:'SFP28',port:2,link:true,activity:true};
   store.ingest('a',{supplies:[false,true],ports:[port]});
   assert.equal(mesh.count,1);
   assert.equal(links.count,1);
@@ -197,8 +197,9 @@ test('MikroTik arrows point to their own socket and CCR2004 SFP+ lamps are squar
           continue;
         }
         const square=model.startsWith('CCR2004') && bank==='SFP+';
-        assert.equal(lens.shape,square?'squares':'arrows',model+' '+title);
-        assert.equal(lens.direction,square?0:Math.sign(y-lens.y),model+' '+title);
+        const round=model.startsWith('CCR2216') && bank==='QSFP28';
+        assert.equal(lens.shape,square?'squares':round?'round':'arrows',model+' '+title);
+        assert.equal(lens.direction,square||round?0:Math.sign(y-lens.y),model+' '+title);
       }
     });
   }

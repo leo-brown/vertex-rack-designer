@@ -30,6 +30,18 @@ const psuLight = new THREE.MeshBasicMaterial({color:0x66fd64});
 // Lay out one bank of connectors and collect its printed markings.
 function portBank({box,disk},bank,markings) {
   const {width,y,kind,labels,labelY=16}=bank;
+  // Span the bank itself so changing cage pitch or count also moves its legend.
+  if (bank.legend) {
+    const left=bank.x[0]-width/2,right=bank.x.at(-1)+width/2;
+    const centre=(left+right)/2,base=-labelY-3;
+    const line=(right-left)/2-bank.legend.length*.65;
+    markings.push([bank.legend,centre,base,2.15]);
+    if (line>0) for (const side of [-1,1]) {
+      const edge=side<0?left:right;
+      box(edge-side*line/2,base,.3,line,.18,.1,dark);
+      box(edge,base+1,.3,.18,2,.1,dark);
+    }
+  }
   // Model a single port opening and register its number on the faceplate.
   function cage(x,y,width,number,kind = 'optic') {
     const ethernet = kind === 'RJ45';
@@ -57,8 +69,13 @@ function portBank({box,disk},bank,markings) {
       case 'stack': {
         const below=bank.numbering==='below';
         cage(x,-y,width,below?0:bank.topFirst?n+1:n);
-        cage(x,y,width,below?bank.topLabel:bank.topFirst?n:n+1);
-        if (below) markings.push([String(n),x-3.6,-15.5,2.6],[String(n+1),x+3.6,-15.5,2.6]);
+        cage(x,y,width,below?0:bank.topFirst?n:n+1);
+        if (below) {
+          // Print in port order. The arrows refer to the physical rows.
+          const [first,second]=bank.topFirst?['▲','▼']:['▼','▲'];
+          markings.push([n+first,x-width/4,-labelY,bank.font??2.5],
+            [second+(n+1),x+width/4,-labelY,bank.font??2.5]);
+        }
         break;
       }
       case 'RJ45-pair':
@@ -101,7 +118,7 @@ function copperBank(box,markings,bank,index,start) {
 }
 
 // Repeat the ventilation pattern specified by the device model.
-function vents(box,pattern) {
+function vents(box,pattern,width) {
   if (pattern==='diagonal') {
     for (let i=0;i<68;i++) {
       const end=i<7 || i>59;
@@ -111,11 +128,17 @@ function vents(box,pattern) {
     for (const start of [-216,-203,-190,-177, -9,...Array.from({length:16},(_,i)=>4+i*13)]) {
       for(const side of [-1,1]) box(start+side*3,11,0.35,7.9,1.25,0.7,black,side*0.77);
     }
-  } else if (pattern==='chevrons') {
-    for (let i=0;i<41;i++) {
-      const x = -214+i*10.5;
-      box(x,18,0.45,6.4,1.1,0.9,black,0.74);
-      box(x+5,18,0.45,6.4,1.1,0.9,black,-0.74);
+  } else if (pattern==='chevrons' || pattern==='double-chevrons') {
+    const copies=pattern==='double-chevrons'?2:1;
+    // Each extra slit needs its own pitch on both sides of the chevron.
+    const pitch=10.5+2*(copies-1)*4;
+    const pairs=Math.floor((width-8)/pitch);
+    for (let i=0;i<pairs;i++) {
+      const centre=(i-(pairs-1)/2)*pitch;
+      for (let j=0;j<copies;j++) {
+        const x=centre+(j-(copies-1)/2)*4;
+        for (const side of [-1,1]) box(x+side*pitch/4,18,.45,6.4,1.1,.9,black,-side*.74);
+      }
     }
   }
 }
@@ -157,7 +180,7 @@ function front(b,device) {
     box(x+width/2-7,0,3.2,5,25,1,dark);
     box(x-width/2+6,11,3.2,5,1.3,1,0x3bafff);
   }
-  vents(box,device.geometry.vents);
+  vents(box,device.geometry.vents,device.width);
   const {ventBands,display,lights}=device.geometry;
   for (const {x,y,count,pitch} of ventBands??[]) {
     for (let i=0;i<count;i++) b.add(ventHole,black,x+i*pitch,y,.25,4.1,4.1,.5);

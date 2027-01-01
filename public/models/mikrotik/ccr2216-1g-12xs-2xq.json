@@ -14,17 +14,18 @@
     "kind": "network",
     "labelDensity": 8,
     "portLenses": "arrows",
+    "stackLights": "alternating",
     "body": "#d9dce0",
     "face": "#e6e7e9",
     "ink": "#202936",
     "cover": "slotted",
     "ports": [
-      {"kind": "optic", "interface": "QSFP28", "speed": "100G", "x": [-197, -171], "y": -9, "width": 20, "labels": [1, 2]},
-      {"kind": "stack", "interface": "SFP28", "x": [-144, -122.5, -101, -79.5, -58, -36.5], "y": 7, "width": 14},
+      {"kind": "optic", "interface": "QSFP28", "speed": "100G", "x": [-197, -171], "y": -9, "width": 20, "labelY": 16.6, "labels": [1, 2], "portLenses": "round", "legend": "100G QSFP28"},
+      {"kind": "stack", "interface": "SFP28", "x": [-144, -122.5, -101, -79.5, -58, -36.5], "y": 7, "width": 14, "numbering": "below", "legend": "25G SFP28"},
       {"kind": "RJ45", "interface": "console", "x": [-9], "y": 7, "width": 15},
       {"kind": "RJ45", "interface": "MGMT", "x": [-9], "y": -7, "width": 15}
     ],
-    "vents": "chevrons",
+    "vents": "double-chevrons",
     "reset": [5, -8],
     "verticalLabels": [["CONSOLE", -19.8, 7, 2.05], ["ETH / BOOT", -19.8, -7, 2.05]],
     "labels": [

@@ -1,5 +1,5 @@
 import {devices} from './catalog.js';
-import {chassis,pitch,span,mountZ,facing} from './mounting.js';
+import {chassis,pitch,span,mountZ,facing,position} from './mounting.js';
 import {aroundSide,climb,curve,distance,hangingSpan,offset,overheadHeight,pathLength,supportPoint} from './cable-path.js';
 
 // Deduct the two rigid boots once. Only unsupported jacket can use slack.
@@ -52,20 +52,42 @@ function bends(points) {
   return path;
 }
 
-// Cross the gap outside the rails, in the common plane of the sockets.
-// Stacked A/B strips need distinct depths when their inlet order reverses.
+// Stacked distribution strips share socket positions. Stagger their runs.
+const lane=p=>p.frame.rack.items.filter(i=>i.type===p.item.type && i.u>p.item.u).length;
+
+// A reversed captive inlet points into the rack. Return through the empty
+// unit directly below the strip and pin the bend so slack stays outside.
+function inletReturn(port,radius) {
+  const {frame,item,boot,normal}=port;
+  const u=item.u-1;
+  if (u<1 || radius>=pitch/2 || frame.rack.items.some(i=>i.u<=u && u<i.u+span(i.type))) return;
+  const drop=frame.base+position(u)-boot[1];
+  const bend=offset(boot,normal,55);
+  const exit=offset(bend,normal,0,drop);
+  const turn=curve(boot,bend,exit,offset(boot,normal,0,drop));
+  const back=frame.world([frame.local(boot)[0],position(u),mountZ(frame.rack,item)]);
+  return [...turn,back];
+}
+
+// Cross outside the rails in the supply's coordinate system. A captive
+// return changes the effective destination, never the actual connection.
 function betweenRacks(a,b,room,budget,radius) {
   const [nx,nz]=a.normal;
-  const [dx,,dz]=b.boot.map((v,i)=>v-a.boot[i]);
-  const across=Math.abs(dx*nz-dz*nx);
-  if (distance(a.normal,b.normal)>0 || across<80)
-    return {error:'Between racks needs side-by-side sockets facing the same way.'};
-  const lane=a.frame.rack.items.filter(i=>i.type===a.item.type && i.u>a.item.u).length;
+  const alignment=nx*b.normal[0]+nz*b.normal[1];
+  const returning=alignment===-1 && b.captive;
+  if (alignment!==1 && !returning)
+    return {error:'Between racks needs aligned sockets or a returning captive lead.'};
+  const tail=returning?inletReturn(b,radius):[b.boot];
+  if (!tail) return {error:'Leave a free U below the strip for its captive lead or choose another power route.'};
+  const end=tail.at(-1);
+  const [dx,,dz]=end.map((v,i)=>v-a.boot[i]);
+  if (Math.abs(dx*nz-dz*nx)<80) return {error:'Between racks needs side-by-side sockets.'};
   const shift=dx*nx+dz*nz;
-  const reach=Math.max(0,shift)+75+lane*(2*radius+8);
+  const reach=Math.max(0,shift)+75+lane(a)*(2*radius+8);
   if (reach+radius>wallSpace(a,room)) return {error:'Too little wall clearance. Choose another power route.'};
-  const path=bends([a.boot,offset(a.boot,a.normal,reach),offset(b.boot,b.normal,reach-shift),b.boot]);
-  return {points:hangingSpan(path,budget,p=>p[1]-radius-5),via:'Between racks'};
+  const path=bends([a.boot,offset(a.boot,a.normal,reach),offset(end,a.normal,reach-shift),end]);
+  const bridge=hangingSpan(path,budget-pathLength(tail),p=>p[1]-radius-5);
+  return {points:bridge.concat(tail.reverse().slice(1)),via:'Between racks'};
 }
 
 // A deep UPS or storage chassis below the socket forces the drop around
@@ -148,7 +170,6 @@ function overheadPower(a,b,room,budget,jacketRadius) {
   const y=overheadHeight(a,b,room);
   // Stacked distribution strips use the same outlet spacing. Offset the
   // climbs in depth so the jackets remain distinct above the upper strip.
-  const lane=p=>p.frame.rack.items.filter(i=>i.type===p.item.type && i.u>p.item.u).length;
   const first=offset(supportPoint(a,y),a.normal,b.captive?lane(a)*14:0);
   let last=supportPoint(b,y);
   // A captive cord exits behind the strip, often inside a stack of deep

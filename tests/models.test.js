@@ -265,8 +265,21 @@ test('fibre CCR2004 has twelve labelled SFP+ ports, a 25G pair and separate rese
   assert.deepEqual(sockets.map(mesh=>mesh.position.x),[190,110]);
 });
 
-test('CCR2216 prints vertical jack legends and a horizontal reset leader below the power lamps',()=>{
+test('CCR2216 prints port pairs below the cages, vertical jack legends and a reset leader',()=>{
   const {marks,rules}=faceplate('router');
+  const labels=marks.filter(m=>/[▲▼]/.test(m.name));
+  assert.equal(labels.length,12);
+  const bank=deviceFor({type:'router'}).geometry.ports.find(p=>p.kind==='stack');
+  for (const [i,x] of bank.x.entries()) {
+    const [lower,upper]=labels.slice(i*2,i*2+2);
+    assert.equal(lower.name,(i*2+1)+'▼');
+    assert.equal(upper.name,'▲'+(i*2+2));
+    assert.ok(lower.x<x && upper.x>x && (lower.x+upper.x)/2===x);
+    // Canvas Y increases downwards.
+    assert.ok(lower.y>bank.y+6 && lower.y===upper.y);
+  }
+  for (const name of ['100G QSFP28','25G SFP28']) assert.ok(marks.some(m=>m.name===name && m.y>labels[0].y));
+
   const legend=name=>marks.find(mark=>mark.name===name);
   assert.deepEqual(marks.filter(m=>m.angle===-Math.PI/2).map(m=>m.name),['CONSOLE','ETH / BOOT']);
   assert.equal(legend('MGMT').x,-9);

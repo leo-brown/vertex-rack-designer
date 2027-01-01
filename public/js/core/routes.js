@@ -2,7 +2,8 @@ import {trayFibreNumber} from './cassettes.js';
 import {fibre,lcHalfPitch,cableSpec,portKey,socketKeys,socketNumbers,isDac,dacExit} from './cables.js';
 import {connectionPorts,supplyPorts,supplyId,forMode,withModule} from './ports.js';
 import {deviceFor,frameById,managerFor} from './catalog.js';
-import {chassis,span,itemAt,postOffset,centreY,mountZ,facing,sideOf} from './mounting.js';
+import {postOffset} from './mounting.js';
+import {sharedCopper,managementBrush,rearToBrush,rearCopper,brushPassage,throughBrushes} from './copper-routes.js';
 import {pitch,baseHeight,frameHeight,displayName} from './rack.js';
 import {outletRadius,profile,radius} from './runway.js';
 import {aroundSide,climb,curve,distance,offset,overheadHeight,pathLength,supportPoint} from './cable-path.js';
@@ -416,119 +417,6 @@ function patchTracks(group,tracks) {
   });
 }
 
-// A rear feed-through can also serve its neighbour without climbing to the ceiling.
-// Match the physical manager from both racks, independent of the row rotation.
-function sharedCopper(a,b) {
-  const [rear,peer]=a.end.bank==='rear'?[a,b]:[b,a];
-  if (rear.end.bank!=='rear' || rear.sign!==-1 || peer.lateral) return;
-  const manager=peer.frame.channels?.find(m=>!m.covered && rear.frame.channels?.some(n=>
-    m.placement===n.placement && Math.sign(m.x)!==Math.sign(n.x)));
-  if (manager) return {rear,peer,manager};
-}
-
-// A front management plug turns straight up into the brush immediately
-// above its chassis. Keep the opening in the plug's vertical plane so it
-// can share the brush with a DAC without crossing the adjacent cages.
-function managementBrush(a,b) {
-  const [peer,source]=a.end.bank==='MGMT'?[a,b]:[b,a];
-  if (peer.end.bank!=='MGMT' || peer.sign<0 || sideOf(peer.item)!=='front' ||
-      !['rear','RJ45'].includes(source.end.bank)) return;
-  const {frame}=peer;
-  const brush=itemAt(frame.rack,peer.item.u+span(peer.item.type));
-  if (brush?.type!=='brush' || facing(brush)<0) return;
-  const boot=frame.local(peer.boot),y=centreY(brush),z=mountZ(frame.rack,brush);
-  const x=Math.max(-198,Math.min(198,boot[0]));
-  const front=boot[2]+Math.min(65,(y-boot[1])*.7);
-  const loop=curve(boot,[boot[0],boot[1],front],[x,y,front],[x,y,z]);
-  loop.push([x,y,z-18]);
-  return {source,peer,loop,via:'U'+brush.u+' passthrough'};
-}
-
-// A rear coupler already faces the back of the rack. Cross behind the
-// equipment at coupler height, descend and enter the brush from behind.
-function rearToBrush({source,peer,loop,via},track) {
-  const {frame}=peer;
-  const start=frame.local(source.boot),[x,y,z]=loop.at(-1);
-  const [sx,sy,sz]=start;
-  // Only clear chassis along this drop. The much deeper batteries at
-  // the foot of a rack can otherwise push an upper lead through the wall.
-  const low=Math.min(y,sy)+frame.base,high=Math.max(y,sy)+frame.base;
-  function clearance(f) {
-    let back=-f.rack.depth/2;
-    for (const item of f.rack.items) {
-      const box=chassis(f.rack,item);
-      if (f.base+(box.u-1)*pitch<=high && f.base+(box.top-1)*pitch>=low)
-        back=Math.min(back,box.min);
-    }
-    return frame.local(f.world([0,0,back]))[2];
-  }
-  const lane=(track.layer*track.perLayer+track.slot)*track.spacing;
-  const depth=Math.min(sz,z,clearance(frame),clearance(source.frame))-65-lane;
-  const sign=Math.sign(y-sy),bend=Math.min(45,Math.abs(y-sy)/3);
-  const across=Math.sign(x-sx),k=.552285*bend;
-  const rise=[x,y-sign*bend,depth],exit=[x,y,depth+bend];
-  let path;
-  if (bend && Math.abs(x-sx)>2*bend) {
-    // For adjacent racks, clear both rear uprights before crossing.
-    const turn=[sx,sy,depth+bend],corner=[x-across*bend,sy,depth];
-    path=[start,...curve(turn,[sx,sy,turn[2]-k],[sx+across*(bend-k),sy,depth],
-      [sx+across*bend,sy,depth],8),
-      ...curve(corner,[corner[0]+across*k,sy,depth],[x,sy+sign*(bend-k),depth],
-        [x,sy+sign*bend,depth],8)];
-  } else {
-    path=curve(start,[sx,sy,depth],[x,sy,depth],[x,sy+sign*bend,depth]);
-  }
-  if (bend) path.push(...curve(rise,[x,rise[1]+sign*k,depth],[x,y,exit[2]-k],exit,8));
-  path.push(...loop.slice().reverse());
-  return {points:path.map(frame.world),via,passthrough:true};
-}
-
-// Use the same centre spacing as the oval cutouts in the manager backplate.
-// Approach the nearest cutout from behind the rack, clear of the chassis.
-function rearCopper(rear,peer,m,track) {
-  const {frame}=peer;
-  const start=frame.local(rear.boot),end=frame.local(peer.boot);
-  const side=Math.sign(m.x),back=m.z-m.depth/2,edge=m.x-side*m.width/2;
-  const columns=Math.max(1,Math.floor(m.width/80));
-  const column=m.x-side*(columns-1)*(m.width-8)/(2*columns);
-  const step=m.height/Math.max(1,Math.round(m.height/(3*pitch)));
-  const y=end[1]+frame.base;
-  const row=Math.min(m.height-step/2,Math.max(step/2,(Math.floor(y/step)+.5)*step));
-  const gap=30+pitch*(Math.round((y-30)/pitch-.5)+.5)-frame.base;
-  const x=column+(track.slot-(track.count-1)/2)*track.spacing;
-  const hole=[x,row-frame.base+Math.max(-14,Math.min(14,(track.layer-(track.layers-1)/2)*track.spacing)),back];
-  const sign=Math.sign(start[1]-hole[1]);
-  // Both racks can have deep hardware extending beyond the rear posts.
-  const behind=f=>Math.min(...f.rack.items.map(i=>chassis(f.rack,i).min));
-  const rearDepth=rear.frame===frame?back:frame.local(rear.frame.world([0,0,behind(rear.frame)]))[2];
-  const depth=Math.min(back,start[2],behind(frame),rearDepth)-50-track.layer*track.spacing;
-  if (peer.sign<0) {
-    // A rear network card stays behind the uprights for the entire drop.
-    const mid=[x,(start[1]+end[1])/2,depth];
-    return curve(start,[start[0],start[1],depth],[x,start[1],depth],mid)
-      .concat(curve(mid,[x,end[1],depth],[end[0],end[1],depth],end).slice(1)).map(frame.world);
-  }
-  const bend=Math.min(45,Math.abs(start[1]-hole[1])/2);
-  // Keep the horizontal run above (or below) the adjacent equipment.
-  const turn=[x,start[1]-sign*bend,depth];
-  const approach=curve(start,[start[0],start[1],depth],[x,start[1],depth],turn);
-  const entry=curve(turn,[x,turn[1]-sign*bend,depth],[x,hole[1],depth],hole);
-  // Leave through the side finger gap in front of the mounting post.
-  const lane=Math.min(m.z+m.depth/2-42,Math.max(m.z+32,end[2]-8));
-  const exit=[edge,gap,lane];
-  const inside=curve(hole,[x,hole[1],back+65],[x,gap,lane],exit);
-  const lead=curve(exit,[edge-side*32,gap,lane],[end[0],end[1],end[2]+50],end);
-  // Clear the occupied optic cages on the way back to the management input.
-  if (peer.end.bank==='MGMT' && frame.rack.style==='four-post') {
-    lead.forEach((p,i)=>{
-      const t=i/(lead.length-1),bow=16*t*t*(1-t)*(1-t);
-      p[1]-=16*bow;
-      p[2]+=30*bow;
-    });
-  }
-  return approach.concat(entry.slice(1),inside.slice(1),lead.slice(1)).map(frame.world);
-}
-
 function frontApproach(boot,edge,side,y,lane,reach,drop) {
   const [bx,by,bz]=boot;
   // Keep the plug straight and get around the front post before turning in.
@@ -791,62 +679,6 @@ function routePath(a,b,spec,room,legacy,track) {
   if (spec.type==='ethernet' || (!room.runway && !legacy))
     return {points:overhead(a,b,room),via:'direct overhead'};
   return {points:room.runway && shortestRunway(room.runway,a,b),via:'overhead runway'};
-}
-
-// Look for a clear horizontal passage between neighbouring four-post racks.
-// Work in rack coordinates so a rotated row behaves exactly like a front row.
-function brushPassage(a,b) {
-  const left=a.frame,right=b.frame;
-  if (left===right || a.sign<0 || b.sign<0 || distance(left.normal,right.normal)>0 ||
-      [left,right].some(f=>f.rack.style!=='four-post')) return;
-  const [dx,,dz]=left.local(right.world([0,0,0]));
-  const gap=Math.abs(dx)-(left.width+right.width)/2;
-  if (Math.abs(dz)>1 || gap<0 || gap>300) return;
-  const side=Math.sign(dx);
-  const brushes=frame=>frame.rack.items.filter(i=>i.type==='brush' && sideOf(i)==='front' && facing(i)>0)
-    .map(i=>({u:i.u,y:frame.base+centreY(i),z:mountZ(frame.rack,i)}));
-  const targets=brushes(right);
-  let best;
-  for (const from of brushes(left)) for (const to of targets) {
-    if (Math.abs(from.y-to.y)>1) continue;
-    const score=Math.abs(from.y-a.point[1])+Math.abs(to.y-b.point[1]);
-    if (!best || score<best.score) best={from,to,score};
-  }
-  if (!best) return;
-  // Clear the back of an intervening manager but stay forward of the rear posts.
-  const channel=left.channels?.find(m=>Math.sign(m.x)===side);
-  const bridge=channel?Math.min(0,channel.z-channel.depth/2-25):0;
-  if ([left,right].some(f=>bridge<90-f.rack.depth/2)) return;
-  const {from,to}=best;
-  return {from,to,side,bridge,via:a.rackName+' U'+from.u+' passthrough → '+b.rackName+' U'+to.u+' passthrough'};
-}
-
-// Enter each brush perpendicular to the face, then turn along the empty U.
-// The legs remain separated in depth across the shared span.
-function throughBrushes(a,b,start,passage,lane,tailOffset) {
-  const {from,to,side,bridge}=passage;
-  function lead(frame,boot,brush,sign,shift) {
-    const local=frame.local(boot);
-    // Stay in the plug's vertical plane until behind the 405 mm brush.
-    // Keep a little clearance from the solid end plates for outer cages.
-    const x=Math.max(-198,Math.min(198,local[0]+shift));
-    const y=brush.y-frame.base,z=bridge+lane;
-    const opening=[x,y,brush.z],back=[x,y,brush.z-18];
-    // Separate the tails vertically behind the brush so their turns cannot cross.
-    const level=y+Math.max(-10,Math.min(10,lane));
-    const end=[sign*(frame.width/2-36),level,z];
-    // Nest short loops inside longer ones when two sockets are stacked.
-    const reach=Math.min(65,Math.abs(y-local[1])*.7);
-    const front=local[2]+reach;
-    const entry=curve(local,[x,local[1],front],[x,y,front],opening);
-    const turn=curve(back,[x,level,z],[x,level,z],end);
-    return entry.concat(turn).map(frame.world);
-  }
-  const first=lead(a.frame,start,from,side,0),last=lead(b.frame,b.boot,to,-side,tailOffset);
-  const p=first.at(-1),q=last.at(-1);
-  const across=[a.normal[1]*side,-a.normal[0]*side],reach=distance(p,q)/3;
-  const span=curve(p,offset(p,across,reach,-9),offset(q,across,-reach,-9),q);
-  return first.concat(span.slice(1,-1),last.reverse());
 }
 
 // Twinax jackets leave a common strain relief side by side. Fan out to the
