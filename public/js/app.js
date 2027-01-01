@@ -3,7 +3,7 @@ import {setupToolbars} from './toolbar.js';
 import {portLinker} from './editor/port-link.js';
 import {rackRoutes} from './core/routes.js';
 import {showConnections,preference,cableInspector,editTrace} from './editor/connection-editor.js';
-import {$,pressed,setPressed,button,download,mm,quantity,setupFullscreen} from './ui.js';
+import {$,pressed,setPressed,button,download,mm,quantity,setupFullscreen,watchToggle} from './ui.js';
 import {rackHistory,rackShortcut} from './editor/edit-history.js';
 import {fragment,navigation,initialPage} from './navigation.js';
 import {baySide,checkRoom,linkedIds} from './core/room.js';
@@ -12,12 +12,16 @@ import {openWorkspace} from './workspace.js';
 import {setupTrayView} from './editor/tray-view.js';
 import {setupLabels} from './editor/labels.js';
 import {devices,deviceFor,defaultDevice,variantsFor,bayModel} from './core/catalog.js';
-import {displayName,removeDevice,setBatteryLead,growRack,setSecondPsu,newRack,limits,setModule,validate,insert,move,readLayout} from './core/rack.js';
+import {displayName,rackDetails,removeDevice,setBatteryLead,growRack,setSecondPsu,newRack,limits,setModule,validate,insert,move,readLayout} from './core/rack.js';
 import {batteryPair,address,mount,itemAt,sideOf,orientationOf,railOrientation,facing,span,clearance,isComms,isBay,commsWidth,postDepth,freeUnit,fittedDepth,innerOffset} from './core/mounting.js';
 import {groupCatalogue,showContents,showCassettes,showDevice,showPower} from './editor/rack-panel.js';
 import {graphics} from './render/graphics.js';
 
 setupToolbars();
+// Lighting is local to this browser, independent of workspace history.
+preference('rack-lights',()=>{},'room-lights');
+preference('rack-shadows',()=>{});
+watchToggle('lights',on=>document.documentElement.classList.toggle('lights-out',!on));
 // Start the private fetch in parallel with the requested 3D modules.
 if (new URLSearchParams(location.search).has('demo')) {
   const {openDemo}=await import('./demo/studio.js');
@@ -28,7 +32,7 @@ if (new URLSearchParams(location.search).has('demo')) {
   await openViewer();
 } else {
   const opening=openWorkspace(),initial=initialPage();
-  if (initial.mode && !['plan','connections'].includes(initial.mode)) graphics(initial.kind).catch(()=>{});
+  if (initial.mode && !['plan','fibres','metro','connections'].includes(initial.mode)) graphics(initial.kind).catch(()=>{});
   const storage=await opening;
   if (storage) start(storage,initial);
 }
@@ -337,7 +341,10 @@ function start(storage,initial) {
     bays.dataset.model=current().type;
     bays.replaceChildren();
     $('module-title').textContent=device.module.name;
-    $('module-spec').textContent=device.module.type+' ↗';
+    const spec=$('module-spec');
+    spec.textContent=device.module.type+(device.moduleSource?' ↗':'');
+    if (device.moduleSource) spec.href=device.moduleSource;
+    else spec.removeAttribute('href');
     for (const [i,{name:position}] of device.module.bays.entries()) {
       const bay = document.createElement('div');
       const label = document.createElement('label');
@@ -380,7 +387,6 @@ function start(storage,initial) {
     $('module-editor').hidden = !item.modules;
     if (item.modules) {
       showBays(device);
-      $('module-spec').href = device.moduleSource;
       moduleTotal();
       item.modules.forEach((label,i)=>{
         const [toggle,text] = $('bays').children[i].querySelectorAll('input');
@@ -411,6 +417,9 @@ function start(storage,initial) {
     const r = rack();
     const item = current();
     $('rack-title').textContent = displayName(r);
+    const details=rackDetails(r);
+    $('rack-details').textContent=details;
+    $('rack-details').hidden=!details;
     $('dimensions').textContent = `${r.units}U  ·  ${r.width} × ${r.depth} mm`;
     $('rack-style').textContent = styleName(r);
     $('spacing-label').textContent = isComms(r) ? 'Post depth' : 'Rail spacing';
@@ -465,6 +474,8 @@ function start(storage,initial) {
       name.textContent = displayName(layout);
       const meta = document.createElement('span');
       meta.textContent = `${styleName(layout)} · ${layout.units}U · ${layout.width} × ${layout.depth} mm · ${quantity(layout.items.length,'device')}`;
+      const details=rackDetails(layout);
+      if (details) meta.append(document.createElement('br'),details);
       card.append(image,name,meta);
       list.append(card);
       return image;
@@ -613,6 +624,7 @@ function start(storage,initial) {
     $('title').textContent = isNew ? 'New rack' : 'Edit rack';
     const inputs = $('configure').elements;
     inputs.name.value = values.name;
+    for (const key of ['assetId','location']) inputs[key].value=values[key]??'';
     inputs.rearFoot.value=values.rearFoot??'';
     inputs.rearFoot.min=postDepth/2;
     inputs.innerOffset.value=innerOffset(values);
@@ -648,6 +660,11 @@ function start(storage,initial) {
     event.preventDefault();
     const form = event.target.elements;
     const next = {...(creating ? newRack() : rack()),name:form.name.value.trim(),style:!creating && isBay(rack())?'odf':form.rackStyle.value};
+    for (const key of ['assetId','location']) {
+      const value=form[key].value.trim();
+      if (value) next[key]=value;
+      else delete next[key];
+    }
     if (isComms(next) && form.rearFoot.value!=='') next.rearFoot=form.rearFoot.valueAsNumber;
     else delete next.rearFoot;
     if (!form.innerOffset.disabled && form.innerOffset.value!=='') next.innerOffset=form.innerOffset.valueAsNumber;

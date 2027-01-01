@@ -4,6 +4,20 @@ import {devices,frameSpec,fullChassis,bayModel} from './catalog.js';
 import {isBay,isComms,postDepth,span,pitch,clearance,mount,itemAt,sameMount,sideOf,batteryPair,validateMounts} from './mounting.js';
 export {isBay,isComms,span,pitch,position,centreY,clearance,mountingPlane,footMargin,freeUnit,commsWidth,postDepth} from './mounting.js';
 export const {limits}=frameSpec;
+export const fibreNoteLimit=2000;
+
+// Evidence belongs to the physical input socket, even when the patch changes.
+export function setFibreNote(rack,item,ports,text) {
+  if (!rack.items.includes(item)) throw Error('This panel has changed. Reopen the fibre.');
+  const updated={...item},notes={...item.fibreNotes};
+  for (const port of ports) {
+    if (text.trim()) notes[port]=text.trim();
+    else delete notes[port];
+  }
+  if (Object.keys(notes).length) updated.fibreNotes=notes;
+  else delete updated.fibreNotes;
+  return validate({...rack,items:rack.items.map(part=>part===item?updated:part)});
+}
 
 // Apply a supply change to one mount or all matching devices.
 export function setSecondPsu(rack,location,fitted,type) {
@@ -22,6 +36,10 @@ export function newRack(name = 'Rack 1') {
   return {name,...frameSpec.defaults,items:[]};
 }
 
+// A site's physical ID is independent of the workspace key used by links.
+export const rackDetails=rack=>[rack.assetId,rack.location].filter(Boolean).join(' · ');
+const rackFields={assetId:80,location:160};
+
 // Keep older layout names intact for portable room references.
 export const displayName=rack=>isBay(rack)?rack.name.replace(/ left$/i,' Incoming').replace(/ right$/i,' Outgoing'):rack.name;
 
@@ -37,7 +55,7 @@ export const frameHeight = rack => isBay(rack) ? bayModel(rack).height : baseHei
 // Store the connection on the battery regardless of which end was selected.
 export function setBatteryLead(rack,location,connected) {
   const pair=batteryPair(rack,itemAt(rack,location));
-  if (!pair) throw Error('Place the matching UPS directly above the battery on the same rails facing the same way.');
+  if (!pair) throw Error('Place the matching UPS directly above or below the battery on the same rails facing the same way.');
   const battery={...pair.battery};
   if (connected) battery.batteryLead=true;
   else delete battery.batteryLead;
@@ -95,6 +113,10 @@ export function setModule(rack,location,index,label) {
 export function validate(rack) {
   if (!rack || typeof rack.name !== 'string' || !rack.name.trim() || rack.name.length > 80 ||
       !Array.isArray(rack.items)) throw Error('Invalid rack layout.');
+  for (const [key,limit] of Object.entries(rackFields)) {
+    if (rack[key]!==undefined && (typeof rack[key]!=='string' || rack[key].length>limit))
+      throw Error('Invalid rack ID or location.');
+  }
   if (rack.endPlates!==undefined && typeof rack.endPlates!=='boolean') throw Error('Invalid frame plates.');
   if (rack.openRear!==undefined && typeof rack.openRear!=='boolean') throw Error('Invalid rear opening.');
   const model=isBay(rack) && bayModel(rack);
@@ -137,6 +159,36 @@ function validateItem(item,units) {
   if (item.cassettes!==undefined && (device.geometry.kind!=='cassette' || !Array.isArray(item.cassettes) ||
       item.cassettes.length!==device.geometry.levels || item.cassettes.some(value=>value!==null && (typeof value!=='string' || !Object.hasOwn(device.geometry.labels,value)))))
     throw Error('Invalid cassette positions.');
+  if (item.managementCard!==undefined && (!device.geometry.management || typeof item.managementCard!=='boolean'))
+    throw Error('Invalid management card.');
+  // A coupler may serve an external device with no rack position in this room.
+  const peers=item.externalPeers;
+  if (peers!==undefined && (device.geometry.kind!=='coupler' || !peers || typeof peers!=='object' ||
+      Array.isArray(peers) || Object.entries(peers).some(([port,name])=>!/^[1-9]\d*$/.test(port) ||
+        Number(port)>device.geometry.count || typeof name!=='string' || !name.trim() || name.length>80)))
+    throw Error('Invalid external coupler destination.');
+  if (item.breakoutEntry!==undefined && (device.geometry.kind!=='breakout' || typeof item.breakoutEntry!=='boolean'))
+    throw Error('Invalid breakout entry.');
+  const jackets=item.breakoutLabels;
+  if (jackets!==undefined && (!item.breakoutEntry || !jackets || typeof jackets!=='object' ||
+      Array.isArray(jackets) || Object.entries(jackets).some(([service,mark])=>!service.trim() ||
+        service.length>32 || typeof mark!=='string' || !mark.trim() || mark.length>32)))
+    throw Error('Invalid breakout jacket markings.');
+  if (item.ponStreets!==undefined) {
+    const streets=item.ponStreets;
+    const pon=device.geometry.ports?.find(bank=>bank.interface==='PON');
+    if (!pon || !streets || typeof streets!=='object' || Array.isArray(streets) ||
+        Object.entries(streets).some(([port,list])=>!/^[1-9]\d*$/.test(port) || Number(port)>pon.x.length*2 ||
+          !Array.isArray(list) || !list.length || list.length>128 ||
+          list.some(name=>typeof name!=='string' || !name.trim() || name.length>80)))
+      throw Error('Invalid PON street list.');
+  }
+  const notes=item.fibreNotes;
+  if (notes!==undefined && (!notes || typeof notes!=='object' || Array.isArray(notes) ||
+      !(item.cassettes || device.geometry.cablelink) ||
+      Object.entries(notes).some(([port,value])=>!(port==='panel' && device.geometry.cablelink) && !/^[1-9]\d{0,3}$/.test(port) ||
+        typeof value!=='string' || value.length>fibreNoteLimit)))
+    throw Error('Invalid fibre notes.');
   // Tray legends are independent of the fitted fibre adaptors and their polish.
   if (item.trayLabels!==undefined && (!item.cassettes || !Array.isArray(item.trayLabels) ||
       item.trayLabels.length!==item.cassettes.length || item.trayLabels.some((tag,i)=>tag!==null &&
@@ -182,6 +234,7 @@ export function readLayout(data) {
   const rack = validate({style:'four-post', ...data.rack});
   const {name, style, units, width, depth, inset, items} = rack;
   const layout={name,style,units,width,depth,inset,items:items.map(copyItem)};
+  for (const key of Object.keys(rackFields)) if (rack[key]) layout[key]=rack[key];
   if (isBay(rack) && rack.frameId!==undefined) layout.frameId=rack.frameId;
   if (rack.cables!==undefined) layout.cables=readCables(rack.cables);
   if (rack.endPlates) layout.endPlates=true;
@@ -193,17 +246,23 @@ export function readLayout(data) {
 
 // Copy only recognised layout fields. Catalogue dimensions and meshes stay
 // in the model files and are never taken from imported projects.
-function copyItem({type,u,side,orientation,deviceId,label,modules,secondPsu,statusLed,cassettes,trayLabels,batteryLead}) {
+function copyItem({type,u,side,orientation,deviceId,label,modules,secondPsu,statusLed,cassettes,trayLabels,fibreNotes,batteryLead,managementCard,externalPeers,ponStreets,breakoutEntry,breakoutLabels}) {
   const item={type,...mount(u,side,orientation)};
   if (deviceId) item.deviceId=deviceId;
   if (label) item.label=label;
   if (cassettes) item.cassettes=[...cassettes];
+  if (fibreNotes) item.fibreNotes={...fibreNotes};
   if (trayLabels) item.trayLabels=trayLabels.map(tag=>tag && ({
     code:tag.code,service:tag.service,colour:tag.colour,
     ...(tag.format && {format:tag.format}),...(tag.fibres && {fibres:[...tag.fibres]})
   }));
   if (secondPsu) item.secondPsu=true;
   if (batteryLead) item.batteryLead=true;
+  if (managementCard) item.managementCard=true;
+  if (externalPeers) item.externalPeers={...externalPeers};
+  if (breakoutEntry) item.breakoutEntry=true;
+  if (breakoutLabels) item.breakoutLabels={...breakoutLabels};
+  if (ponStreets) item.ponStreets=structuredClone(ponStreets);
   if (statusLed) item.statusLed=statusLed;
   if (devices[type].module) item.modules=modules ? [...modules] : fullChassis(devices[type]);
   return item;

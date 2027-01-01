@@ -1,5 +1,5 @@
-import {connectionPorts,forMode,samePort} from './ports.js';
-import {cableSpec,cableSockets,defaults,pairStart,portKey,readCables,socketKeys} from './cables.js';
+import {connectionPorts,supplyPorts,forMode,samePort,withModule} from './ports.js';
+import {cableSpec,cableSockets,assemblyBanks,defaults,socketNumbers,pairStart,portKey,readCables,socketKeys} from './cables.js';
 import {roomRoutes,rackRoutes} from './routes.js';
 import {linkedIds} from './room.js';
 
@@ -26,6 +26,7 @@ function inventory(racks,projects,rooms,room,original) {
       ports.push(port);
     }
   }
+  for (const p of room?.places??[]) if (p.powerId) ports.push(...supplyPorts(p));
   return {ports,occupied,ids};
 }
 
@@ -34,6 +35,7 @@ function withDeviceIds(racks,chosen,pending) {
   const preview=new Map(racks);
   for (const key of new Set(chosen.map(p=>p.rackId))) {
     const rack=racks.get(key);
+    if (!rack) continue; // Manager outlets already have stable room addresses.
     const items=rack.items.map(item=>pending.has(item)?{...item,deviceId:pending.get(item)}:item);
     preview.set(key,{...rack,items});
   }
@@ -47,6 +49,7 @@ function pickedCable(picks,ports,occupied) {
   const ends=chosen.map(p=>p?.end);
   // An IEC inlet picked first occupies the second slot.
   const type=(picks[0]??picks[1]).type;
+  if (chosen[0]?.down) return {type,...defaults.power,diameter:12,jacket:chosen[0].colour,ends};
   if (type!=='fibre') return {type,...defaults[type],ends};
   const reserved=new Set();
   const duplex=!picks[0].singleFibre && chosen.every(p=>{
@@ -67,17 +70,29 @@ export function cableDraft({room,id,racks,rooms=[],placementRoom},original,picks
   const owner=room||racks.get(id);
   const projects=room?room.places.flatMap(linkedIds):[id];
   const {ports,occupied,ids}=inventory(racks,projects,rooms,room,original);
+  const indexed=new Set(ports.map(p=>portKey(p.end)));
   const outgoing=new Set(room?.places.filter(p=>p.odf).map(p=>p.bays[1]));
   const initial=original?cableSpec(original):picks && pickedCable(picks,ports,occupied);
 
   // A new patch in the room can stay in one rack. Edits retain their owner.
   const allowLocal=type=>!!(room && !original && type!=='bundle');
 
+  // Build the extra RJ45 module choices once per dialog, on demand.
+  let ethernetPorts;
   // Apply compatibility first, then reserve both halves of a duplex adaptor.
   function available(index,{type,mode,lead},other) {
-    const count=type==='fibre'?mode:undefined;
-    return ports.filter(p=>{
-      if (p.type!==type) return false;
+    const count=type==='fibre'?mode:type==='breakout'?'breakout':undefined;
+    // Offer native RJ45 jacks first, followed by cages with copper modules.
+    if (type==='ethernet' && !ethernetPorts) {
+      const modules=ports.map(p=>withModule(p,type)).filter(p=>p.copperModule);
+      ethernetPorts=ports.filter(p=>p.type==='ethernet').concat(modules);
+    }
+    const candidates=type==='ethernet'?ethernetPorts:ports;
+    return candidates.filter(p=>{
+      if (Object.hasOwn(assemblyBanks,type)) {
+        if (!assemblyBanks[type][index].includes(p.end.bank) || other?.item===p.item) return false;
+        if (!socketNumbers(p.end,count).every(port=>indexed.has(portKey({...p.end,port})))) return false;
+      } else if (p.type!==type) return false;
       if (type==='power') {
         if (p.end.bank!==(index?lead.inlet:lead.outlet)) return false;
         if (other?.item===p.item) return false;

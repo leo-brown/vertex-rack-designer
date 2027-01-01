@@ -1,7 +1,9 @@
+import {incomingService,servedStreets,servicePort} from '../core/fibre-map.js';
+import {trayFibreNumber} from '../core/cassettes.js';
 import {linkedIds} from '../core/room.js';
 import {revealCable,showCableControl} from '../cable-filter.js';
-import {$,pressed,setPressed,button,svg} from '../ui.js';
-import {cableSpec,powerLead,cableFamily} from '../core/cables.js';
+import {$,pressed,setPressed,button} from '../ui.js';
+import {cableSpec,powerLead} from '../core/cables.js';
 import {bindTable} from './connection-table.js';
 import {editCable} from './cable-form.js';
 
@@ -38,9 +40,13 @@ function description(cable,ports) {
   const spec=cableSpec(cable);
   if (ports[1]?.captive) return 'IEC power · captive '+ports[1].end.bank;
   if (spec.type==='power') return 'IEC power · '+powerLead(spec.ends).name;
-  if (spec.type==='ethernet') return 'Ethernet · RJ45';
+  if (spec.type==='dac10') return '10G DAC · SFP+ ↔ SFP+'+(spec.managerSide?' · '+spec.managerSide+' manager':'');
+  if (spec.type==='dac') return '40G DAC · QSFP+ ↔ QSFP+';
+  if (spec.type==='breakout') return '40G breakout DAC · QSFP+ → 4 × 10G SFP+';
+  if (spec.type==='ethernet') return 'Ethernet · RJ45'+(spec.managerSide?' · '+spec.managerSide+' manager':'');
   if (spec.type==='bundle') return '24F bundle · bare splices'+(spec.managerSide?' · '+spec.managerSide+' manager':'');
   const route=spec.managerSide?' · '+spec.managerSide+' manager':'';
+  if (spec.type==='aoc') return '25G AOC · SFP28 ↔ SFP28'+route;
   return (spec.mode==='simplex'?'Simplex':'Duplex')+' · '+spec.ends.map(e=>e.termination).join(' ↔ ')+route;
 }
 
@@ -76,7 +82,7 @@ export function cableInspector(workspace,highlight,edit) {
   // Keep the trace visible during a drag so the route can be followed in 3D.
   let start;
   workspace.addEventListener('pointerdown',e=>{
-    start=panel.hidden || panel.contains(e.target)?null:e;
+    start=panel.hidden || panel.contains(e.target) || e.target.closest('.cable-controls')?null:e;
   });
   workspace.addEventListener('pointerup',e=>{
     if (start?.pointerId===e.pointerId && Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)<=5) close();
@@ -87,7 +93,7 @@ export function cableInspector(workspace,highlight,edit) {
     selected=link;
     panel.replaceChildren();
     const heading=document.createElement('strong');
-    heading.textContent=link.battery?.name || description(link.cable,link.ports);
+    heading.textContent=link.cable?.type==='bundle'?'Fibre bundle':link.battery?.name || description(link.cable,link.ports);
     const dismiss=button('×',close);
     dismiss.setAttribute('aria-label','Close cable details');
     panel.append(dismiss);
@@ -104,7 +110,10 @@ export function cableInspector(workspace,highlight,edit) {
       const row=document.createElement('div'),letter=document.createElement('b');
       letter.textContent=i?'B':'A';
       letter.setAttribute('aria-label','End '+letter.textContent);
-      row.append(letter,(link.localName?link.localName+' · ':'')+(port?.title || 'Disconnected'));
+      const name=port?.role && port.routeLabel
+        ?[port.rackName,port.role==='modular'?port.device:null,port.routeLabel].filter(Boolean).join(' · ')
+        :(link.localName?link.localName+' · ':'')+(port?.title || 'Disconnected');
+      row.append(letter,name);
       panel.append(row);
     }
     const meta=document.createElement('small');
@@ -118,10 +127,51 @@ export function cableInspector(workspace,highlight,edit) {
       via.textContent=link.room.name+' · '+link.via;
       panel.append(via);
     }
-    for (const splice of link.splices??[]) {
+    if (link.feed) {
+      const note=document.createElement('small');
+      note.textContent=link.feed.name;
+      panel.append(note);
+    }
+    if (link.through) {
       const next=document.createElement('small');
-      next.textContent='Spliced through to '+splice.title;
+      next.textContent='Through coupler to '+link.through;
       panel.append(next);
+    }
+    if (link.cable?.type==='fibre') {
+      const patch=link.splices?.find(s=>s.patch)?.patch;
+      for (const offset of link.cable.mode==='duplex'?[0,1]:[0]) {
+        const row=incomingService(patch?.route??link,(patch?.offset??0)+offset);
+        if (!row || !(row.node || row.destination)) continue;
+        const n=trayFibreNumber(row.incoming);
+        const info=document.createElement('small');
+        info.className='trace-path';
+        info.textContent=[n===null?null:'F'+n,row.node,servicePort(row.destination),
+          servedStreets(row.destination).join(', ')].filter(Boolean).join(' · ');
+        panel.append(info);
+      }
+    }
+    for (const splice of link.splices??[]) {
+      for (const step of [splice,splice.patch]) {
+        if (!step) continue;
+        const next=document.createElement('small');
+        next.className='trace-path';
+        next.textContent='› '+step.title;
+        panel.append(next);
+      }
+    }
+    if (!link.error && link.points?.length>1) {
+      const fly=button('Fly through',async()=>{
+        fly.disabled=true;
+        try {
+          const {flyThrough}=await import('../render/cable-flight.js');
+          if (selected===link && fly.isConnected) flyThrough(link);
+        } catch (error) {
+          console.error(error);
+          fly.textContent='3D unavailable · Retry';
+        } finally { fly.disabled=false; }
+      });
+      fly.className='trace-fly';
+      panel.append(fly);
     }
     panel.hidden=false;
     highlight(link);
@@ -134,26 +184,6 @@ export function cableInspector(workspace,highlight,edit) {
 // Reuse the full editor even when the selected route is cropped to a rack.
 export function editTrace(context,cable,picks) {
   editCable(context,cable,estimate,picks);
-}
-
-// A transparent hit stroke is wider than the visible line on touch screens.
-export function cablePlan(room,links,select,types) {
-  const layer=svg('svg',{class:'runway cable-plan','aria-hidden':true,viewBox:[0,0,room.width,room.depth].join(' ')});
-  for (const [index,link] of links.entries()) {
-    const {points}=link;
-    if (!points?.length || !types.has(cableFamily(link))) continue;
-    const path=points.map(([x,,z])=>x+','+z).join(' ');
-    const route=svg('g',{class:'cable-route','data-index':index});
-    route.onclick=()=>select(link);
-    layer.append(route);
-    const spec=cableSpec(link.cable);
-    const widthPx=Math.max(2,Math.min(8,1.5+spec.diameter*.5));
-    for (const [stroke,width] of [['transparent',Math.max(7,widthPx+2)],['#233650',widthPx+1.5],[spec.jacket,widthPx]])
-      route.append(svg('polyline',{points:path,fill:'none',stroke,'stroke-width':width,'vector-effect':'non-scaling-stroke'}));
-    for (const [x,,z] of [points[0],points.at(-1)])
-      route.append(svg('circle',{cx:x,cy:z,r:32,fill:spec.jacket,stroke:'white','stroke-width':8}));
-  }
-  return layer;
 }
 
 // Build an editor for either local patch cords or links between placed racks.
@@ -193,7 +223,7 @@ export function showConnections(context) {
     card.append(name,detail,jacketInfo(link.cable),length);
     if (!editable) card.append(link.room?'Saved in '+link.room.name:'Saved in rack '+link.localName);
     list.append(card);
-    if (editable || (room && ['fibre','ethernet'].includes(cableSpec(link.cable).type))) {
+    if (editable || (room && ['fibre','ethernet','aoc','dac10','dac','breakout'].includes(cableSpec(link.cable).type))) {
       const change=button('Edit cable',()=>editable?edit(link.cable):context.editLocal(link));
       change.className='link';
       list.append(change);

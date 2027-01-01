@@ -1,0 +1,105 @@
+{
+  "brand": "Ubiquiti",
+  "model": "UDM-Pro",
+  "name": "UDM Pro",
+  "type": "Gateway",
+  "width": 442.4,
+  "height": 43.7,
+  "depth": 285.6,
+  "units": 1,
+  "iecInlet": "C14",
+  "sockets": [
+    -180
+  ],
+  "source": "https://techspecs.ui.com/unifi/cloud-gateways/udm-pro",
+  "geometry": {
+    "kind": "network",
+    "body": "#c7cbd0",
+    "face": "#dee1e4",
+    "ink": "#48515b",
+    "cover": "plain",
+    "ports": [
+      {
+        "kind": "RJ45-pair",
+        "interface": "RJ45",
+        "x": [
+          80,
+          97,
+          114,
+          131
+        ],
+        "y": 7.5,
+        "width": 13,
+        "labelY": 17.5,
+        "font": 2.55
+      },
+      {
+        "kind": "RJ45",
+        "interface": "RJ45",
+        "x": [
+          161
+        ],
+        "y": 7.5,
+        "width": 13,
+        "labels": [
+          "9"
+        ],
+        "labelY": 17
+      },
+      {
+        "kind": "stack",
+        "interface": "SFP+",
+        "x": [
+          191
+        ],
+        "y": 7,
+        "width": 14,
+        "topFirst": true,
+        "first": 10,
+        "font": 2.65,
+        "labelY": 17
+      }
+    ],
+    "labels": [
+      [
+        "Dream Machine Pro",
+        -118,
+        0,
+        4,
+        true
+      ],
+      [
+        "WAN",
+        161,
+        -8,
+        3
+      ]
+    ],
+    "portLenses": "squares",
+    "powerLight": [
+      -215,
+      0
+    ],
+    "rear": {
+      "supply": "fixed",
+      "centres": [
+        142,
+        95
+      ],
+      "labelY": 14
+    },
+    "display": {
+      "x": -195,
+      "y": 0,
+      "width": 22,
+      "height": 23,
+      "icon": "U"
+    },
+    "driveBays": [
+      {
+        "x": -17,
+        "width": 114
+      }
+    ]
+  }
+}

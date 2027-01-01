@@ -1,0 +1,14 @@
+{
+  "brand": "HUBER+SUHNER",
+  "model": "Breakout plate 19 inch CDR/NGR, small",
+  "part": "84021461",
+  "name": "CDR/NGR breakout plate · Small",
+  "type": "Cable management",
+  "source": "https://www.hubersuhner.com/en/shop/product/fiber-cable-management/optical-distribution-frames/accessories/84021461/breakout-plate-19-inch-cdr-ngr-small",
+  "units": 4,
+  "width": 442,
+  "height": 177,
+  "depth": 50,
+  "sockets": [],
+  "geometry": {"kind": "breakout"}
+}

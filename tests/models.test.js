@@ -60,7 +60,7 @@ test('OLT rear sockets match the fitted modules and have separate indices',()=>{
   } finally { delete globalThis.document; }
 });
 
-test('OLT has a separate status light, eight PON LEDs and two SFP+ LEDs',()=>{
+test('OLT has a separate status light, eight PON LEDs, two SFP+ LEDs and a management LED',()=>{
   const ctx = {scale(){},translate(){},fillRect(){},fillText(){}};
   globalThis.document = {createElement:()=>({getContext:()=>ctx})};
   try {
@@ -81,7 +81,8 @@ test('OLT has a separate status light, eight PON LEDs and two SFP+ LEDs',()=>{
         if (point.z>0 && Math.abs(point.x)<221 && point.x!==led.position.x) lights.push(point);
       }
     }
-    assert.equal(lights.length,10);
+    assert.equal(lights.length,11);
+    assert.ok(lights.some(p=>p.x===-28));
     assert.equal(lights.filter(p=>p.x<-70).length,8);
     assert.ok(lights.every(p=>p.y===0));
   } finally { delete globalThis.document; }
@@ -95,6 +96,23 @@ test('two-post feet span the centre and both sides, forward and back',()=>{
     assert.ok(Math.abs(ray.intersectObject(model)[0]?.point.y+2*44.45-8)<0.001);
   }
   disposeFrame(model);
+});
+
+test('two-post bases have an open centre down to the floor and retain both cross rails',()=>{
+  for (const [width,depth,rearFoot] of [[500,560],[600,750,450],[500,400,38]]) {
+    const rack={...newRack(),style:'two-post',units:3,width,depth,rearFoot};
+    const model=testFrame(rack);
+    model.updateMatrixWorld(true);
+    const plane=mountingPlane(rack);
+    for (const x of [-220,0,220]) {
+      for (const z of [-plane+6,0,plane-6]) {
+        const ray=new Raycaster(new Vector3(x,10,z),new Vector3(0,-1,0));
+        assert.equal(ray.intersectObject(model).length,0);
+      }
+      for (const side of [-1,1]) assert.equal(hit(model,x,-pitch,side),side*plane);
+    }
+    disposeFrame(model);
+  }
 });
 
 test('two-post top ears span the rack and extend 75 mm beyond each post face',()=>{
@@ -189,6 +207,18 @@ test('RS822RP+ uses the chassis depth, four tray locks and separate vertical AC 
 });
 
 
+test('both vertical managers are open through the top with the front fitted or removed',()=>{
+  for (const width of [120,200]) for (const doorOpen of [false,true]) {
+    const channel=cableManager({width,height:1950,depth:300,doorOpen});
+    channel.updateMatrixWorld(true);
+    for (const x of [-width/2+10,0,width/2-10]) {
+      const ray=new Raycaster(new Vector3(x,2000,0),new Vector3(0,-1,0));
+      assert.ok(Math.abs(ray.intersectObject(channel)[0]?.point.y-16)<1e-6);
+    }
+    channel.children.forEach(mesh=>mesh.dispose());
+  }
+});
+
 test('the medium clip-on cover masks both perforated columns until selected',()=>{
   const medium=cableManager({width:200,height:1950,depth:300});
   medium.updateMatrixWorld(true);
@@ -260,7 +290,7 @@ test('a catalogue entry defines a new cable manager for layout and rendering',t=
   assert.equal(bounds.getSize(new Vector3()).x,260);
 });
 
-test('small door opens at the left post and closes flush with the wider channel',()=>{
+test('open small manager removes the lid without projecting into the aisle',()=>{
   const spec={height:1950,depth:300,width:120};
   const closed=cableManager(spec),open=cableManager({...spec,doorOpen:true});
   const medium=cableManager({...spec,width:200});
@@ -269,10 +299,9 @@ test('small door opens at the left post and closes flush with the wider channel'
   closed.updateMatrixWorld(true);
   assert.ok(hit(closed,0,975)>140);
   assert.equal(bounds(closed).max.z,bounds(medium).max.z);
-  assert.equal(bounds(open).max.z,260);
+  assert.equal(bounds(open).max.z,bounds(closed).max.z);
   assert.ok(hit(open,0,975)<0);
-  for (const mesh of open.children.filter(m=>m.name==='Manager door'))
-    assert.ok(bounds(mesh).max.x<0);
+  assert.equal(open.getObjectByName('Manager door'),undefined);
   for (const channel of [closed,open,medium]) channel.children.forEach(mesh=>mesh.dispose());
 });
 

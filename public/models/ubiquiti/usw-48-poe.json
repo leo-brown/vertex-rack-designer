@@ -1,0 +1,90 @@
+{
+  "brand": "Ubiquiti",
+  "model": "USW-48-PoE",
+  "name": "USW 48 PoE",
+  "type": "PoE switch",
+  "width": 442,
+  "height": 44,
+  "depth": 285,
+  "units": 1,
+  "iecInlet": "C14",
+  "sockets": [
+    -180
+  ],
+  "source": "https://techspecs.ui.com/unifi/switching/usw-48-poe",
+  "geometry": {
+    "kind": "network",
+    "body": "#c7cbd0",
+    "face": "#dee1e4",
+    "ink": "#48515b",
+    "cover": "plain",
+    "ports": [
+      {
+        "kind": "RJ45-pair",
+        "interface": "RJ45",
+        "x": [
+          -170.0,
+          -154.8,
+          -139.6,
+          -124.4,
+          -109.2,
+          -94.0,
+          -78.8,
+          -63.6,
+          -48.4,
+          -33.2,
+          -18.0,
+          -2.8,
+          12.4,
+          27.6,
+          42.8,
+          58.0,
+          73.2,
+          88.4,
+          103.6,
+          118.8,
+          134.0,
+          149.2,
+          164.4,
+          179.6
+        ],
+        "y": 7.5,
+        "width": 13,
+        "labelY": 17.5,
+        "font": 2.55
+      },
+      {
+        "kind": "stack",
+        "interface": "SFP",
+        "x": [
+          191,
+          209
+        ],
+        "y": 7,
+        "width": 14,
+        "topFirst": true,
+        "first": 49,
+        "font": 2.65,
+        "labelY": 17
+      }
+    ],
+    "labels": [],
+    "portLenses": "squares",
+    "powerLight": [
+      -215,
+      0
+    ],
+    "rear": {
+      "supply": "fixed",
+      "centres": [],
+      "labelY": 14
+    },
+    "display": {
+      "x": -195,
+      "y": 0,
+      "width": 22,
+      "height": 23,
+      "icon": "U"
+    }
+  }
+}

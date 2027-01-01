@@ -14,7 +14,6 @@ export function setupRunway(room,boxes,apply,refresh) {
     const r=room().runway;
     $('edit-runway').textContent=r?'Fibre runway · '+r.base+' mm':'+ Fibre runway';
     show.parentElement.hidden=!r;
-    if (!r) show.checked=true;
   }
   // Start from the fitted route or propose a new one above the tallest rack.
   $('edit-runway').onclick=()=>{
@@ -48,6 +47,7 @@ export function setupRunway(room,boxes,apply,refresh) {
     try {
       show.checked=true;
       apply({...room(),runway});
+      if (!wasVisible) show.dispatchEvent(new Event('change'));
       dialog.close();
     } catch (error) {
       show.checked=wasVisible;

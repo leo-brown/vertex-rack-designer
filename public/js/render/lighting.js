@@ -1,0 +1,42 @@
+import {DirectionalLight,HemisphereLight} from '../../vendor/three.module.js';
+import {watchToggle} from '../ui.js';
+
+// Keep the light count and positions stable. Switching off the main lights
+// changes only uniforms, so it needs no scene rebuild or shader recompilation.
+const layouts={
+  room:{ground:0xbfcde2,ambient:2.2,lamps:[[-4,6,3,2.1],[4,3,-2,1.6]]},
+  rack:{ground:0xd4e0f2,ambient:2.15,lamps:[[-4,7,5,2.1],[3,4,-5,2.4],[5,2,3,.8]]}
+};
+const nightLamps=[[0x91ceff,.52],[0x9986ff,.72],[0x61deed,.18]];
+
+export function lightScene(scene,kind) {
+  const {ground,ambient,lamps}=layouts[kind];
+  const sky=new HemisphereLight(0xffffff,ground,ambient);
+  scene.add(sky);
+  const beams=lamps.map(([x,y,z,intensity])=>{
+    const lamp=new DirectionalLight(0xffffff,intensity);
+    lamp.position.set(x,y,z);
+    scene.add(lamp);
+    return lamp;
+  });
+  return dark=>{
+    scene.userData.dark=dark;
+    sky.color.setHex(dark?0xb6dcff:0xffffff);
+    sky.groundColor.setHex(dark?0x727fbb:ground);
+    sky.intensity=dark ? .28 : ambient;
+    beams.forEach((lamp,i)=>{
+      lamp.color.setHex(dark?nightLamps[i][0]:0xffffff);
+      lamp.intensity=dark?nightLamps[i][1]:lamps[i][3];
+    });
+  };
+}
+
+// The gallery uses the same rig without subscribing its short-lived previews.
+export function viewLighting(scene,kind,render,update) {
+  const change=lightScene(scene,kind);
+  watchToggle('lights',on=>{
+    change(!on);
+    update(!on);
+    render();
+  });
+}

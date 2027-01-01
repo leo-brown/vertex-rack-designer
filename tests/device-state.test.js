@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Group,Color,Matrix4} from '../public/vendor/three.module.js';
-import {devices} from '../public/js/core/catalog.js';
+import {devices,frameById} from '../public/js/core/catalog.js';
 import {deviceKey,deviceStore,simulatedDevices} from '../public/js/core/device-state.js';
 import {connectionPorts,networkPorts} from '../public/js/core/ports.js';
-import {newRack} from '../public/js/core/rack.js';
+import {newBay,newRack} from '../public/js/core/rack.js';
 import {newRoom} from '../public/js/core/room.js';
 import {rackRoutes,roomRoutes} from '../public/js/core/routes.js';
 import {indicatorLayout,monitorIndicators} from '../public/js/render/indicators.js';
@@ -39,7 +39,7 @@ test('room and cropped rack links drive only the connected fibre ports',()=>{
   assert.deepEqual(local.read('two'),{supplies:[true,true],ports:[]});
 });
 
-test('every active optical port has the right lamps and supply count',()=>{
+test('optical ports and equipped copper banks have the right lamps and supply count',()=>{
   for (const [type,model] of Object.entries(devices)) {
     const g=model.geometry;
     if (g.kind!=='network') continue;
@@ -49,16 +49,20 @@ test('every active optical port has the right lamps and supply count',()=>{
     const supplies=lenses.filter(l=>l.supply).map(l=>l.supply).sort();
     if (!model.status) assert.deepEqual(supplies,model.sockets.map((_,i)=>i+1),type);
     const ports=connectionPorts({...newRack('Lab'),items:[item]});
-    for (const {type:medium,end:{bank='QSFP28',port}} of ports) {
+    for (const {type:medium,linkLight,end:{bank='QSFP28',port}} of ports) {
       const kinds=lenses.filter(l=>l.bank===bank && l.port===port).map(l=>l.kind).sort();
-      if (medium!=='fibre') assert.deepEqual(kinds,[]);
-      else assert.deepEqual(kinds,bank==='PON'?['link']:type==='olt'?['combined']:['activity','link'],type+' '+bank+' '+port);
+      if (medium!=='fibre') assert.deepEqual(kinds,linkLight?['link']:[]);
+      else {
+        const strip=g.indicators?.find(i=>i.bank===bank);
+        const expected=strip?[strip.activity===false?'link':'combined']:['activity','link'];
+        assert.deepEqual(kinds,expected,type+' '+bank+' '+port);
+      }
     }
     assert.equal(new Set(lenses.map(l=>[l.x,l.y].join(','))).size,lenses.length);
   }
 });
 
-test('local fibre lights both ends while copper, passive panels and broken routes stay dark',()=>{
+test('a direct optical lead lights the router but does not supply street fibre to the PON',()=>{
   const olt={type:'olt',u:1,secondPsu:true,deviceId:'a'};
   const router={type:'ccr2004Fibre',u:2,deviceId:'b'};
   const panel={type:'ianos',u:3,deviceId:'c'};
@@ -71,12 +75,55 @@ test('local fibre lights both ends while copper, passive panels and broken route
   const store=deviceStore();
   simulatedDevices(store,items,links);
   assert.deepEqual(store.read(olt).supplies,[true,true]);
-  assert.deepEqual(store.read(olt).ports,[{bank:'PON',port:5,link:true,activity:false}]);
+  const mgmt=[{bank:'MGMT',port:1,link:true,activity:false}];
+  assert.deepEqual(store.read(olt).ports,mgmt);
   assert.deepEqual(store.read(router).ports,[{bank:'SFP28',port:2,link:true,activity:false}]);
   assert.equal(store.read(panel),undefined);
   links[0].error='Missing endpoint';
   assert.equal(simulatedDevices(store,items,links).tick,null);
-  assert.deepEqual(store.read(olt).ports,[]);
+  assert.deepEqual(store.read(olt).ports,mgmt);
+});
+
+test('PON lights follow the exact fibre across a bundle and ODF patch in room and rack views',()=>{
+  const odf=frameById('cdr1500'),store=deviceStore();
+  const bay=type=>({...newBay('Bay',odf),items:[{type,deviceId:'tray',u:1,
+    cassettes:['green','green',...Array(10).fill(null)]}]});
+  const olt={type:'olt',deviceId:'olt',u:5};
+  const panel={type:'ianos',deviceId:'panel',u:3,modules:['','',null,null,null,null]};
+  const fibre=ends=>({type:'fibre',mode:'simplex',ends,diameter:2,length:5000,jacket:'#ffd324'});
+  const leads=[1,2].map(port=>fibre([
+    {device:'panel',bank:'panel',port:24+port,termination:'LC/APC'},
+    {device:'olt',bank:'PON',port,termination:'SC/UPC'}]));
+  const rack={...newRack('Test'),items:[olt,panel],cables:leads};
+  const racks=new Map([['in',bay('lisaLeft')],['out',bay('lisaRight')],['r',rack]]);
+  const bundle={type:'bundle',diameter:6,length:9000,jacket:'#ffcf10',ends:[
+    {rack:'r',device:'panel',bank:'trunk',port:2},{rack:'out',device:'tray',bank:'trunk',port:1}]};
+  const patch=fibre(['out','in'].map(rack=>({rack,device:'tray',bank:'panel',port:1,termination:'LC/APC'})));
+  const room={...newRoom('Lab'),places:[{odf:odf.id,x:50,z:100,turn:0,bays:['in','out']},
+    {id:'r',x:2500,z:50,turn:0}],cables:[bundle,patch]};
+  // Reuse the store so removing a cross-patch must clear stale lights.
+  function expectLit(...numbers) {
+    for (const links of [roomRoutes(room,racks),rackRoutes('r',racks,[room])]) {
+      assert.equal(simulatedDevices(store,[olt],links).tick,null);
+      assert.deepEqual(store.read(olt).ports,numbers.map(port=>({bank:'PON',port,link:true,activity:false})));
+    }
+  }
+  expectLit(1);
+  patch.ends[0].port=2;
+  expectLit(2);
+  patch.ends[0].port=25; // Same position on the neighbouring tray.
+  expectLit();
+  patch.ends[0].port=1;
+  patch.ends.reverse();
+  patch.mode='duplex';
+  expectLit(1,2);
+  patch.ends[0].device='missing';
+  expectLit();
+  patch.ends[0].device='tray';
+  room.cables=[patch];
+  expectLit();
+  room.cables=[bundle];
+  expectLit();
 });
 
 test('a replacement source updates a single PSU and activity without rebuilding the chassis',()=>{
@@ -144,6 +191,11 @@ test('MikroTik arrows point to their own socket and CCR2004 SFP+ lamps are squar
     if (brand!=='MikroTik') continue;
     networkPorts(g,(bank,port,title,x,y)=>{
       for (const lens of lenses.filter(l=>l.bank===bank && l.port===port)) {
+        if (bank==='RJ45') {
+          assert.equal(lens.kind,'link');
+          assert.equal(Math.sign(lens.y),Math.sign(y));
+          continue;
+        }
         const square=model.startsWith('CCR2004') && bank==='SFP+';
         assert.equal(lens.shape,square?'squares':'arrows',model+' '+title);
         assert.equal(lens.direction,square?0:Math.sign(y-lens.y),model+' '+title);
@@ -167,13 +219,22 @@ test('12 flashes per second uses 24 samples with dark intervals between flashes'
   }
 });
 
+test('OLT management speed legends clear the lit lens',()=>{
+  const g=devices.olt.geometry;
+  const led=indicatorLayout(g).find(l=>l.bank==='MGMT');
+  const labels=g.labels.filter(([label])=>['MGMT','10/100','1000'].includes(label));
+  assert.equal(labels.length,3);
+  for (const [,x] of labels) assert.ok(x-led.x>=8);
+});
+
 test('PON lenses stay white without a timer or overlay, including alongside active uplinks',()=>{
   const item={type:'olt'},store=deviceStore(),object=new Group();
   const ports=['PON','SFP+'].map(bank=>({type:'fibre',item,end:{bank,port:1}}));
-  assert.equal(simulatedDevices(store,[item],[{ports:[ports[0]]}]).tick,null);
-  const source=simulatedDevices(store,[item],[{ports}],()=>0);
-  source.tick();
-  assert.deepEqual(store.read(item).ports.map(p=>p.activity),[false,true]);
+  const pon={ports:[ports[0]],splices:[{streetPatched:true}]};
+  assert.equal(simulatedDevices(store,[item],[pon]).tick,null);
+  const source=simulatedDevices(store,[item],[pon,{ports:[ports[1]]}],()=>0);
+  assert.equal(source.tick,null);
+  assert.deepEqual(store.read(item).ports.map(p=>p.activity),[false,false]);
   const monitor=monitorIndicators(()=>{},{add:()=>assert.fail('unexpected flash'),clear(){}},s=>{
     s.ingest(item,{supplies:[true],ports:[{bank:'PON',port:1,link:true,activity:true}]});
     return {};
@@ -185,4 +246,85 @@ test('PON lenses stay white without a timer or overlay, including alongside acti
   lamp.getColorAt(lamp.count-1,tint);
   assert.equal(tint.getHex(),0xffffff);
   monitor.clear();
+});
+
+test('UFiber terminals expose only the fitted GPON and uplink sockets',()=>{
+  for (const [type,pon,uplink] of [['olt4',4,1],['olt',8,2]]) {
+    const ports=connectionPorts({...newRack('Lab'),items:[{type,u:1}]});
+    for (const [bank,count] of [['PON',pon],['SFP+',uplink],['MGMT',1],['C14',1]]) {
+      assert.deepEqual(ports.filter(p=>p.end.bank===bank).map(p=>p.end.port),
+        Array.from({length:count},(_,i)=>i+1),type+' '+bank);
+    }
+  }
+});
+
+test('an Ethernet feed-through joins matching sides, lights both jacks and clears on unplug',()=>{
+  const sw={type:'crs354',u:44,deviceId:'s'},panel={type:'coupler',u:45,deviceId:'c'};
+  const olt={type:'olt',u:35,deviceId:'o'};
+  const rack={...newRack(),style:'two-post',width:500,depth:560,units:45,items:[sw,panel,olt]};
+  const ports=connectionPorts(rack);
+  const jacks=ports.filter(p=>p.end.bank==='RJ45');
+  assert.equal(jacks.length,48);
+  assert.equal(jacks[31].label,'ether32');
+  assert.ok(jacks[31].point[1]>jacks[30].point[1]);
+  const lead=(a,b)=>({type:'ethernet',length:5000,diameter:6,jacket:'#22995a',ends:[a,b]});
+  rack.cables=[
+    lead(jacks[31].end,{device:'c',bank:'front',port:16}),
+    {...lead({device:'o',bank:'MGMT',port:1},{device:'c',bank:'rear',port:16}),managerSide:'right'}
+  ];
+  const racks=new Map([['rack',rack]]),room={...newRoom(),places:[
+    {id:'rack',x:0,z:0,turn:0},{manager:true,width:200,depth:300,height:2134,x:500,z:130,turn:0}
+  ]};
+  const links=roomRoutes(room,racks);
+  assert.match(links[0].through,/MGMT/);
+  assert.match(links[1].through,/ether32/);
+  assert.equal(links[1].via,'Right manager · rear opening');
+  assert.ok(links[1].points.some(([x,,z])=>Math.abs(x-552)<1 && z===130));
+  assert.deepEqual(rackRoutes('rack',racks,[room]).map(l=>l.through),links.map(l=>l.through));
+  const store=deviceStore();
+  assert.equal(simulatedDevices(store,rack.items,links).tick,null);
+  assert.equal(store.read(sw).ports[0].port,32);
+  assert.equal(store.read(olt).ports[0].bank,'MGMT');
+  rack.cables[1].ends[1].port=15;
+  const broken=roomRoutes(room,racks);
+  assert.ok(broken.every(l=>!l.through));
+  simulatedDevices(store,rack.items,broken);
+  assert.deepEqual(store.read(sw).ports,[]);
+  assert.deepEqual(store.read(olt).ports,[]);
+});
+
+test('UFiber uplinks show speed without flashing or lighting spare ports',()=>{
+  for (const type of ['olt','olt4']) {
+    const item={type},object=new Group(),store=deviceStore();
+    const monitor=monitorIndicators(()=>{},{
+      add:()=>assert.fail('unexpected uplink flash'),clear(){}
+    },target=>{
+      const close=store.subscribe((key,state)=>target.ingest(key,state));
+      return {close};
+    });
+    monitor.add(object,item);
+    monitor.start([]);
+    const [mesh]=object.children;
+    const port={type:'fibre',item,end:{bank:'SFP+',port:type==='olt'?2:1}};
+    function check(expected) {
+      assert.equal(mesh.count,1);
+      const tint=new Color();
+      mesh.getColorAt(0,tint);
+      assert.equal(tint.getHex(),expected);
+    }
+    for (const [bank,speed,colour] of [['SFP+',10000,0xffffff],['SFP',1000,0x74ed8e]]) {
+      const peer={type:'fibre',item:{type:'switch'},end:{bank,port:1}};
+      const source=simulatedDevices(store,[item],[{ports:[peer,port]}],()=>0);
+      assert.equal(store.read(item).ports[0].speedMbps,speed);
+      check(colour);
+      assert.equal(source.tick,null);
+    }
+    const state=store.read(item);
+    store.ingest(item,{...state,ports:[{...state.ports[0],speedMbps:10000,activity:true}]});
+    check(0xffffff);
+    store.ingest(item,{...state,ports:[{...state.ports[0],link:false}]});
+    assert.equal(mesh.count,0);
+    monitor.clear();
+    mesh.dispose();
+  }
 });

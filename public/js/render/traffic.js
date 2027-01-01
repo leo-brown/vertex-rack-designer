@@ -1,6 +1,6 @@
 import {Vector3,Raycaster} from '../../vendor/three.module.js';
 
-// Project a tiny amber lens over the steady WebGL image. Only opacity
+// Project a tiny activity lens over the steady WebGL image. Only opacity
 // changes on a blink, even in a room containing millions of triangles.
 function flash(shape) {
   const node=document.createElement('span');
@@ -80,8 +80,13 @@ export function trafficLayer(canvas,camera,subjects) {
   return {
     project,
     visible:()=>visible && !motion.matches && !document.hidden && canvas.clientWidth>0,
-    add(mesh,lens) {
+    add(mesh,lens,tint) {
       const node=flash(lens.shape);
+      // A shared link/activity lens pulses in its negotiated speed colour.
+      if (tint) {
+        node.classList.add('combined');
+        node.style.color=tint.getStyle();
+      }
       node.hidden=true;
       canvas.after(node);
       lights.set(node,{mesh,lens});

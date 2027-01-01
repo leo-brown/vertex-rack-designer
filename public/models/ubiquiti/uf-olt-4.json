@@ -1,0 +1,52 @@
+{
+  "brand": "Ubiquiti",
+  "model": "UF-OLT-4",
+  "name": "UFiber OLT4",
+  "type": "GPON terminal",
+  "width": 299.8,
+  "depth": 289,
+  "height": 42.5,
+  "iecInlet": "C14",
+  "sockets": [-79.5],
+  "socketY": -4,
+  "source": "https://eu.store.ui.com/eu/en/category/all-fiber/products/uf-olt-4",
+  "units": 1,
+  "status": {
+    "default": "blue",
+    "modes": {"off": "Off", "blue": "Blue · Registered", "flashing": "Flashing blue", "white": "White"},
+    "name": "OLT status LED",
+    "x": -137,
+    "y": 0
+  },
+  "geometry": {
+    "kind": "network",
+    "body": "#383c42",
+    "face": "#303236",
+    "ink": "#e2e5ed",
+    "cover": "slotted",
+    "ports": [
+      {"kind": "stack", "interface": "PON", "x": [18, 46], "y": 7, "width": 14, "lights": false},
+      {"kind": "optic", "interface": "SFP+", "x": [82], "y": 0, "width": 14, "lights": false},
+      {"kind": "RJ45", "interface": "console", "x": [124], "y": 7, "width": 15, "labels": ["CONSOLE"], "labelY": 18},
+      {"kind": "RJ45", "interface": "MGMT", "x": [124], "y": -7, "width": 15, "labels": ["MGMT"], "labelY": 18}
+    ],
+    "indicators": [
+      {"bank": "PON", "activity": false, "colour": "#ffffff", "x": -67, "count": 4, "spacing": 7},
+      {"bank": "SFP+", "activity": false, "colour": "#ffffff", "speedColours": {"1000": "#74ed8e"}, "x": -23, "count": 1, "spacing": 7}
+    ],
+    "labels": [
+      ["UFiber", -105, 0, 8, true],
+      ["PON", -56.5, -5, 2.8, true],
+      ["SFP+", -23, -5, 2.8, true],
+      ["GPON", 32, 18, 3],
+      ["SFP+", 82, 11, 3]
+    ],
+    "rear": {
+      "fans": "round",
+      "centres": [113, 67, 21],
+      "grille": "#888f96",
+      "supply": "diagonal-handle",
+      "labelY": 13
+    }
+  }
+}

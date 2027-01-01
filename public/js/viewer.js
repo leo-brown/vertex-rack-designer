@@ -1,3 +1,4 @@
+import {fibreTable,isFibreView} from './fibre-table.js';
 import {visibleTypes,showCableControl} from './cable-filter.js';
 import {$,pressed,setupFullscreen} from './ui.js';
 import {graphics} from './render/graphics.js';
@@ -60,14 +61,12 @@ function showDesign({racks,rackIds,rooms}) {
   const fullRoom=setupFullscreen(stage,$('room-fullscreen'),()=>{});
   setupFullscreen(main.querySelector('.workspace'),$('fullscreen'),()=>{});
   let roomScene,rackScene,active,mode='orbit',selected=-1;
+  const fibres=fibreTable();
   const links=room?roomRoutes(room,map):[];
-  const trace=cableInspector(stage,link=>{
-    roomScene?.highlight(link);
-    $('plan').querySelectorAll('.cable-route').forEach(el=>el.classList.toggle('traced',links[el.dataset.index]===link));
-  });
+  const trace=cableInspector(stage,link=>roomScene?.highlight(link));
   const localTrace=cableInspector(main.querySelector('.workspace'),link=>rackScene.highlight(link));
-  const plan=floorPlan({room:()=>room,map:()=>map,selection:()=>selected,links:()=>links,
-    active:()=>!active && mode==='plan',runway:{visible:true},select,openProject:openRack,trace});
+  const plan=floorPlan({room:()=>room,map:()=>map,selection:()=>selected,
+    active:()=>!active && mode==='plan',runway:{visible:true},select,openProject:openRack});
   // Highlight a placement without offering a move handle.
   function select(index) {
     selected=index;
@@ -76,9 +75,9 @@ function showDesign({racks,rackIds,rooms}) {
   }
   // Reuse the room scene across view switches.
   function overlays() {
+    if (mode==='plan') return plan.draw();
     const types=visibleTypes($('room-routes'),trace);
-    if (mode==='plan') plan.draw();
-    else roomScene?.options(pressed($('room-grid')),pressed($('room-labels')),true,types);
+    roomScene?.options(pressed($('room-grid')),pressed($('room-labels')),true,types);
   }
   for (const id of ['room-grid','room-labels','room-routes']) $(id).onclick=overlays;
   showCableControl($('room-routes'),links,racks);
@@ -97,6 +96,8 @@ function showDesign({racks,rackIds,rooms}) {
     $('floor').hidden=!flat;
     for (const b of document.querySelectorAll('[data-room]')) b.setAttribute('aria-pressed',b.dataset.room===mode);
     $('room-hint').textContent=flat?'Select a rack or bay to open it':'Double-click a rack or bay to open · Drag to orbit · Scroll to zoom';
+    if (isFibreView(mode)) return fibres.show(room,map,links,mode);
+    fibres.hide();
     if (flat) return plan.draw();
     try {
       const {roomView}=await graphics('room');

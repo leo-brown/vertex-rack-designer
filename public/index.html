@@ -82,6 +82,7 @@
     <aside class="left">
       <section>
         <div class="heading"><h2 id="rack-title">Rack settings</h2><button id="settings" class="link">Edit</button></div>
+        <p id="rack-details" hidden></p>
         <div class="summary" id="dimensions"></div>
         <div class="dimensions"><span>Rack style</span><strong id="rack-style"></strong></div>
         <div class="dimensions"><span id="spacing-label">Rail spacing</span><strong id="spacing"></strong></div>
@@ -120,6 +121,7 @@
         <div class="modes overlays" role="group" aria-label="Show or hide">
           <button id="grid" data-icon="grid" data-toggle aria-pressed="true">Grid</button>
           <button id="rack-labels" data-icon="labels" data-toggle aria-pressed="true">Labels</button>
+          <button id="rack-lights" data-icon="lights" data-toggle aria-pressed="true">Lights</button>
           <button id="rack-routes" data-icon="cables" data-toggle aria-pressed="true" hidden>Cables</button>
         </div>
         <div class="modes framing">
@@ -231,7 +233,51 @@
   </main>
   <section id="room-editor" hidden aria-label="Data room designer">
     <div class="workspace" id="room-stage">
-      <section id="room-sheet" class="sheet" aria-labelledby="table-title" hidden></section>
+      <section id="room-sheet" class="sheet room-report" aria-labelledby="table-title" hidden></section>
+      <section id="fibre-map" class="sheet room-report" aria-labelledby="fibre-title" hidden>
+        <div class="heading">
+          <h2 id="fibre-title">Cable Plan</h2>
+          <select id="fibre-picker" aria-label="Incoming cable"></select>
+          <input type="search" id="fibre-search" aria-label="Search fibre routes" placeholder="Find fibre, site, street or port…">
+          <select id="fibre-status" aria-label="Filter by route status">
+            <option value="">All fibres</option><option>Routed</option><option>Unpatched</option>
+            <option>Partial</option><option>Broken</option>
+          </select>
+        </div>
+        <div id="metro" hidden>
+          <div class="heading">
+            <small id="metro-count" role="status"></small>
+            <div class="actions">
+              <button id="metro-fit" title="Fit whole diagram">Fit map</button>
+              <button id="metro-minus" aria-label="Zoom out">−</button>
+              <button id="metro-reset" title="Reset map zoom">100%</button>
+              <button id="metro-plus" aria-label="Zoom in">+</button>
+            </div>
+          </div>
+          <div id="metro-scroll" tabindex="0" aria-label="Fibre map">
+            <div id="metro-drawing"></div>
+            <div id="metro-other"></div>
+          </div>
+          <div id="metro-inspector">
+            <div id="metro-detail" role="status"></div>
+            <button id="metro-plan" hidden>View in Cable Plan</button>
+            <button id="metro-clear" aria-label="Clear selection" hidden>×</button>
+          </div>
+        </div>
+        <div class="fibre-layout">
+          <nav aria-label="Incoming cables"><h3>Incoming cables</h3><div id="fibre-cables"></div></nav>
+          <div class="fibre-results">
+            <div class="heading"><strong id="fibre-name"></strong><small id="fibre-count" role="status"></small></div>
+            <div class="sheet-scroll" tabindex="0" aria-label="Fibre routes">
+              <table aria-label="Incoming fibres and destinations">
+                <thead><tr><th>Fibre</th><th>Node</th><th>Incoming</th><th>Outgoing</th><th>Strand</th><th>Rack</th><th>Module</th><th>Socket</th><th>Destination</th><th>Port</th></tr></thead>
+                <tbody id="fibre-rows"></tbody>
+              </table>
+              <p id="fibre-empty"></p>
+            </div>
+          </div>
+        </div>
+      </section>
       <canvas id="room-scene" aria-label="3D room. Orbit, zoom or select a rack or cable."></canvas>
       <div id="floor" hidden><div id="plan"></div></div>
       <div class="toolbar">
@@ -239,11 +285,14 @@
           <button data-room="orbit" data-icon="iso">3D</button>
           <button data-room="aisle">Aisle</button>
           <button data-room="plan">Plan</button>
+          <button data-room="fibres">Cable Plan</button>
+          <button data-room="metro">Fibre Map</button>
           <button data-room="connections" id="room-schedule">Connections</button>
         </div>
         <div class="modes overlays" role="group" aria-label="Show or hide">
           <button id="room-grid" data-icon="grid" data-toggle aria-pressed="true">Grid</button>
           <button id="room-labels" data-icon="labels" data-toggle aria-pressed="true">Labels</button>
+          <button id="room-lights" data-icon="lights" data-toggle aria-pressed="true">Lights</button>
           <button id="room-routes" data-icon="cables" data-toggle aria-pressed="true" hidden>Cables</button>
         </div>
         <div class="modes framing">
@@ -315,6 +364,7 @@
               <label>From far wall (mm)<input id="pos-z" type="number" min="0" required></label>
             </div>
             <label>Front faces<select id="facing"></select></label>
+            <label hidden><input type="checkbox" id="floor-port"> 150 mm floor opening for 16 A feeds</label>
             <div class="actions"><button type="button" id="unplace" class="danger">Remove</button><button class="primary">Apply</button></div>
           </details>
           <button id="managers" type="button">Cable managers for this row</button>
@@ -341,7 +391,8 @@
         <div id="tray-fibres"></div>
       </section>
       <section class="tray-details">
-        <div class="heading"><h2 id="fibre-title"></h2><span id="fibre-termination"></span></div>
+        <div class="heading"><h2 id="tray-fibre-title"></h2><span id="fibre-termination"></span></div>
+        <div id="tray-destination" hidden></div>
         <p id="fibre-connection"></p>
         <div class="actions">
           <button class="primary" type="button" id="fibre-connect">Connect</button>
@@ -396,7 +447,7 @@
         <input type="search" id="table-search" aria-label="Search connections" placeholder="Find rack, device, tray or port…">
         <select id="table-type" aria-label="Filter cables">
           <option value="">All cables</option><option value="fibre">Fibre</option>
-          <option value="bundle">24F bundles</option><option value="ethernet">Ethernet</option><option value="power">IEC power</option>
+          <option value="bundle">24F bundles</option><option value="ethernet">Ethernet</option><option value="aoc">25G AOC</option><option value="dac10">10G DAC</option><option value="dac">40G DAC</option><option value="breakout">4 × 10G breakout DAC</option><option value="power">IEC power</option>
         </select>
         <span id="table-count"></span>
       </div>
@@ -414,7 +465,8 @@
     <form id="connection-form">
       <h2 id="cable-heading"></h2>
       <div class="fields">
-        <label>Cable type<select id="cable-type"><option value="fibre">Fibre</option><option value="ethernet">Ethernet · RJ45</option><option value="power">IEC power</option><option value="bundle">24F bundle · bare splices</option></select></label>
+        <label>Cable type<select id="cable-type"><option value="fibre">Fibre</option><option value="ethernet">Ethernet · RJ45</option><option value="aoc">25G AOC · SFP28 ↔ SFP28</option><option value="dac10">10G DAC · SFP+ ↔ SFP+</option><option value="dac">40G DAC · QSFP+ ↔ QSFP+</option><option value="breakout">40G breakout DAC · QSFP+ → 4 × SFP+</option><option value="power">IEC power</option><option value="bundle">24F bundle · bare splices</option></select></label>
+        <label hidden>Connector style<select id="aoc-tabs"><option value="yes">With pull tabs</option><option value="no">Without pull tabs</option></select></label>
         <label hidden>Lead (male → female)<select id="power-lead"></select></label>
         <label>Fibre count<select id="cable-mode"><option value="duplex">Duplex</option><option value="simplex">Simplex</option></select></label>
       </div>
@@ -434,6 +486,14 @@
           <label>Connector / polish<select id="end-b"></select></label>
         </div>
       </fieldset>
+      <label hidden>Power route
+        <select id="power-route">
+          <option value="">Automatic</option>
+          <option value="between">Between racks</option>
+          <option value="overhead">Overhead</option>
+          <option value="underfloor">Underfloor</option>
+        </select>
+      </label>
       <label hidden>Routing (facing the rack)
         <select id="cable-manager">
           <option value="">Automatic</option><option value="left">Left manager</option><option value="right">Right manager</option>
@@ -476,7 +536,11 @@
   <dialog id="dialog">
     <form id="configure">
       <h2 id="title"></h2>
-      <label>Rack name<input name="name" required maxlength="80"></label>
+      <div class="fields">
+        <label>Rack name<input name="name" required maxlength="80"></label>
+        <label>Rack ID<input name="assetId" maxlength="80" placeholder="Optional" spellcheck="false"></label>
+      </div>
+      <label>Location<input name="location" maxlength="160" placeholder="Site, floor, suite and position"></label>
       <fieldset class="styles">
         <legend>Rack style</legend>
         <label>
@@ -572,6 +636,11 @@
         <h1 id="label-heading">Settings</h1>
         <button type="button" id="label-close">Close</button>
       </div>
+      <details id="view-settings">
+        <summary>Advanced 3D settings</summary>
+        <label class="label-check"><input id="rack-shadows" type="checkbox" data-icon="shadows" checked> Contact shadows</label>
+        <small>Applies immediately to all rooms and racks in this browser. Turn off to reduce graphics load.</small>
+      </details>
       <div class="label-layout">
         <div class="label-options">
           <h2>Cable labels</h2>

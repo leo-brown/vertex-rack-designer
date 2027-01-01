@@ -2,7 +2,7 @@ import * as T from '../../vendor/three.module.js';
 import {connectionPorts,isSocket} from '../core/ports.js';
 
 // Socket rims in mm. The same IEC profile can be fitted sideways.
-const sizes={C13:[26,21],C14:[32,25],C19:[35,27],C20:[35,27]};
+const sizes={'32A':[55,55],C13:[26,21],C14:[32,25],C19:[35,27],C20:[35,27]};
 const plane=new T.PlaneGeometry();
 const ring=new T.RingGeometry(.80,1,4,1,Math.PI/4).scale(Math.SQRT1_2,Math.SQRT1_2,1);
 const colours={selected:0x1263ff,compatible:0x00d6a0,hover:0xffb020};
@@ -15,7 +15,8 @@ function size(port) {
   if (port.type==='power') return sizes[port.end.bank];
   // Couplers and rear LAN ports have no catalogue cage width.
   if (port.type==='ethernet') return [port.width??14,13];
-  return port.end.bank==='panel'?[6.4,8]:[port.width+1,11];
+  if (port.end.bank==='panel') return port.fixed?.startsWith('SC/')?[11,10]:[6.4,8];
+  return [port.width+1,11];
 }
 
 // Room equipment is batched by material, so a triangle has no reliable device
@@ -24,7 +25,8 @@ export function socketTarget(port,frame,point=port.point) {
   const [w,h]=size(port);
   const target=new T.Mesh(plane,material);
   target.position.set(...point);
-  target.rotation.y=port.lateral?port.sign*Math.PI/2:port.sign<0?Math.PI:0;
+  if (port.down) target.rotation.x=Math.PI/2;
+  else target.rotation.y=port.lateral?port.sign*Math.PI/2:port.sign<0?Math.PI:0;
   // Network endpoints measure from the faceplate, behind the cage rim.
   if (port.width && port.type!=='power') target.translateZ(4);
   target.scale.set(port.vertical?h:w,port.vertical?w:h,1);
@@ -86,7 +88,7 @@ export function portPicking(canvas,scene,camera,orbit,controller,render,obstacle
 
   // Group the hit planes by mounted item so a ray that misses the chassis
   // skips every port in it. Room transforms include handed ODF bays.
-  function add(rack,id,frame,owners) {
+  function add(rack,id,frame,owners,groupOwner) {
     dirty=true;
     frame?.updateWorldMatrix(true,false);
     const devices=new Map();
@@ -101,7 +103,7 @@ export function portPicking(canvas,scene,camera,orbit,controller,render,obstacle
     // Both ends of a loose cord refer to the same logical input.
     function register(port,point,loose=false) {
       if (!devices.has(port.item)) {
-        const group={bounds:new T.Box3(),targets:[],owner:owners?.get(port.item)};
+        const group={bounds:new T.Box3(),targets:[],owner:owners?.get(port.item)??groupOwner};
         groups.push(group);
         devices.set(port.item,group);
       }
@@ -133,7 +135,10 @@ export function portPicking(canvas,scene,camera,orbit,controller,render,obstacle
     blockerRay.near=ray.near;
     blockerRay.far=hit.distance-9;
     const blocked=blockerRay.intersectObjects(obstacles(blockerRay.ray),true)
-      .some(part=>part.object.visible && part.distance<blockerRay.far);
+      .some(part=>{
+        for (let obj=part.object;obj;obj=obj.parent) if (!obj.visible) return false;
+        return part.distance<blockerRay.far;
+      });
     if (!blocked) return hit.object.userData.port;
   }
 

@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {sceneDetail,intersecting} from '../public/js/render/detail.js';
-import {Matrix4,Group,PerspectiveCamera,OrthographicCamera,Vector3,Ray} from '../public/vendor/three.module.js';
+import {Scene,Mesh,MeshBasicMaterial,CanvasTexture,Matrix4,Group,PerspectiveCamera,OrthographicCamera,Vector3,Ray} from '../public/vendor/three.module.js';
 import {newRack,mountingPlane,centreY} from '../public/js/core/rack.js';
-import {equipment} from '../public/js/render/models.js';
+import {equipment,routerNameplate,disposeEquipmentPart} from '../public/js/render/models.js';
 import {roomEquipment,bindRoomPicking} from '../public/js/render/room-view.js';
+import {callouts} from '../public/js/render/callouts.js';
+import {lightScene} from '../public/js/render/lighting.js';
+import {roomSurfaces} from '../public/js/render/room-surfaces.js';
 import {scheduleRender} from '../public/js/render/graphics.js';
 
 test('multiple changes draw the latest state once per animation frame',t=>{
@@ -58,7 +61,7 @@ test('room batches keep every device transform without modifying the shared mode
 
 test('a double-click must hit the same physical tray twice',()=>{
   const canvas=new EventTarget(),opened=[];
-  bindRoomPicking(canvas,e=>e.hit,()=>{},(id,tray)=>opened.push({id,tray}));
+  bindRoomPicking(canvas,e=>e.hit,()=>{},(id,tray)=>opened.push({id,tray}),()=>-1);
   const item={};
   function double(slots) {
     for (const slot of slots) {
@@ -77,7 +80,7 @@ test('a double-click must hit the same physical tray twice',()=>{
 
 test('3D double-click opens only two matching rack picks and ignores orbit drags',()=>{
   const canvas=new EventTarget(),selected=[],opened=[];
-  bindRoomPicking(canvas,e=>e.hit,i=>selected.push(i),id=>opened.push(id));
+  bindRoomPicking(canvas,e=>e.hit,i=>selected.push(i),id=>opened.push(id),()=>selected.at(-1)??-1);
   // Simulate a pointer gesture with optional travel before release.
   function click(hit,dx=0) {
     const pointer={pointerId:1,button:0,isPrimary:true,clientX:0,clientY:0};
@@ -91,6 +94,7 @@ test('3D double-click opens only two matching rack picks and ignores orbit drags
   assert.deepEqual(selected,[0]);
   assert.deepEqual(opened,[]);
   click(rack);
+  assert.deepEqual(selected,[0,-1]);
   double();
   assert.deepEqual(opened,['demo']);
   click(rack); click(other); double();
@@ -98,7 +102,7 @@ test('3D double-click opens only two matching rack picks and ignores orbit drags
   click(rack); click(undefined); double();
   click(rack); click(rack,30); double();
   assert.deepEqual(opened,['demo']);
-  assert.deepEqual(selected,[0,0,0,1,2,2,0,0]);
+  assert.deepEqual(selected,[0,-1,0,1,2,-1,0,-1]);
 });
 
 test('overview rendering preserves full detail for inspection, picking and wireframe',()=>{
@@ -145,4 +149,146 @@ test('ray filtering includes hidden equipment and uses new bounds after a move',
   const moved=second.clone();
   moved.position.x=0;
   assert.equal(intersecting([moved],ray).length,0);
+});
+
+test('room and rack lighting is reversible without adding lamps or affecting other views',()=>{
+  const scenes=[new Scene(),new Scene()];
+  const modes=scenes.map((scene,i)=>lightScene(scene,i?'rack':'room'));
+  const snapshot=scene=>scene.children.map(lamp=>[lamp.uuid,lamp.intensity,lamp.color.getHex(),lamp.groundColor?.getHex()]);
+  const day=scenes.map(snapshot);
+  for (const [i,setDark] of modes.entries()) {
+    setDark(true);
+    assert.equal(scenes[i].userData.dark,true);
+    for (const [n,[id,intensity,colour]] of snapshot(scenes[i]).entries()) {
+      assert.equal(id,day[i][n][0]);
+      assert.ok(intensity>0 && intensity<day[i][n][1]);
+      assert.notEqual(colour,day[i][n][2]);
+    }
+    assert.deepEqual(snapshot(scenes[1-i]),day[1-i]);
+    setDark(false);
+    assert.deepEqual(snapshot(scenes[i]),day[i]);
+  }
+});
+
+test('room lighting and ceiling edits reuse surfaces and only a footprint change replaces the grid',()=>{
+  const {group,grid,layout,lighting}=roomSurfaces();
+  const room={width:6000,height:3000,depth:4000};
+  layout(room);
+  lighting(false);
+  const [floor,...walls]=group.children.filter(m=>m.isMesh);
+  const day=walls[0].material;
+  const initial=grid.geometry;
+  let released=0;
+  initial.addEventListener('dispose',()=>released++);
+  lighting(true);
+  layout({...room,height:3300});
+  assert.equal(grid.geometry,initial);
+  assert.equal(floor.material.uniforms.dark.value,true);
+  assert.ok(walls.every(w=>w.material!==day && w.scale.y===3300));
+  assert.equal(released,0);
+  lighting(false);
+  layout({...room,width:5500});
+  assert.equal(floor.material.uniforms.dark.value,false);
+  assert.deepEqual(floor.scale.toArray(),[5500,4,4000]);
+  assert.ok(walls.every(w=>w.material===day));
+  assert.equal(released,1);
+  assert.notEqual(grid.geometry,initial);
+});
+
+test('night ink is confined to printed panels and is restored even after a failed draw',()=>{
+  const scene=new Scene(),camera=new PerspectiveCamera();
+  const ink=new MeshBasicMaterial({map:new CanvasTexture({})});
+  const lamp=new MeshBasicMaterial({color:0x009dff});
+  scene.add(new Mesh(undefined,ink),new Mesh(undefined,ink),new Mesh(undefined,lamp));
+  const original=ink.color;
+  const draw=sceneDetail(scene);
+  scene.userData.dark=true;
+  const renderer={domElement:{height:500},render(){
+    assert.ok(ink.color.r<original.r);
+    assert.equal(lamp.color.getHex(),0x009dff);
+    throw Error('interrupted');
+  }};
+  assert.throws(()=>draw(renderer,scene,camera),/interrupted/);
+  assert.equal(ink.color,original);
+});
+
+test('overlapping bay names get distinct hit boxes that clear when labels are hidden',t=>{
+  const camera=new PerspectiveCamera(45,1,1,1000);
+  camera.position.z=100;
+  camera.updateMatrixWorld();
+  const drawn=new Map();
+  const ctx={
+    setTransform(){},clearRect(){},beginPath(){},roundRect(){},fill(){},stroke(){},moveTo(){},lineTo(){},
+    measureText(text){return {width:text.length*7};},
+    fillText(text,x,y){drawn.set(text,[x,y]);}
+  };
+  const layer={setAttribute(){},getContext:()=>ctx};
+  const canvas={clientWidth:360,clientHeight:400,after(){},parentElement:{querySelector:()=>null}};
+  for (const [key,value] of Object.entries({document:{createElement:()=>layer},devicePixelRatio:2})) {
+    const prior=Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{value,configurable:true});
+    t.after(()=>{if (prior) Object.defineProperty(globalThis,key,prior); else delete globalThis[key];});
+  }
+  const {draw,pick}=callouts(canvas,camera);
+  const tags=['Incoming','Outgoing'].map((text,id)=>({id,index:0,text,position:new Vector3()}));
+  draw([],true,0,tags,true);
+  assert.equal(drawn.size,2);
+  for (const tag of tags) assert.equal(pick(...drawn.get(tag.text)),tag);
+  assert.equal(pick(125,200),undefined);
+  draw([],false,0,tags);
+  assert.equal(pick(...drawn.get('Outgoing')),undefined);
+});
+
+test('clicking a preselected rack clears it while cable picks preserve selection',()=>{
+  const canvas=new EventTarget();
+  let selected=3;
+  bindRoomPicking(canvas,e=>e.hit,index=>{selected=index;},()=>{},()=>selected);
+  function click(index,traced=false) {
+    const event={pointerId:1,button:0,isPrimary:true,clientX:0,clientY:0,hit:{index,traced}};
+    for (const type of ['pointerdown','pointerup']) canvas.dispatchEvent(Object.assign(new Event(type),event));
+  }
+  click(3,true);
+  assert.equal(selected,3);
+  click(3);
+  assert.equal(selected,-1);
+  click(0);
+  assert.equal(selected,0);
+  click(2);
+  assert.equal(selected,2);
+  click(2);
+  assert.equal(selected,-1);
+});
+
+test('router tape belongs to the named chassis and respects each clear faceplate span',t=>{
+  const previous=globalThis.document;
+  t.after(()=>{ if (previous) globalThis.document=previous; else delete globalThis.document; });
+  globalThis.document={createElement:()=>{
+    const lines=[];
+    return {lines,getContext:()=>({fillRect(){},measureText:text=>({width:text.length*40}),
+      fillText:text=>lines.push(text)})};
+  }};
+  const group=new Group();
+  routerNameplate(group,{type:'router'});
+  routerNameplate(group,{type:'olt',label:'other'});
+  assert.equal(group.children.length,0);
+  for (const [type,label,left,right] of [
+    ['router','border-X',27,159],['router','bng-X1',27,159],['ccr2004','mgmt-Y',45,178],
+    ['ccr2004Fibre','core1-kemptown',98,170],['rb3011','routerboard',66,147],
+    ['switch','switch-Y1-2',73,152],['crs518','switch-X2',89,176],
+    ['udmPro','Brighton Fibre Office',-181,-77]
+  ]) {
+    routerNameplate(group,{type,label});
+    const plate=group.children.at(-1);
+    assert.equal(plate.position.x,(left+right)/2);
+    assert.equal(plate.geometry.parameters.width,(right-left)*.4);
+    assert.equal(plate.material.map.image.lines.join('').replaceAll(' ',''),label.replaceAll(' ',''));
+  }
+  assert.equal(group.children.length,8);
+  assert.deepEqual(group.children[0].material.map.image.lines,['border-X']);
+  let released=0;
+  const first=group.children[0];
+  for (const part of [first.geometry,first.material,first.material.map])
+    part.addEventListener('dispose',()=>released++);
+  group.traverse(disposeEquipmentPart);
+  assert.equal(released,3);
 });

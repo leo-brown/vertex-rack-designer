@@ -58,7 +58,7 @@ export function bindTable(context,edit,description) {
     function status() {
       const dirty=changes.size>0;
       feedback.textContent=dirty?quantity(changes.size,'change')+' pending. Save or discard before opening another cable.':
-        'Edit jacket, diameter and length here. Use Edit to change ports.';
+        'Edit jacket, diameter and length here. Use Edit to change ports or routing.';
       save.disabled=!dirty;
       close.textContent=dirty?'Discard':room?'Back to room':'Close';
       for (const action of actions) action.disabled=dirty;
@@ -85,7 +85,7 @@ export function bindTable(context,edit,description) {
       for (const p of ports) {
         const cell=row.insertCell();
         const title=document.createElement('strong');
-        title.textContent=p?(localName||displayName(racks.get(p.end.rack)))+' · '+p.device:'Disconnected';
+        title.textContent=p?(localName||p.rackName||displayName(racks.get(p.end.rack)))+' · '+p.device:'Disconnected';
         cell.append(title,' ');
         const tag=p?.tag;
         if (tag) {
@@ -98,6 +98,16 @@ export function bindTable(context,edit,description) {
       }
       const kind=row.insertCell();
       kind.textContent=description(cable,link.ports);
+      if (link.feed) {
+        const note=document.createElement('small');
+        note.textContent=link.feed.name;
+        kind.append(note);
+      }
+      if (link.through) {
+        const note=document.createElement('small');
+        note.textContent='Through coupler to '+link.through;
+        kind.append(note);
+      }
       for (const s of link.splices??[]) {
         const note=document.createElement('small');
         note.textContent='Via '+s.title;
@@ -130,7 +140,7 @@ export function bindTable(context,edit,description) {
       const trace=button('Trace',()=>{closeTable();inspect(link);});
       tools.append(trace);
       actions.push(trace);
-      if (editable || (room && spec.type==='fibre')) {
+      if (editable || (room && ['fibre','ethernet','aoc','dac10','dac','breakout'].includes(spec.type))) {
         const change=button('Edit',()=>editable?edit(cable):context.editLocal(link));
         tools.append(change);
         actions.push(change);
@@ -144,6 +154,11 @@ export function bindTable(context,edit,description) {
         route.classList.toggle('short',!!link.error||remaining<0);
         route.textContent=link.error || (link.used/1000).toFixed(2)+' m';
         if (!link.error && Number.isFinite(remaining)) {
+          if (link.room && spec.type==='power' && link.via) {
+            const via=document.createElement('small');
+            via.textContent=link.via;
+            route.append(via);
+          }
           const spare=document.createElement('small');
           spare.textContent=Math.abs(remaining).toFixed(2)+(remaining<0?' m short':' m spare');
           route.append(spare);

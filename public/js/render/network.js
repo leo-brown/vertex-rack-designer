@@ -48,7 +48,7 @@ function portBank({box,disk},bank,markings) {
     if (number) markings.push([number,x,y>0 ? labelY : -labelY,bank.font??3.4]);
   }
   for (const [i,x] of bank.x.entries()) {
-    const n=i*2+1;
+    const n=i*2+(bank.first??1);
     switch (kind) {
       case 'RJ45':
       case 'optic':
@@ -56,15 +56,15 @@ function portBank({box,disk},bank,markings) {
         break;
       case 'stack': {
         const below=bank.numbering==='below';
-        cage(x,-y,width,below?0:n);
-        cage(x,y,width,below?bank.topLabel:n+1);
+        cage(x,-y,width,below?0:bank.topFirst?n+1:n);
+        cage(x,y,width,below?bank.topLabel:bank.topFirst?n:n+1);
         if (below) markings.push([String(n),x-3.6,-15.5,2.6],[String(n+1),x+3.6,-15.5,2.6]);
         break;
       }
       case 'RJ45-pair':
         cage(x,y,width,n,'RJ45');
         cage(x,-y,width,n+1,'RJ45');
-        for (const dy of [-12,12]) disk(x+6,dy,3.9,0.8,0.5,0xc7b747);
+        if (!bank.linkLight) for (const dy of [-12,12]) disk(x+6,dy,3.9,0.8,0.5,0xc7b747);
         break;
       case 'QSFP28':
         cage(x,y,width);
@@ -145,7 +145,18 @@ function front(b,device) {
   const {box,disk,group}=b;
   const {ports,ink,usb,indicators,ledColumn,reset,rules}=device.geometry;
   const markings=[];
-  for (const bank of ports) portBank(b,bank,markings);
+  // Recorders have rear network cages and a bank of removable disks up front.
+  const panel=device.geometry.rearPorts?{
+    box:(x,y,z,...args)=>box(x,y,-device.depth-z,...args),
+    disk:(x,y,z,...args)=>disk(x,y,-device.depth-z,...args)
+  }:b;
+  for (const bank of ports) portBank(panel,bank,markings);
+  for (const {x,width} of device.geometry.driveBays??[]) {
+    box(x,0,1,width,35,2,black);
+    box(x,0,2,width-2,33,2,0xb4bac2);
+    box(x+width/2-7,0,3.2,5,25,1,dark);
+    box(x-width/2+6,11,3.2,5,1.3,1,0x3bafff);
+  }
   vents(box,device.geometry.vents);
   const {ventBands,display,lights}=device.geometry;
   for (const {x,y,count,pitch} of ventBands??[]) {
@@ -217,7 +228,12 @@ function front(b,device) {
       for (const [name,x,y,size] of device.geometry.verticalLabels) text(name,y,-x,size);
       ctx.restore();
     }
-    if (display) trafficScreen(ctx,text,display);
+    if (display?.icon) {
+      const {x,y,width,height,icon}=display;
+      ctx.fillStyle='#102133';
+      ctx.fillRect(x-width/2,-y-height/2,width,height);
+      text(icon,x,y,height*.6,true,'#52c7ff');
+    } else if (display) trafficScreen(ctx,text,display);
     ctx.fillStyle=device.geometry.ruleColor??'#bcc2ca';
     for (const rule of rules ?? []) ctx.fillRect(...rule);
   },48,device.geometry.labelDensity);
@@ -372,11 +388,15 @@ function rear(b,device) {
 // Combine the enclosure and both faces into one device.
 export function network(b,device) {
   const {body:color,face,cover}=device.geometry;
+  // Narrow chassis use extension plates between the body and the standard rack ears.
+  const halfWidth=device.width/2;
+  const extension=220.7-halfWidth;
   b.box(0,0,-device.depth/2,device.width,device.height,device.depth,color);
   b.box(0,0,-1,device.width,device.height,2,face);
   for (const side of [-1,1]) {
     b.box(side*(device.width/2+0.4),0,-device.depth/2,0.8,device.height-3,device.depth-4,color);
-    for (const z of [-22, -device.depth+22]) b.box(side*204,device.height/2,z,4,1,4,metal);
+    if (extension>0) b.box(side*(halfWidth+extension/2),0,1,extension,device.height,2,face);
+    for (const z of [-22, -device.depth+22]) b.box(side*Math.min(204,halfWidth-17),device.height/2,z,4,1,4,metal);
     if (cover==='perforated') {
       for (let row=-1;row<=1;row++) for (let i=0;i<28;i++)
         b.box(side*222,4*row,-57-i*5+Math.abs(row)*2.5,0.5,2.8,2.8,dark);
@@ -384,7 +404,7 @@ export function network(b,device) {
       for (const z of [-40,-105,-170]) b.box(side*95,22.2,z,190,0.6,12,color);
     } else if (cover==='fasteners') {
       for(const z of [-9,-79,-199]) b.box(side*222,15,z,0.6,3,3,0x7e858e);
-    } else if (cover!=='plain') for (let i=0;i<24;i++) b.box(side*185,device.height/2+0.1,-28-i*4,22,0.3,1.9,dark);
+    } else if (cover!=='plain') for (let i=0;i<24;i++) b.box(side*Math.min(185,halfWidth-36),device.height/2+0.1,-28-i*4,22,0.3,1.9,dark);
   }
   ears(b,device.height,face,device.units);
   front(b,device);

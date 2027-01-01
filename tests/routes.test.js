@@ -6,8 +6,9 @@ import {distance} from '../public/js/core/cable-path.js';
 import {rackRoutes,roomRoutes,pathLength} from '../public/js/core/routes.js';
 import {newRack,readLayout,move,frameHeight,baseHeight,removeDevice} from '../public/js/core/rack.js';
 import {newRoom,roomFile,readRoom,checkRoom,fitManagers} from '../public/js/core/room.js';
-import {PerspectiveCamera,Raycaster,Vector3} from '../public/vendor/three.module.js';
-import {filterCables,cableMeshes,disposeCables,pickCable} from '../public/js/render/connections.js';
+import {Mesh,PerspectiveCamera,Raycaster,Vector3} from '../public/vendor/three.module.js';
+import {filterCables,cableMeshes,disposeCables,pickCable,lightCables,highlightCable} from '../public/js/render/connections.js';
+import {sceneDetail} from '../public/js/render/detail.js';
 import {labelAnchors} from '../public/js/render/callouts.js';
 
 // Two independently named projects with a fibre crossbar and both side arms.
@@ -201,6 +202,51 @@ test('local fibre runs through the chosen manager in the rack and every room ori
   }
 });
 
+test('LC plugs have separate raised, pickable clips and clearance on a 9 mm pitch',()=>{
+  for (const mode of ['simplex','duplex']) {
+    const link={cable:{type:'fibre',mode,ends:[]},points:[[0,0,49],[0,0,100]],
+      ports:[{point:[0,0,0],normal:[0,1],end:{bank:'panel'},termination:'LC/APC'}]};
+    const group=cableMeshes([link]);
+    group.updateMatrixWorld();
+    const camera=new PerspectiveCamera();
+    for (const x of mode==='simplex'?[0]:[-3.2,3.2]) {
+      const pick=(dx,y,z)=>pickCable(new Raycaster(new Vector3(x+dx,y,z),new Vector3(1,0,0)),group,camera,800,0,6);
+      // Approach from the side, stopping before reaching a neighbouring plug.
+      assert.equal(pick(-3,4.8,13),link);
+      assert.equal(pick(-3,3.6,13),undefined);
+      assert.equal(pick(-3,5.9,13),undefined);
+      assert.equal(pick(-3,-3.1,13),undefined);
+      const top=new Raycaster(new Vector3(x+2.6,8,10),new Vector3(0,-1,0));
+      assert.equal(pickCable(top,group,camera,800,0),undefined);
+    }
+    disposeCables(group);
+  }
+});
+
+test('SC bails mirror on stacked PON cages and leave clearance for the keyed plug',()=>{
+  const links=[false,true].map((inverted,i)=>{
+    const y=-14*i;
+    return {cable:{type:'fibre',mode:'simplex',ends:[]},points:[[0,y,49],[0,y,100]],
+      ports:[{point:[0,y,0],normal:[0,1],width:14,inverted,end:{bank:'PON'},termination:'SC/UPC'}]};
+  });
+  const group=cableMeshes(links);
+  group.updateMatrixWorld();
+  const camera=new PerspectiveCamera();
+  for (const [i,link] of links.entries()) {
+    const pick=(x,y,z)=>{
+      const point=new Vector3(x,-14*i+(i?-y:y),z);
+      return pickCable(new Raycaster(point,new Vector3(0,0,-1)),group,camera,800,0,1.6);
+    };
+    assert.equal(pick(0,5.15,18),link); // release grip
+    assert.equal(pick(6.5,1,18),link); // bent wire
+    assert.equal(pick(0,4.1,18),undefined); // free travel above the key
+    assert.equal(pick(0,3.75,28.6),link);
+    assert.equal(pick(3,3.75,28.6),undefined);
+    assert.equal(pick(2.8,2.8,32.5),undefined); // round boot
+  }
+  disposeCables(group);
+});
+
 test('dense OLT leads stay separate in the manager and keep individually selectable plugs',()=>{
   const rack={...newRack('Access'),style:'two-post',width:500,depth:560,units:45,
     items:[{type:'olt',u:42,deviceId:'top'},{type:'olt',u:41,deviceId:'lower'},
@@ -238,4 +284,131 @@ test('dense OLT leads stay separate in the manager and keep individually selecta
   filterCables(group,new Set(['Power']));
   assert.equal(pickCable(ray,group,camera,800,0),undefined);
   disposeCables(group);
+});
+
+test('a front to rear patch travels through the side of the small manager below its lid',()=>{
+  const rack={...newRack('Office'),style:'two-post',width:500,depth:560,units:45,
+    items:[{type:'uswProAggregation',u:35,deviceId:'agg'},{type:'unvr',u:32,deviceId:'recorder'}],
+    cables:[{type:'fibre',mode:'duplex',length:1500,diameter:3.2,jacket:'#ffd324',managerSide:'right',
+      ends:[{device:'agg',bank:'SFP+',port:22,termination:'LC/UPC'},
+        {device:'recorder',bank:'SFP+',port:1,termination:'LC/UPC'}]}]};
+  const racks=new Map([['rack',rack]]);
+  for (const turn of [0,1,2,3]) {
+    const room=fitManagers({...newRoom('Test'),places:[{id:'rack',turn,x:1000,z:600}]},racks,0,
+      {start:[200,120,120,200][turn],end:[120,200,200,120][turn],between:200,depth:300,projection:0});
+    const [placed]=roomRoutes(room,racks),[local]=rackRoutes('rack',racks,[room]);
+    assert.equal(placed.via,'Right manager');
+    assert.equal(placed.used,local.used);
+    assert.ok(local.spare>0);
+    const {frame}=placed.ports[0];
+    assert.equal(frame.channels.find(m=>m.x>0).width,120);
+    assert.ok(local.points.every((p,i)=>distance(p,frame.local(placed.points[i]))<1e-7));
+    for (const z of [-1,1]) assert.ok(local.points.some(([x,,d])=>x>=250 && d*z>80));
+    assert.ok(local.points.every(([x,,z])=>x<250 || (x<366 && z>-126 && z<136)));
+    assert.ok(local.points.every(([x,,z])=>z>=-287 || x<=240));
+    rack.cables[0].ends.reverse();
+    assert.deepEqual(rackRoutes('rack',racks,[room])[0].points,[...local.points].reverse());
+    rack.cables[0].ends.reverse();
+  }
+});
+
+test('same-colour cables share finishes but only the traced strands and their splice are highlighted',()=>{
+  const {room,racks}=sample();
+  const [link]=roomRoutes(room,racks);
+  const other={...link,cable:{...link.cable}},trunk={...link,cable:{...link.cable}};
+  link.splices=[{cable:trunk.cable},{cable:trunk.cable}];
+  const group=cableMeshes([link,other,trunk]);
+  const meshes=group.children.filter(m=>m.isMesh);
+  const finish=meshes[0].material,day=finish.emissiveIntensity;
+  assert.ok(meshes.every(mesh=>mesh.material===finish));
+  let disposed=0;
+  finish.addEventListener('dispose',()=>disposed++);
+  highlightCable(group,link);
+  assert.equal(meshes[0].material.color.getHex(),0xff1782);
+  lightCables(group,true);
+  assert.ok(finish.emissiveIntensity<day);
+  for (const mesh of meshes) assert.equal(mesh.material===finish,mesh.userData.link===other);
+  highlightCable(group,other);
+  for (const mesh of meshes) assert.equal(mesh.material===finish,mesh.userData.link!==other);
+  highlightCable(group,null);
+  lightCables(group,false);
+  assert.ok(meshes.every(mesh=>mesh.material===finish && mesh.material.emissiveIntensity===day));
+  highlightCable(group,link);
+  disposeCables(group);
+  assert.equal(disposed,1);
+});
+
+test('distant jackets share route vertices and restore their detailed picking geometry',()=>{
+  const {room,racks}=sample();
+  const group=cableMeshes(roomRoutes(room,racks));
+  const strand=group.children.find(m=>m.isMesh),full=strand.geometry;
+  const draw=sceneDetail(group);
+  const camera=new PerspectiveCamera(45,1,1,100000);
+  camera.position.z=50000;
+  let overview;
+  draw({domElement:{height:720},render(){overview=strand.geometry;}},group,camera);
+  assert.equal(overview.attributes.position,full.attributes.position);
+  assert.equal(overview.index.count,full.index.count/2);
+  assert.ok(overview.index.array.every(i=>i<full.attributes.position.count));
+  assert.equal(strand.geometry,full);
+  let released=false;
+  overview.addEventListener('dispose',()=>{released=true;});
+  disposeCables(group);
+  assert.equal(released,true);
+});
+
+test('BiDi exits follow the occupied LC slot on both rows through every rack rotation',()=>{
+  const rack={...newRack('X'),items:['a','b'].map((deviceId,i)=>({type:'router',deviceId,u:9-i*4}))};
+  const racks=new Map([['x',rack]]);
+  for (const [mode,termination] of [['simplex','LC/UPC'],['duplex','LC/UPC'],['simplex','SC/UPC']]) {
+    const ends=['a','b'].map((device,i)=>({device,port:2-i,bank:'SFP28',termination}));
+    rack.cables=[{type:'fibre',mode,ends,length:1500,diameter:2,jacket:'#ffcf10'}];
+    for (const turn of [0,1,2,3]) {
+      const [link]=roomRoutes({...newRoom('Lab'),places:[{id:'x',turn,x:600,z:600}]},racks);
+      assert.equal(link.error,undefined);
+      for (const [i,p] of link.ports.entries()) {
+        const lateral=(p.boot[0]-p.point[0])*p.normal[1]-(p.boot[2]-p.point[2])*p.normal[0];
+        const expected=mode==='simplex' && termination==='LC/UPC'?(i?3.2:-3.2):0;
+        assert.ok(Math.abs(lateral-expected)<1e-6);
+      }
+    }
+  }
+});
+
+test('jacket picking matches the full triangle test across bends and rack transforms',()=>{
+  const {room,racks}=sample();
+  const group=cableMeshes(roomRoutes(room,racks));
+  group.rotation.y=.6;
+  group.position.set(45,89,150);
+  group.updateMatrixWorld();
+  const mesh=group.children.find(m=>m.isMesh);
+  const {geometry:g}=mesh;
+  const vertices=g.attributes.position;
+  const direction=new Vector3(.4,-1,.3).normalize();
+  let hits=0;
+  for (let j=0;j<vertices.count;j+=97) {
+    const point=new Vector3().fromBufferAttribute(vertices,j).applyMatrix4(mesh.matrixWorld);
+    const ray=new Raycaster(point.addScaledVector(direction,-300),direction);
+    const expected=[],actual=[];
+    const {start,count}=g.drawRange;
+    Mesh.prototype.raycast.call(mesh,ray,expected);
+    mesh.raycast(ray,actual);
+    assert.deepEqual(actual.map(h=>h.faceIndex),expected.map(h=>h.faceIndex));
+    assert.deepEqual(g.drawRange,{start,count});
+    hits+=actual.length;
+  }
+  assert.ok(hits>0);
+  disposeCables(group);
+});
+
+test('a waterfall directly above a manager takes priority over a shorter diagonal',()=>{
+  const {room,racks,cable}=sample();
+  room.places.push({manager:true,x:1400,z:600,width:200,height:2134,depth:300,turn:0});
+  room.runway.crossDrops=[950,1500,3500];
+  const [link]=roomRoutes(room,racks);
+  assert.equal(link.ports[0].frame.channels.length,1);
+  assert.ok(link.points.some(([x,y,z])=>x===1500 && y===2300 && z===850));
+  assert.ok(!link.points.some(([x,y,z])=>x===950 && y===2300 && z===850));
+  cable.ends.reverse();
+  assert.equal(roomRoutes(room,racks)[0].used,link.used);
 });

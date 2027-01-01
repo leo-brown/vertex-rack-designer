@@ -4,6 +4,7 @@ import {black,dark,metal,ears,labels} from './parts.js';
 
 // Build the passive panel specified by the catalogue geometry.
 export function panel(b,device) {
+  if (device.geometry.cablelink) return scDrawer(b,device);
   const {kind,count,spacing,adapter,opening,rows,bays,pairs}=device.geometry;
   const {box,group} = b;
   const face = 0x282d35;
@@ -76,8 +77,90 @@ function duplexHousing() {
 }
 const duplex = duplexHousing();
 
+// Both drawers share a light steel chassis. Keep the shelf below the
+// socket picking planes so the lower ports are accessible head-on.
+function cablelinkDrawer(b,device) {
+  const {box,disk}=b;
+  const shell=0xcdd2d3;
+  ears(b,device.height,shell);
+  box(0,0,-device.depth/2,device.width,43,device.depth,shell);
+  box(0,0,.5,436,41,1.2,dark);
+  for (const s of [-1,1]) {
+    box(s*215,0,5,10,43,10,shell);
+    disk(s*215,0,11,3.2,3,metal);
+    disk(s*215,0,12.7,1.6,.6,black);
+  }
+  return shell;
+}
+
+// Four independent carriers, each with six blue duplex LC adaptors.
+// Leave the centre of each row clear for the removable identification tab.
+function srsDrawer(b,device,modules) {
+  const shell=cablelinkDrawer(b,device);
+  const {box,add}=b,{pairs,adapter}=device.geometry;
+  const {bays,tagDepth}=device.module;
+  box(0,1,4,3,38,8,shell);
+  modules.forEach((label,i)=>{
+    if (label===null) return;
+    const {x,y}=bays[i];
+    box(x,y,3.5,198,17.5,5,shell);
+    for (let j=0;j<pairs;j++) {
+      const cx=pairCentre(device.geometry,x,j);
+      box(cx,y,6,16,12,1.6,0x9cabb3);
+      box(cx,y,7,13,9,1,0x132c48);
+      add(duplex,adapter,cx,y,6,1,1,1);
+    }
+    box(x,y,tagDepth/2,5,6,tagDepth,shell);
+    box(x,y,tagDepth-1,23,11,2,dark);
+    box(x,y,tagDepth+.2,21,9,.6,0xffdb51);
+  });
+  box(0,-19,34,436,2,68,shell);
+  box(0,-20,68,436,3,3,black);
+  for (const x of [-198,-62,0,62,198]) {
+    box(x,-7,49,4,23,4,black);
+    box(x,4,44,4,3,14,black);
+  }
+  for (const s of [-1,1]) {
+    box(s*216,-7,45,4,24,45,shell);
+    box(s*210,5,45,15,3,45,shell);
+  }
+}
+
+// Twelve keyed SC/APC sockets. The pitch within a pair matches the
+// duplex plug. The yellow strip is clear of the connector boots.
+function scDrawer(b,device) {
+  const shell=cablelinkDrawer(b,device);
+  const {box,group}=b,g=device.geometry;
+  box(0,0,2,417,40,3,shell);
+  box(0,-14,7,410,12,10,shell);
+  box(0,-14,12.2,348,10,1,dark);
+  box(0,-14,12.8,346,9,.6,0xf8d23a);
+  for (let i=0;i<g.pairs;i++) {
+    const x=pairCentre(g,0,i);
+    box(x,0,4,28,14,2,0x758981);
+    for (const s of [-1,1]) {
+      const cx=x+s*6.2;
+      box(cx,0,7,12,11,6,g.adapter);
+      box(cx,0,10,9.4,8.3,.6,0x102b23);
+      box(cx,4,10,3.6,1.7,.7,0x102b23);
+      box(cx,-4,10,6,1,.7,0x55b782);
+    }
+  }
+  labels(group,13.2,false,'#272719',text=>{
+    for (let i=0;i<g.pairs;i++) {
+      const x=pairCentre(g,0,i);
+      text(i*2+1,x-6.2,-14,4.4,true);
+      text(i*2+2,x+6.2,-14,4.4,true);
+    }
+    text('SC/APC',-189,-14,4,true);
+    text('⚠',189,-14,10,true);
+  });
+  for (let i=1;i<g.pairs;i++) box((i-g.pairs/2)*g.spacing,-14,13.15,.3,9,.1,dark);
+}
+
 // Leave vacant bays open and add fittings only for installed modules.
 export function modular(b,device,modules) {
+  if (device.geometry.cablelink) return srsDrawer(b,device,modules);
   const {bays,tagDepth}=device.module;
   const {pairs,latch:blue,adapter}=device.geometry;
   const {add,box} = b;

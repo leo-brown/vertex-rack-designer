@@ -1,0 +1,32 @@
+{
+  "brand": "Fibre",
+  "model": "SRS3000",
+  "name": "SRS3000 48F",
+  "type": "4 × 12F · LC/UPC",
+  "width": 442,
+  "depth": 300,
+  "height": 44,
+  "units": 1,
+  "sockets": [],
+  "module": {
+    "name": "12F modules",
+    "type": "6 × LC/UPC duplex",
+    "fibres": 12,
+    "labelLimit": 16,
+    "tagDepth": 24,
+    "bays": [
+      {"name": "Top left", "x": -101, "y": 10},
+      {"name": "Top right", "x": 101, "y": 10},
+      {"name": "Bottom left", "x": -101, "y": -8},
+      {"name": "Bottom right", "x": 101, "y": -8}
+    ]
+  },
+  "geometry": {
+    "kind": "modular",
+    "cablelink": true,
+    "termination": "LC/UPC",
+    "pairs": 6,
+    "spacing": 28,
+    "adapter": "#3579bc"
+  }
+}

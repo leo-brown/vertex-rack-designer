@@ -1,6 +1,6 @@
 import {cassettePair,fittedSlots} from './cassettes.js';
 import {deviceFor,fullChassis} from './catalog.js';
-import {centreY,mountZ,facing} from './mounting.js';
+import {pitch,centreY,mountZ,facing} from './mounting.js';
 
 // Keep the centres of LC pairs identical in the renderer and the patch list.
 export function pairCentre(g,x,pair) {
@@ -10,6 +10,17 @@ export function pairCentre(g,x,pair) {
 
 // Bank names disambiguate ports numbered from one on the same device.
 export const copperBanks=['MGMT','RJ45','LAN','front','rear'];
+// An RJ45 module consumes the same cage as an optic, including for edits
+// and conflict checks. Leave the bare cage optical until Ethernet is chosen.
+const copperModules=['SFP+','SFP28'];
+export const ethernetBanks=[...copperBanks,...copperModules];
+export function withModule(port,type) {
+  if (type!=='ethernet' || !copperModules.includes(port.end.bank)) return port;
+  const suffix=' · RJ45 module';
+  return {...port,type,linkLight:true,copperModule:true,bootLength:65,
+    title:port.title+suffix,label:port.label+suffix};
+}
+
 export const opticalBanks=['QSFP28','QSFP+','SFP28','SFP+','SFP','PON','panel'];
 
 // Bare bundle splices have no socket to click on the equipment.
@@ -22,12 +33,18 @@ export function networkPorts(g,add) {
     const {kind,y}=bank;
     const name=bank.interface??(kind==='SFP+'?kind:'RJ45');
     if (name==='console') continue;
+    // A mixed chassis may continue printed numbers across interface types.
+    if (bank.first!==undefined) counts.set(name,bank.first-1);
     // Some models split a numbered pair over two separate banks.
     function socket(x,y) {
       const n=(counts.get(name)??0)+1;
       counts.set(name,n);
-      const title=name==='MGMT'?'MGMT':(bank.speed??name)+' '+n;
-      add(name,n,title,x,y,0,{width:bank.width,defaultEnd:name==='PON'?'SC/UPC':'LC/UPC'},bank);
+      const title=bank.prefix?bank.prefix+n:name==='MGMT'?'MGMT':(bank.speed??name)+' '+n;
+      // The lower half of a paired cage is upside down. Derive it from
+      // geometry because port numbering can start at either end of a pair.
+      const inverted=y<0 && (kind==='stack' || (kind==='optic' &&
+        g.ports.some(other=>other.kind==='optic' && other.y===-y && other.x.includes(x))));
+      add(name,n,title,x,y,0,{width:bank.width,inverted,linkLight:bank.linkLight,defaultEnd:name==='PON'?'SC/UPC':'LC/UPC'},bank);
     }
     for (const x of bank.x) {
       if (kind==='copper-bank') {
@@ -35,7 +52,8 @@ export function networkPorts(g,add) {
       } else if (kind==='RJ45-pair') {
         socket(x,y); socket(x,-y);
       } else if (kind==='stack') {
-        socket(x,-y); socket(x,y);
+        const first=bank.topFirst?y:-y;
+        socket(x,first); socket(x,-first);
       } else socket(x,y);
     }
   }
@@ -46,25 +64,28 @@ export function networkPorts(g,add) {
 function panelPorts(model,item,add) {
   const g=model.geometry;
   // Expand one physical row into a splice feed and numbered patch sockets.
-  function row(index,title,x,y,z,{defaultEnd=g.termination,fixed=g.termination,tag}={}) {
+  function row(index,title,x,y,z,{defaultEnd=g.termination,fixed=g.termination,tag,routeLabel=title}={}) {
     // The bare feed and patch sockets enter opposite edges of a tray.
     // Rack splice modules still take their trunk through the rear panel.
     if (g.pairs===12 && g.kind==='cassette' && g.spliceEntry) {
       const {x:edge,z:inset,relief}=g.spliceEntry;
       const sign=g.hand==='right'?1:-1;
-      add('trunk',index+1,title+' · 24F',sign*edge,y,inset,{role:g.kind,tag,lateral:sign,bootLength:relief});
+      add('trunk',index+1,title+' · 24F',sign*edge,y,inset,{role:g.kind,tag,routeLabel,lateral:sign,bootLength:relief});
     } else if (g.pairs===12 && g.kind==='modular') {
-      add('trunk',index+1,title+' · 24F',x,y,-model.depth,{rear:true,role:g.kind,tag});
+      add('trunk',index+1,title+' · 24F',x,y,-model.depth,{rear:true,role:g.kind,tag,routeLabel});
     }
-    const dx=g.kind==='patch'?3.4:3.2;
+    const dx=g.termination?.startsWith('SC/')?6.2:g.kind==='patch'?3.4:3.2;
     for (let i=0;i<g.pairs;i++) {
       const pair=g.kind==='cassette'?cassettePair(g,i):{x:pairCentre(g,x,i),z};
       for (let side=0;side<2;side++) {
         const n=2*i+side+1;
         const delta=side?-dx:dx;
-        add('panel',index*g.pairs*2+n,title+' · '+n,
+        const port=index*g.pairs*2+n;
+        // A street cable keeps one sequence across its removable modules.
+        const number=g.cablelink?port:n;
+        add('panel',port,title+' · '+number,
           pair.sign?pair.x:pair.x-delta,y,pair.sign?pair.z+delta:pair.z,
-          {fixed,defaultEnd,lateral:pair.sign,pairX:pair.x,pairZ:pair.z,number:n,tag});
+          {fixed,defaultEnd,lateral:pair.sign,pairX:pair.x,pairZ:pair.z,number,tag,routeLabel});
       }
     }
   }
@@ -72,7 +93,7 @@ function panelPorts(model,item,add) {
     (item.modules??fullChassis(model)).forEach((label,i)=>{
       if (label===null) return;
       const {name,x,y}=model.module.bays[i];
-      row(i,name+(label?' · '+label:''),x,y,15);
+      row(i,name+(label?' · '+label:''),x,y,15,{routeLabel:name});
     });
   } else if (g.kind==='patch') {
     for (let i=0;i<g.rows;i++) for (let j=0;j<g.bays;j++) {
@@ -83,15 +104,39 @@ function panelPorts(model,item,add) {
     for (const {slot,rows,termination,fixed} of fittedSlots(model,item.cassettes)) {
       const tag=item.trayLabels?.[slot];
       const title=['Cassette '+(slot+1),tag?.code,tag?.service].filter(Boolean).join(' · ');
-      for (const {index,y,suffix} of rows)
-        row(index,title+suffix,0,y,0,{defaultEnd:termination,fixed,tag});
+      const side=g.hand==='right'?'Right':'Left';
+      for (const {index,y,suffix} of rows) {
+        const routeLabel=side+' Cassette '+(slot+1)+suffix;
+        row(index,title+suffix,0,y,0,{defaultEnd:termination,fixed,tag,routeLabel});
+      }
     }
   }
 }
 
 // Bank IDs identify the installed IEC receptacle, independent of the lead.
 // Only numbered outputs supply equipment. A captive cord is a separate feed.
-export const powerBanks=['C13','C19','C14','C20'];
+export const powerBanks=['C13','C19','C14','C20','32A'];
+
+// Room-mounted outlets have their own address space. Their position is local
+// to the perforated backplate, so they travel with the manager on rotation.
+export const supplyId=p=>'@power-'+p.powerId;
+export const managerRows=h=>Math.max(1,Math.round(h/(3*pitch)));
+export function supplyPorts(p) {
+  if (!p.powerId) return [];
+  const rackId=supplyId(p),rackName='Zone '+p.powerId,device='32A Commando';
+  // Centre each coupled plug on the lowest oval. The downward-facing
+  // socket sits above its plug, leaving room for the return bend.
+  const y=p.height/managerRows(p.height)/2;
+  return ['Inverter supply','Grid supply'].map((source,i)=>{
+    const circuit=i?'B':'A',label=circuit+' · '+source;
+    const side=(i?1:-1)*(p.reverseFeeds?-1:1);
+    const point=[side*(p.width-8)/4,y+54,-p.depth/2-48];
+    return {type:'power',item:p,point,sign:-1,down:true,bootLength:78,
+      end:{rack:rackId,device:'commando',bank:'32A',port:i+1},
+      rackId,rackName,device,deviceName:device,deviceKey:JSON.stringify([rackId,'commando']),
+      circuit,source,label,title:[rackName,device,label].join(' · '),colour:i?'#3275cd':'#db283e'};
+  });
+}
 
 // Use the same socket positions as the model, including optional AC supplies.
 function powerPorts(model,add) {
@@ -124,6 +169,7 @@ function powerPorts(model,add) {
 // Work in rack coordinates, reversing rear jacks independently of the mount.
 // QSFP28 keeps the original unqualified address for existing 100G leads.
 export function connectionPorts(rack,id) {
+  if (rack.manager) return supplyPorts(rack);
   const ports=[];
   for (const item of rack.items) {
     const model=deviceFor(item),g=model.geometry,face=facing(item);
@@ -144,7 +190,10 @@ export function connectionPorts(rack,id) {
         pairZ:options.pairZ===undefined?undefined:mountZ(rack,item)+face*options.pairZ,
         title:(id===undefined?'':rack.name+' · ')+device+' · '+label});
     }
-    if (g.kind==='network') networkPorts(g,add);
+    if (g.kind==='network') networkPorts(g,g.rearPorts?
+      (bank,n,title,x,y,z,options)=>add(bank,n,title,x,y,-model.depth-z,{...options,rear:true}):add);
+    if (item.managementCard && g.management)
+      add('MGMT',1,'Rear MGMT',g.management.x,g.management.y,-model.depth,{rear:true});
     if (g.kind==='storage') g.networkPorts.forEach((x,i)=>add('LAN',i+1,'Rear LAN '+(i+1),x,-9,-model.depth,{rear:true}));
     if (g.kind==='coupler') for (let i=0;i<g.count;i++) {
       const x=(i-(g.count-1)/2)*g.spacing;
@@ -163,6 +212,10 @@ export const samePort=(a,b)=>a.item===b.item && a.end.bank===b.end.bank && a.end
 
 // Resolve a paired adaptor to its centre and include both numbers in labels.
 export function forMode(p,mode) {
+  if (p && mode==='breakout' && ['SFP+','SFP28'].includes(p.end.bank)) {
+    const suffix='–'+(p.end.port+3);
+    return {...p,title:p.title+suffix,label:p.label+suffix};
+  }
   if (!p || mode!=='duplex' || p.end.bank!=='panel') return p;
   if (p.number%2===0) return null;
   const suffix='–'+(p.number+1);

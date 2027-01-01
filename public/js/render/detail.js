@@ -1,4 +1,4 @@
-import {Box3} from '../../vendor/three.module.js';
+import {Box3,Color} from '../../vendor/three.module.js';
 
 // Register alternatives by shared geometry so cloned models and merged
 // instance batches automatically use the same pair of meshes.
@@ -18,13 +18,21 @@ function nearestDepth({min,max},m) {
 // Equipment stays fixed until the layout is rebuilt. Cache world bounds
 // once, including the transforms of rotated racks and all their instances.
 export function sceneDetail(root) {
-  const batches=[];
+  const batches=[],prints=new Map();
+  const ink=new Color(0x778dab);
   root.updateMatrixWorld(true);
   root.traverse(mesh=>{
+    // Faceplate lettering and paper inserts are unlit canvas textures.
+    // Keep their original ink for shared models used by daytime previews.
+    const mat=mesh.material;
+    if (mat?.isMeshBasicMaterial && mat.map?.isCanvasTexture && !prints.has(mat)) {
+      prints.set(mat,{day:mat.color,night:mat.color.clone().multiply(ink)});
+    }
     const variant=alternatives.get(mesh.geometry);
-    if (!mesh.isInstancedMesh || !variant) return;
-    if (!mesh.boundingBox) mesh.computeBoundingBox();
-    const box=mesh.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
+    if (!variant) return;
+    const bounds=mesh.isInstancedMesh?mesh:mesh.geometry;
+    if (!bounds.boundingBox) bounds.computeBoundingBox();
+    const box=bounds.boundingBox.clone().applyMatrix4(mesh.matrixWorld);
     batches.push({mesh,box,full:mesh.geometry,...variant});
   });
 
@@ -33,14 +41,17 @@ export function sceneDetail(root) {
   return function draw(renderer,scene,camera) {
     camera.updateMatrixWorld();
     const m=camera.matrixWorldInverse.elements;
+    const dark=scene.userData.dark;
     const scale=renderer.domElement.height*camera.projectionMatrix.elements[5]/2;
     try {
       for (const {mesh,box,overview,mmPerPixel} of batches) {
         const depth=camera.isOrthographicCamera?1:nearestDepth(box,m);
         if (depth>scale*mmPerPixel && !mesh.material.wireframe) mesh.geometry=overview;
       }
+      if (dark) for (const [mat,colours] of prints) mat.color=colours.night;
       renderer.render(scene,camera);
     } finally {
+      if (dark) for (const [mat,colours] of prints) mat.color=colours.day;
       // Picking, measurements and subsequent builds always see the original.
       for (const {mesh,full} of batches) mesh.geometry=full;
     }

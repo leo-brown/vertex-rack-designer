@@ -1,0 +1,88 @@
+{
+  "brand": "Ubiquiti",
+  "model": "UNVR",
+  "name": "UniFi Network Video Recorder",
+  "type": "Network video recorder",
+  "width": 442,
+  "height": 44,
+  "depth": 325,
+  "units": 1,
+  "iecInlet": "C14",
+  "sockets": [
+    -180
+  ],
+  "source": "https://techspecs.ui.com/unifi/physical-security/unvr",
+  "geometry": {
+    "kind": "network",
+    "body": "#c7cbd0",
+    "face": "#dee1e4",
+    "ink": "#48515b",
+    "cover": "plain",
+    "ports": [
+      {
+        "kind": "optic",
+        "interface": "SFP+",
+        "x": [
+          -102
+        ],
+        "y": 0,
+        "width": 14
+      },
+      {
+        "kind": "RJ45",
+        "interface": "RJ45",
+        "x": [
+          -70
+        ],
+        "y": 0,
+        "width": 14
+      }
+    ],
+    "labels": [],
+    "portLenses": "squares",
+    "powerLight": [
+      -215,
+      0
+    ],
+    "rear": {
+      "supply": "fixed",
+      "centres": [
+        5,
+        55,
+        105,
+        155
+      ],
+      "labelY": 14
+    },
+    "rearPorts": true,
+    "driveBays": [
+      {
+        "x": -155,
+        "width": 101
+      },
+      {
+        "x": -51,
+        "width": 101
+      },
+      {
+        "x": 53,
+        "width": 101
+      },
+      {
+        "x": 157,
+        "width": 101
+      }
+    ],
+    "indicators": [
+      {
+        "bank": "SFP+",
+        "x": -215,
+        "y": -9,
+        "count": 1,
+        "spacing": 6,
+        "labelY": -15,
+        "font": 2.6
+      }
+    ]
+  }
+}

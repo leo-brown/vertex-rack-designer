@@ -89,13 +89,26 @@ function identifyWorkspace(object $workspace): void {
     }
 }
 
+// Physical cabinet identifiers and site coordinates belong to the editor.
+function sharedRack(object $rack): object {
+    $copy = clone $rack;
+    unset($copy->assetId, $copy->location);
+    // Field evidence can include private conversations. Never publish it.
+    foreach ($copy->items as $i=>$item) {
+        if (!isset($item->fibreNotes)) continue;
+        $copy->items[$i]=clone $item;
+        unset($copy->items[$i]->fibreNotes);
+    }
+    return $copy;
+}
+
 // Resolve against the latest saved revision. Never send the workspace to
 // a guest and rely on client-side filtering to hide unrelated designs.
 function sharedProject(?object $workspace, string $project): ?array {
     if (!$workspace || !isGuid($project)) return null;
     foreach ($workspace->racks as $i=>$rack) {
         if (($rack->guid ?? null)===$project)
-            return ['racks'=>[$rack], 'rackIds'=>[$workspace->rackIds[$i]], 'rooms'=>[]];
+            return ['racks'=>[sharedRack($rack)], 'rackIds'=>[$workspace->rackIds[$i]], 'rooms'=>[]];
     }
     foreach ($workspace->rooms as $room) {
         if (($room->guid ?? null)!==$project) continue;
@@ -108,7 +121,7 @@ function sharedProject(?object $workspace, string $project): ?array {
         }
         foreach ($workspace->rackIds as $i=>$id) {
             if (!isset($placed[$id])) continue;
-            $result['racks'][] = $workspace->racks[$i];
+            $result['racks'][] = sharedRack($workspace->racks[$i]);
             $result['rackIds'][] = $id;
         }
         return $result;
@@ -173,6 +186,7 @@ function publishedDemo(PDO $db, mixed $link): ?array {
 // Bound the recording and reject invalid timing or camera coordinates
 // before the draft can become a publicly playable document.
 function validDemo(mixed $demo): bool {
+    if (isset($demo->hideFibreLabels) && !is_bool($demo->hideFibreLabels)) return false;
     if (!is_string($demo->title ?? null) || trim($demo->title)==='' ||
         !preg_match('/^.{1,100}$/usD',$demo->title) || !is_array($demo->shots ?? null) ||
         !$demo->shots || count($demo->shots)>120) return false;
@@ -254,7 +268,19 @@ function editDemo(PDO $db, object $data): array {
             $row=query($db,'SELECT draft,link FROM demos'.$where,$args)->fetch();
             if (!$row) return [409];
             $result['link']=$row['link'] ?? newGuid();
-            $snapshot=json_encode(['workspace'=>$layout,'demo'=>json_decode($row['draft'],false,64,JSON_THROW_ON_ERROR)],
+            $draft=json_decode($row['draft'],false,64,JSON_THROW_ON_ERROR);
+            // Strip port records from the guest payload itself. The room was
+            // decoded for this request and is never written back on publish.
+            if ($draft->hideFibreLabels ?? false) {
+                foreach ($layout['racks'] as $rack) {
+                    foreach ($rack->items as $item) {
+                        foreach ($item->trayLabels ?? [] as $tray) {
+                            if (is_object($tray)) unset($tray->fibres);
+                        }
+                    }
+                }
+            }
+            $snapshot=json_encode(['workspace'=>$layout,'demo'=>$draft],
                 JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES);
             $sql='UPDATE demos SET snapshot=?,link=?,version=version+1';
             array_unshift($args,$snapshot,$result['link']);

@@ -17,6 +17,7 @@
     "title": "SLC TWIN RT",
     "fans": [-100, -26],
     "batteryX": -151,
+    "management": {"x": 16, "y": 0},
     "outlets": {"kind": "C13", "x": [41, 73, 105, 137], "y": [17, -17]},
     "largeOutletX": 185,
     "buttons": ["ESC", "▲", "▼", "↵", "⏻"],

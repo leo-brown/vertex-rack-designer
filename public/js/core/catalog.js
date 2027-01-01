@@ -62,7 +62,9 @@ export function checkDevice(id,device) {
         supplies.some(n=>n!==null && (!Number.isInteger(n) || n<1 || n>device.sockets.length))))
       invalid('supply indicators');
     for (const bank of ports)
-      if (!bank.kind || !Array.isArray(bank.x) || !bank.x.every(Number.isFinite) ||
+      if ((bank.first!==undefined && (!Number.isSafeInteger(bank.first) || bank.first<1)) ||
+          (bank.topFirst!==undefined && typeof bank.topFirst!=='boolean') ||
+          !bank.kind || !Array.isArray(bank.x) || !bank.x.every(Number.isFinite) ||
           !Number.isFinite(bank.y) || !Number.isFinite(bank.width) || bank.width<=0) invalid('port bank');
   }
   if (device.geometry.kind==='cassette') {

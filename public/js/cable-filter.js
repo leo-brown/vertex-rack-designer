@@ -18,9 +18,19 @@ export function revealCable(toggle,link) {
   if (!visible.has(family)) filters.get(toggle).select(new Set([...visible,family]));
 }
 
-// Hide the whole split button when there are no runs or fixed leads.
+// Only the cable section depends on installed runs or fixed leads.
 export function showCableControl(toggle,links,racks) {
   toggle.hidden=!links.length && !racks.some(r=>r?.items.some(item=>item.batteryLead || devices[item.type].geometry.lead));
+  filters.get(toggle)?.update();
+}
+
+// Associate the menu with its canvas so offscreen demo cameras and cable
+// flights retain their own presentation without changing editor preferences.
+const layersByCanvas=new WeakMap();
+export function sceneLayers(canvas,refresh) {
+  const state=layersByCanvas.get(canvas);
+  if (state) state.refresh=refresh;
+  return state?.visible??{racks:true,devices:true,managers:true,floor:true,runway:true};
 }
 
 // Store the subset alongside the existing rack or room visibility preference.
@@ -38,16 +48,61 @@ export function setupCableFilter(toggle) {
   menu.className='cable-types';
   menu.id=toggle.id+'-types';
   menu.setAttribute('role','group');
-  menu.setAttribute('aria-label','Cable types');
-  const arrow=button('',()=>open(menu.hidden));
-  arrow.className='cable-arrow';
-  arrow.setAttribute('aria-label','Choose cable types');
+  menu.setAttribute('aria-label','Visible layers');
+  const arrow=button('Layers',()=>open(menu.hidden));
+  arrow.className='layer-toggle';
   arrow.setAttribute('aria-controls',menu.id);
   const icon=svg('svg',{'aria-hidden':'true',viewBox:'0 0 24 24'});
-  icon.append(svg('path',{d:'M6 9l6 6 6-6'}));
-  arrow.append(icon);
+  icon.append(svg('path',{d:'M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5'}));
+  arrow.prepend(icon);
   toggle.before(wrap);
-  wrap.append(toggle,arrow,menu);
+  wrap.append(arrow,menu);
+
+  const room=toggle.id==='room-routes';
+  const canvas=document.getElementById(room?'room-scene':'scene');
+  const state={visible:{}};
+  layersByCanvas.set(canvas,state);
+  const classes={racks:'Racks',devices:'Devices'};
+  if (room) Object.assign(classes,{managers:'Cable managers',runway:'Fibre runway',floor:'Floor and walls'});
+  const layerKey='vertex-view:'+toggle.id+'-layers';
+  let hidden=[];
+  try {
+    const saved=JSON.parse(localStorage.getItem(layerKey));
+    if (Array.isArray(saved)) hidden=saved;
+  } catch {}
+  const controls=Object.entries(classes).map(([id,label])=>{
+    state.visible[id]=!hidden.includes(id);
+    const control=button(label,()=>{
+      state.visible[id]=!state.visible[id];
+      apply();
+    });
+    control.dataset.layer=id;
+    menu.append(control);
+    return control;
+  });
+  // The runway editor and the pop-out control the same fitted channel.
+  const runway=room && document.getElementById('show-runway');
+  if (runway) {
+    runway.checked=state.visible.runway;
+    runway.addEventListener('change',()=>{
+      state.visible.runway=runway.checked;
+      apply();
+    });
+  }
+  function apply() {
+    if (runway?.isConnected && runway.checked!==state.visible.runway) {
+      runway.checked=state.visible.runway;
+      runway.onchange?.();
+    }
+    try { localStorage.setItem(layerKey,JSON.stringify(Object.keys(classes).filter(k=>!state.visible[k]))); } catch {}
+    state.refresh?.();
+    update();
+  }
+  // Keep the existing cable master and its independent family selection.
+  const section=document.createElement('div');
+  section.className='layer-cables';
+  section.append(toggle);
+  menu.append(section);
 
   // Press a type to add or remove it without closing the menu.
   const options=cableFamilies.map(name=>{
@@ -57,12 +112,16 @@ export function setupCableFilter(toggle) {
       else next.add(name);
       select(next);
     });
-    menu.append(option);
+    section.append(option);
     return option;
   });
-  const all=button('Show all',()=>select(new Set(cableFamilies)));
+  const all=button('Show all',()=>{
+    for (const id of Object.keys(classes)) state.visible[id]=true;
+    select(new Set(cableFamilies));
+    apply();
+  });
   menu.append(all);
-  filters.set(toggle,{selection:()=>selected,select});
+  filters.set(toggle,{selection:()=>selected,select,update});
 
   // Let the normal toggle handler persist the master state and refresh
   // the scene once, even when only the chosen subset has changed.
@@ -80,19 +139,26 @@ export function setupCableFilter(toggle) {
   function update() {
     const active=visibleTypes(toggle);
     options.forEach((option,i)=>setPressed(option,active.has(cableFamilies[i])));
-    all.disabled=active.size===cableFamilies.length;
-    const names=[...selected].join(', ');
-    arrow.title='Cable types · '+names;
-    toggle.title='Cables · '+names;
-    wrap.classList.toggle('filtered',selected.size<cableFamilies.length);
+    for (const control of controls) setPressed(control,state.visible[control.dataset.layer]);
+    const filtered=Object.values(state.visible).includes(false) || (!toggle.hidden && active.size<cableFamilies.length);
+    all.disabled=!filtered;
+    toggle.title='Cables · '+[...selected].join(', ');
+    wrap.classList.toggle('filtered',filtered);
   }
   function open(value) {
     menu.hidden=!value;
     arrow.setAttribute('aria-expanded',String(value));
     update();
+    if (value) {
+      // The mode bar wraps on narrow canvases. Stay inside its clipping edges.
+      menu.style.right='0px';
+      const rect=menu.getBoundingClientRect(),area=canvas.parentElement.getBoundingClientRect();
+      menu.style.right=Math.min(0,rect.left-area.left-6)+'px';
+      menu.style.maxHeight=Math.max(80,area.bottom-rect.top-8)+'px';
+    }
   }
   open(false);
-  toggle.addEventListener('click',()=>open(false));
+  toggle.addEventListener('click',update);
   document.addEventListener('pointerdown',e=>{
     if (!menu.hidden && !wrap.contains(e.target)) open(false);
   });

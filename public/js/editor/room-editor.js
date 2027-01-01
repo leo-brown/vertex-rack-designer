@@ -1,3 +1,4 @@
+import {fibreTable,isFibreView} from '../fibre-table.js';
 import {setupRoomDemos} from '../demo/library.js';
 import {visibleTypes} from '../cable-filter.js';
 import {portLinker} from './port-link.js';
@@ -9,7 +10,7 @@ import {floorPlan} from '../floor-plan.js';
 import {setupRunway} from './runway-editor.js';
 import {fragment} from '../navigation.js';
 import {graphics} from '../render/graphics.js';
-import {newBay,isBay,displayName} from '../core/rack.js';
+import {newBay,isBay,displayName,rackDetails} from '../core/rack.js';
 import {unplace,linkedIds,rackRow,fitManagers,managerSize,checkRoom,newRoom,footprint,readRoom,roomFile,firstFree,projectionWarnings,faces} from '../core/room.js';
 
 // Count standalone racks separately from distribution frames.
@@ -30,10 +31,6 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
   canvas.setAttribute('aria-label',canvas.getAttribute('aria-label')+' Click a fibre, RJ45 or power port to link.');
   const trace=cableInspector($('room-stage'),link=>{
     if (!isPlan()) view?.highlight(link);
-    plan.querySelectorAll('.cable-route').forEach(route=>{
-      const drawn=links[Number(route.dataset.index)];
-      route.classList.toggle('traced',!!link && (link===drawn || !!link.splices?.some(s=>s.cable===drawn?.cable)));
-    });
   },editTracedCable);
   const linker=portLinker($('room-stage'),trace);
   // Show room feedback without replacing the current selection.
@@ -49,9 +46,10 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
   const currentPlace=()=>room().places[selected];
   // Identify the editable floor plan independently of WebGL availability.
   const isPlan=()=>mode==='plan';
-  const inTable=()=>mode==='connections';
+  const inTable=()=>mode==='connections' || isFibreView(mode);
+  const fibres=fibreTable(commitRack);
   const sheet=$('room-sheet');
-  const canLeave=()=>!active() || !inTable() || $('table-save').disabled ||
+  const canLeave=()=>!active() || mode!=='connections' || $('table-save').disabled ||
     confirm('Discard unsaved cable changes?');
   const runway=setupRunway(room,()=>room().places.map(p=>footprint(p,racks)),next=>commit(next,selected),paint);
   faces.forEach((name,i)=>$('facing').add(new Option(name,i)));
@@ -101,6 +99,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
       dirty=true;
     }
     sheet.hidden=true;
+    fibres.hide();
     $('room-editor').hidden=true;
     $('new').hidden=$('import').hidden=false;
   }
@@ -111,6 +110,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     setPressed(grid,options.grid??true);
     for (const panel of document.querySelectorAll('#room-editor details')) panel.open=false;
     sheet.hidden=true;
+    fibres.hide();
     if (current!==i) {
       previousMode='orbit';
       dirty=true;
@@ -132,16 +132,18 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
 
   // Initialise 3D on demand and keep the plan usable if loading fails.
   function changeView(next) {
-    if (inTable() && next==='connections' && !sheet.hidden) return;
+    if (mode==='connections' && next==='connections' && !sheet.hidden) return;
     if (!sheet.hidden && !canLeave()) return;
-    if (next==='connections' && !inTable()) previousMode=mode;
+    if (next==='connections' && mode!=='connections') previousMode=mode;
     trace.close();
     mode=next;
     sheet.hidden=true;
+    fibres.hide();
     for (const b of document.querySelectorAll('[data-room]')) b.setAttribute('aria-pressed',b.dataset.room===mode);
     if (inTable()) {
       linker.cancel();
-      openTable();
+      if (isFibreView(mode)) fibres.show(room(),racks,links,mode);
+      else openTable();
       changed();
       return;
     }
@@ -172,12 +174,15 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
 
   // Rebuild geometry only when the room has changed.
   function paint() {
+    if (isFibreView(mode)) return fibres.show(room(),racks,links,mode);
     if (inTable()) return;
+    if (isPlan()) {
+      trace.close();
+      return drawPlan();
+    }
+    if (!view) return;
     const types=visibleTypes(routes,trace);
-    if (isPlan()) trace.close();
-    if (isPlan()) drawPlan();
-    else if (!view) return;
-    else if (dirty) {
+    if (dirty) {
       view.draw(room(),racks,selected,pressed(grid),pressed(labels),runway.visible,links,types);
       dirty=false;
     } else {
@@ -262,7 +267,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     const door=$('manager-door');
     door.hidden=!p.manager || !managerFor(p.width).covered;
     $('door-action').hidden=door.hidden;
-    $('door-action').textContent=door.textContent=p.doorOpen?'Close door':'Open door';
+    $('door-action').textContent=door.textContent=p.doorOpen?'Refit lid':'Remove lid';
     const odf=frameById(p.odf);
     $('odf-inspector').hidden=!odf;
     if (odf) {
@@ -274,7 +279,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
       const picker=$('odf-tray');
       picker.replaceChildren(new Option(trays.length?'Choose a cassette…':'No fitted cassettes',''),
         ...trays.map(({item,slot,side},n)=>new Option([side,'U'+item.u,'Cassette '+(slot+1),
-          item.trayLabels?.[slot]?.code].filter(Boolean).join(' · '),n)));
+          item.trayLabels?.[slot]?.code,item.trayLabels?.[slot]?.service].filter(Boolean).join(' · '),n)));
       picker.disabled=!trays.length;
       picker.onchange=()=>{
         if (picker.value==='') return;
@@ -298,6 +303,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     }
     $('place-info').textContent=(p.odf?odf.brand+' '+odf.name+' · 2 × '+odf.bay.units+'U':b.rack?b.rack.name+' · '+b.rack.units+'U · '+(b.rack.style==='two-post'?'2-post':'4-post'):p.manager?managerSize(p.width)+' cable manager · '+mm(p.height)+' tall':'Reserved')+
       ' · '+b.width+' × '+mm(b.depth);
+    if (b.rack && rackDetails(b.rack)) $('place-info').append(document.createElement('br'),rackDetails(b.rack));
     $('alias').value=p.label || p.space || '';
     $('alias').placeholder=p.odf?odf.name:b.rack?.name || '';
     $('alias').required=!!p.space;
@@ -308,6 +314,8 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     $('pos-x').value=p.x;
     $('pos-z').value=p.z;
     $('facing').value=p.turn;
+    $('floor-port').parentElement.hidden=!p.id;
+    $('floor-port').checked=!!p.floorPort;
   }
 
   // Validate the whole room before replacing the saved layout.
@@ -383,6 +391,8 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     e.preventDefault();
     const p={...currentPlace(),x:$('pos-x').valueAsNumber,z:$('pos-z').valueAsNumber,turn:Number($('facing').value)};
     const name=$('alias').value.trim();
+    if (p.id && $('floor-port').checked) p.floorPort=true;
+    else delete p.floorPort;
     if (p.manager) Object.assign(p,{width:$('space-width').valueAsNumber,depth:$('space-depth').valueAsNumber});
     if (p.manager && !managerFor(p.width)?.covered) delete p.doorOpen;
     if (p.space) Object.assign(p,{space:name,width:$('space-width').valueAsNumber,depth:$('space-depth').valueAsNumber});
@@ -465,7 +475,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
   for (const field of [start,between,end]) {
     field.add(new Option('None',0));
     for (const size of sizes) {
-      const finish=size.covered?'Hinged door':size.clipCover?'Clip-on cover':'Open';
+      const finish=size.covered?'Removable lid':size.clipCover?'Clip-on cover':'Open';
       field.add(new Option([size.name,mm(size.width),finish].join(' · '),size.width));
     }
   }
@@ -568,7 +578,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
 
   const {draw:drawPlan,highlight,locate}=floorPlan({
     room,active:()=>active() && isPlan(),map:()=>racks,selection:()=>selected,
-    links:()=>links,runway,select,openProject,startDrag,trace
+    runway,select,openProject,startDrag
   });
 
   // Keep the button in place through both clicks. Only commit a drag once
@@ -576,6 +586,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
   function startDrag(e,el,p,i) {
     if (e.button!==0 || !e.isPrimary) return;
     el.setPointerCapture(e.pointerId);
+    const wasSelected=selected===i;
     select(i);
     let next;
     const scale=room().width/plan.getBoundingClientRect().width;
@@ -600,7 +611,12 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     };
     // Commit only the pointer that initiated the drag.
     el.onpointerup=up=>{
-      if (up.pointerId!==e.pointerId || !next) return;
+      if (up.pointerId!==e.pointerId) return;
+      // A press on the current rack might still become a drag.
+      if (!next) {
+        if (wasSelected && selected===i) select(-1);
+        return;
+      }
       try { commit(replace(next),i); } catch(err) { status(err.message); }
     };
   }

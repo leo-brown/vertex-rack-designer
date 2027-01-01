@@ -32,18 +32,28 @@ export function simulatedDevices(store,items,links,random=Math.random) {
   for (const item of items) {
     const device=deviceFor(item);
     if (device.geometry.kind!=='network') continue;
-    const fixed=device.geometry.indicators?.filter(row=>row.activity===false);
-    if (fixed?.length) steady.set(deviceKey(item),new Set(fixed.map(row=>row.bank)));
+    const fixed=new Set(device.geometry.indicators?.filter(row=>row.activity===false).map(row=>row.bank));
+    for (const row of device.geometry.ports) if (row.linkLight) fixed.add(row.interface??'RJ45');
+    if (fixed.size) steady.set(deviceKey(item),fixed);
     snapshots.set(deviceKey(item),{supplies:device.sockets.map(()=>true),ports:[]});
   }
   for (const link of links) {
     if (link.error) continue;
-    for (const port of link.ports??[]) {
-      if (port?.type!=='fibre') continue;
+    for (const port of link.sockets??link.ports??[]) {
+      if (port?.type!=='fibre' && !port?.linkLight) continue;
+      // A dangling jumper to an empty coupler is not an Ethernet link.
+      if (port.type==='ethernet' && !link.through &&
+          link.ports.some(p=>p && ['front','rear'].includes(p.end.bank))) continue;
       const state=snapshots.get(deviceKey(port.item));
       if (!state) continue;
       const {bank='QSFP28',port:number}=port.end;
-      state.ports.push({bank,port:number,link:true,activity:false});
+      // A local PON lead alone only reaches the passive rack panel.
+      if (bank==='PON' && !link.splices?.some(splice=>splice.streetPatched)) continue;
+      const status={bank,port:number,link:true,activity:false};
+      // Simulate a 10G uplink unless the peer is a 1G SFP socket.
+      // A monitoring source can supply the negotiated rate directly.
+      if (bank==='SFP+') status.speedMbps=link.ports?.some(p=>p?.end.bank==='SFP')?1000:10000;
+      state.ports.push(status);
     }
   }
 

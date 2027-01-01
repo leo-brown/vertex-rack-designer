@@ -1,3 +1,5 @@
+import {sceneLayers} from '../cable-filter.js';
+import {lightScene,viewLighting} from './lighting.js';
 import {trafficLayer} from './traffic.js';
 import {monitorIndicators} from './indicators.js';
 import {cableFamilies} from '../core/cables.js';
@@ -6,12 +8,13 @@ import {trayAt} from './tray-picking.js';
 import {portPicking} from './port-picking.js';
 import {callouts,labelAnchors} from './callouts.js';
 import {sceneDetail,intersecting} from './detail.js';
-import {filterCables,cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
+import {filterCables,lightCables,cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
+import {contactShadows} from './shadows.js';
 import {scheduleRender,tuneNavigation,focusZoom} from './graphics.js';
 import {cameraMemory} from '../navigation.js';
 import * as THREE from '../../vendor/three.module.js';
 import {OrbitControls} from '../../vendor/OrbitControls.js';
-import {frame, equipment, disposeFrame, trayLabels,moduleLabels, setStatusLight} from './models.js';
+import {frame, equipment, fitBreakout, disposeFrame, trayLabels,moduleLabels,routerNameplate,disposeEquipmentPart,setStatusLight} from './models.js';
 import {devices,deviceFor} from '../core/catalog.js';
 import {frameHeight, baseHeight, pitch, centreY, span} from '../core/rack.js';
 import {position,railNames,postOffset,fittedDepth,batteryPair,placeModel,projections,sameMount,sideOf,facing,mountZ} from '../core/mounting.js';
@@ -20,16 +23,6 @@ import {position,railNames,postOffset,fittedDepth,batteryPair,placeModel,project
 function bounds(rack) {
   const {front,rear}=projections(rack,12);
   return {depth:rack.depth+front+rear,centre:(front-rear)/2-postOffset(rack)};
-}
-
-// Illuminate the enclosure and both faces from fixed scene positions.
-function light(scene) {
-  scene.add(new THREE.HemisphereLight(0xffffff,0xd4e0f2,2.15));
-  for (const [x,y,z,intensity] of [[-4,7,5,2.1],[3,4,-5,2.4],[5,2,3,0.8]]) {
-    const lamp = new THREE.DirectionalLight(0xffffff,intensity);
-    lamp.position.set(x,y,z);
-    scene.add(lamp);
-  }
 }
 
 // Reuse one offscreen context. Copy pixels directly to the visible cards,
@@ -50,7 +43,7 @@ function paintPreview(card,entry) {
   const renderer=previewRenderer??=new THREE.WebGLRenderer({alpha:true,antialias:true});
   if (renderer.domElement.width!==card.width) renderer.setSize(card.width,card.height,false);
   const scene=new THREE.Scene();
-  light(scene);
+  lightScene(scene,'rack');
   const camera=new THREE.OrthographicCamera(-300,300,126,-126,1,3000);
   let structure,objects;
   if (!rack) {
@@ -78,6 +71,8 @@ function paintPreview(card,entry) {
     objects = rack.items.map(item=>{
       const model = equipment(item.type,item).clone();
       if (devices[item.type].status) setStatusLight(model,item.statusLed);
+      routerNameplate(model,item);
+      if (item.breakoutEntry) fitBreakout(model,rack,item);
       placeModel(model,rack,item);
       scene.add(model);
       return model;
@@ -91,7 +86,7 @@ function paintPreview(card,entry) {
   } finally {
     if (structure) disposeFrame(structure);
     for (const object of objects??[]) {
-      object.children.forEach(mesh=>{if (mesh.isInstancedMesh) mesh.dispose();});
+      object.children.forEach(disposeEquipmentPart);
     }
   }
 }
@@ -141,7 +136,6 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
   const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
   const scene = new THREE.Scene();
-  light(scene);
   const camera = new THREE.PerspectiveCamera(34,1,1,40000);
   const orbit = new OrbitControls(camera,canvas);
   tuneNavigation(orbit);
@@ -163,7 +157,14 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
     new THREE.MeshBasicMaterial({color:0x1475ff,side:THREE.DoubleSide}));
   scene.add(marker);
   let rack, structure, objects = [], cameraMode = 'iso', selected, selectedSocket;
-  let showGrid = true, appearance = 'colour';
+  let marked=false, showGrid = true, appearance = 'colour';
+  // Device inspection is a camera mode. Hiding the rack frame must never
+  // switch modes, suppress cable picking or reset the current orbit.
+  const isolated=()=>cameraMode==='detail' || cameraMode==='face';
+  const layers=sceneLayers(canvas,()=>{
+    sockets?.invalidate();
+    render();
+  });
   const shaded = new THREE.MeshStandardMaterial({color:0xa9b7cb,roughness:.65});
   const wire = new THREE.MeshBasicMaterial({color:0x21436b,wireframe:true});
   // Apply the chosen surface treatment to the active scene.
@@ -189,10 +190,10 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
   // Remember grid visibility while inspecting isolated equipment.
   function setGrid(enabled) {
     showGrid = enabled;
-    grid.visible = enabled && structure.visible;
+    grid.visible = enabled && !isolated();
     render();
   }
-  const labels=callouts(canvas,camera);
+  const {draw:labels}=callouts(canvas,camera);
   let showNames=true,types=new Set(cableFamilies),anchors=[],cables;
   const subjects=ray=>[structure,...intersecting(objects,ray),cables];
   focusZoom(orbit,new THREE.Raycaster(),subjects);
@@ -209,7 +210,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
   function connections(links) {
     ready=false;
     if (cables) disposeCables(cables);
-    cables=cableMeshes(links);
+    cables=cableMeshes(links,scene.userData.dark);
     filterCables(cables,types);
     scene.add(cables);
     render();
@@ -217,14 +218,28 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
   let drawScene;
   const render=scheduleRender(()=>{
     if (rack && canvas.clientWidth) {
-      if (cables) cables.visible=types.size>0 && structure.visible;
+      const detail=isolated();
+      if (!detail) {
+        structure.visible=layers.racks;
+        for (const object of objects) object.visible=layers.devices;
+        active.visible=layers.devices && !!selected;
+      }
+      band.visible=marked && layers.racks && !detail;
+      marker.visible=!!selected && selectedSocket!=null && !selected.batteryLead && (detail || layers.devices);
+      if (cables) cables.visible=types.size>0 && !detail;
       sockets?.sync();
-      drawScene(renderer,scene,camera);
+      drawLit(drawScene,scene,camera,appearance!=='wireframe');
       traffic.project();
-      labels(anchors,showNames && structure.visible,selected);
+      labels(anchors,showNames && !detail && layers.devices,selected,[],scene.userData.dark);
     }
   });
   const indicators=monitorIndicators(render,traffic);
+  const drawLit=contactShadows(renderer,render);
+  viewLighting(scene,'rack',render,dark=>{
+    lightCables(cables,dark);
+    grid.material.opacity=dark ? .12 : .55;
+    wire.color.setHex(dark?0x78bee2:0x21436b);
+  });
   orbit.addEventListener('change',render);
   const memory=cameraMemory(camera,orbit,render);
   let project,outerSide=0,shownSide=0;
@@ -250,7 +265,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
   function orient(mode, item, socket, restore=true) {
     cameraMode = mode;
     const inspecting = mode==='detail' || mode==='face';
-    structure.visible = !inspecting;
+    structure.visible = layers.racks && !inspecting;
     sockets?.invalidate();
     grid.visible = showGrid && !inspecting;
     active.visible = !inspecting && !!item;
@@ -352,22 +367,18 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
     }
     for (const object of objects) {
       scene.remove(object);
-      const labels = object.getObjectByName('Module labels');
-      if (labels) {
-        labels.material.map.dispose();
-        labels.material.dispose();
-        labels.geometry.dispose();
-      }
-      object.children.forEach(mesh=>{if (mesh.isInstancedMesh) mesh.dispose();});
+      object.children.forEach(disposeEquipmentPart);
     }
     leads.length=0;
     objects = rack.items.map(item=>{
       const mesh = equipment(item.type,item,cables?.userData.feeds.has(item)).clone();
       placeModel(mesh,rack,item);
+      if (item.breakoutEntry) fitBreakout(mesh,rack,item);
       mesh.userData.item=item;
       indicators.add(mesh,item);
       tagBatteryLead(mesh,rack,item);
-      for (const part of mesh.children) if (part.userData.powerLead) leads.push(part);
+      for (const part of mesh.children) if (part.userData.powerLead || part.userData.fibreEntry) leads.push(part);
+      routerNameplate(mesh,item);
       if (item.modules) moduleLabels(mesh,item.modules,devices[item.type].module);
       if (item.trayLabels?.some(Boolean)) trayLabels(mesh,item.trayLabels,devices[item.type]);
       if (devices[item.type].status) {
@@ -414,17 +425,17 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
         marker.position.set(sign*x,centreY(item)+(device.socketY ?? 0),z+sign*offset);
       }
     }
-    if (changed || (!item && !structure.visible)) {
+    if (changed || (!item && isolated())) {
       orient('iso',item);
       document.querySelector('[data-view="iso"]').setAttribute('aria-pressed','true');
     }
-    else if (!structure.visible) orient(cameraMode==='face'?'face':'detail',item,socket);
+    else if (isolated()) orient(cameraMode==='face'?'face':'detail',item,socket);
     else render();
   }
 
   // Keep the highlighted span on the selected rail while orbiting.
   function markUnit(location,size=1) {
-    band.visible=!!location;
+    marked=!!location;
     if (location) {
       const z=stripZ(rack,location);
       band.position.set(0,position(location.u,size),z+facing(location)*3);
@@ -484,7 +495,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
     const ray=pointerRay(event,rect);
     if (sockets?.pick(ray)) return;
     const hit=ray.intersectObjects(intersecting(objects,ray.ray).filter(obj=>obj.visible),true).find(hit=>hit.object.visible);
-    const link=hit?.object.userData.link || (structure.visible &&
+    const link=hit?.object.userData.link || (!isolated() &&
       pickCable(ray,cables,camera,rect.height,event.pointerType==='touch'?13:6,hit?.distance));
     if (link) {
       linker?.cancel();
@@ -509,7 +520,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
   }
   // Keep cable focus separate from device selection and undo history.
   function highlight(link) {
-    highlightCable(cables,link);
+    highlightCable(cables,link,render,canvas);
     render();
   }
 

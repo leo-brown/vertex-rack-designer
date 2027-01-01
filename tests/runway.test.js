@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Box3} from '../public/vendor/three.module.js';
+import {Box3,Raycaster,Vector3} from '../public/vendor/three.module.js';
 import {newRack,frameHeight} from '../public/js/core/rack.js';
 import {newRoom,readRoom,roomFile,checkRoom} from '../public/js/core/room.js';
 import {newRunway,straights,profile,supportPositions} from '../public/js/core/runway.js';
@@ -51,6 +51,21 @@ test('disabled brackets release vertical and side clearance but retain joint cle
   assert.throws(()=>checkRoom({...room,places,runway:{...low,supports:true}},racks),/inside/);
   assert.throws(()=>checkRoom({...room,places,runway:{...low,left:300,supports:true}},racks),/clear/);
   assert.throws(()=>checkRoom({...room,places,runway:{...low,base:base-1}},racks),/clear/);
+});
+
+test('the spout rolls down into the runway with a clear passage between its lips',()=>{
+  const model=fibreRunway(layout);
+  model.updateMatrixWorld(true);
+  const {base,back,width,crossDrops}=runway;
+  const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0));
+  const heights=d=>{
+    ray.ray.origin.set(crossDrops[0]+20,base+300,back+width/2-d);
+    return ray.intersectObject(model).map(hit=>hit.point.y-base);
+  };
+  const [roof,inside,floor]=heights(65);
+  assert.ok(roof<heights(5)[0]-45);
+  assert.ok(inside-floor>30 && floor>45);
+  disposeRunway(model);
 });
 
 test('channel and outlet geometry stays below the ceiling and above hardware',()=>{

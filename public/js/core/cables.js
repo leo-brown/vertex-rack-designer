@@ -1,16 +1,36 @@
 import {frameSpec,terminations} from './catalog.js';
-import {copperBanks,opticalBanks,powerBanks} from './ports.js';
+import {ethernetBanks,opticalBanks,powerBanks} from './ports.js';
 
 export const fibre=frameSpec.fibre;
+// Socket centres on a twin LC insert, relative to the module centreline.
+export const lcHalfPitch=3.2;
 export {terminations};
 // Toolbar categories group connector variants and bare fibre trunks together.
 export const cableFamilies=['Fibre','Copper','Power'];
 export function cableFamily(link) {
   if (link.battery || link.cable.type==='power') return 'Power';
-  return link.cable.type==='ethernet'?'Copper':'Fibre';
+  return link.cable.type==='ethernet' || isDac(link.cable.type)?'Copper':'Fibre';
+}
+
+// Fixed transceivers own their cages directly. Only a copper breakout owns four tails.
+export const isDac=type=>type==='dac10' || type==='dac' || type==='breakout';
+export const assemblyBanks={aoc:[['SFP28'],['SFP28']],dac10:[['SFP+'],['SFP+']],dac:[['QSFP+'],['QSFP+']],breakout:[['QSFP+'],['SFP+','SFP28']]};
+// Share the same jacket offsets between routed centrelines and the plug boots.
+export function dacOffset(i,count,diameter) {
+  return (i-(count-1)/2)*Math.min(4.2,diameter+.6);
+}
+
+export function dacExit(port,i,count,diameter) {
+  const [x,y,z]=port.boot,[nx,nz]=port.normal;
+  const d=dacOffset(i,count,diameter);
+  return [x+d*nz,y,z-d*nx];
 }
 
 export const defaults={
+  aoc:{diameter:3,jacket:'#66d9eb'},
+  dac10:{length:1000,diameter:4.5,jacket:'#23262c'},
+  dac:{length:1000,diameter:6,jacket:'#23262c'},
+  breakout:{length:1500,diameter:3,jacket:'#23262c'},
   fibre:{mode:'duplex',diameter:3.2,jacket:fibre.jacket},
   power:{diameter:8,jacket:'#23262c',length:3000},
   ethernet:{diameter:6,jacket:'#3275cd'},
@@ -21,7 +41,8 @@ export const defaults={
 // at B. Use the same combinations for selection, validation and inspection.
 export const powerLeads=[
   {outlet:'C13',inlet:'C14',name:'C14 → C13'},
-  {outlet:'C19',inlet:'C20',name:'C20 → C19',jacket:defaults.power.jacket}
+  {outlet:'C19',inlet:'C20',name:'C20 → C19',jacket:defaults.power.jacket},
+  {outlet:'32A',inlet:'C20',name:'32A Commando → C19'}
 ];
 
 // Accept one missing end while picking. Saved cables always have both ends
@@ -42,7 +63,7 @@ export function powerPair(first,second) {
 export function cableSpec(cable) {
   const legacy=cable.type===fibre.id;
   const type=legacy?'fibre':cable.type;
-  return {...defaults[type],...cable,type,ends:legacy?
+  return {...defaults[type],...cable,type,...(type==='breakout'?{mode:'breakout'}:{}),ends:legacy?
     cable.ends.map(end=>({...end,termination:'LC/UPC'})):cable.ends};
 }
 
@@ -51,6 +72,8 @@ export const portKey=end=>JSON.stringify([end.rack,end.device,end.bank,end.port]
 
 // One optical transceiver takes one lead. Panel duplexes use two adjacent fibres.
 export function socketNumbers(end,mode) {
+  if (mode==='breakout' && assemblyBanks.breakout[1].includes(end.bank))
+    return [end.port,end.port+1,end.port+2,end.port+3];
   return mode==='duplex' && end.bank==='panel'?[end.port,end.port+1]:[end.port];
 }
 
@@ -90,10 +113,20 @@ export function readCables(input,resolve) {
       throw Error(legacy?'Invalid duplex fibre.':'Invalid cable.');
     const optical=legacy || c.type==='fibre';
     const result={type:c.type,length:c.length};
+    if (c.powerRoute!==undefined) {
+      if (!resolve || c.type!=='power' || !['between','overhead','underfloor'].includes(c.powerRoute) ||
+          c.ends[0]?.bank==='32A' || (c.powerRoute==='underfloor' && c.ends[0]?.bank!=='C19'))
+        throw Error('Choose a supported route for an inter-rack IEC lead.');
+      result.powerRoute=c.powerRoute;
+    }
+    if (c.pullTabs!==undefined) {
+      if (c.type!=='aoc' || typeof c.pullTabs!=='boolean') throw Error('Pull tabs are an AOC option.');
+      result.pullTabs=c.pullTabs;
+    }
     if (c.managerSide!==undefined) {
-      const managed=resolve?c.type==='bundle':c.type==='fibre';
+      const managed=c.type==='aoc' || (resolve?c.type==='bundle':['fibre','ethernet','dac10'].includes(c.type));
       if (!managed || !['left','right'].includes(c.managerSide))
-        throw Error('Choose a left or right rack manager for a local fibre patch or room bundle.');
+        throw Error('Choose a left or right rack manager for a local patch, AOC or room bundle.');
       result.managerSide=c.managerSide;
     }
     if (!legacy) {
@@ -106,14 +139,14 @@ export function readCables(input,resolve) {
         result.mode=c.mode;
       }
     }
-    result.ends=c.ends.map(e=>{
+    result.ends=c.ends.map((e,index)=>{
       if (typeof e?.device!=='string' || !/^[\w-]{1,100}$/.test(e.device) ||
           !Number.isSafeInteger(e.port) || e.port<1 || (resolve?typeof e.rack!=='string':e.rack!==undefined))
         throw Error('Invalid cable endpoint.');
       const end={device:e.device,port:e.port};
       const bank=e.bank===undefined?'QSFP28':e.bank;
-      const banks=c.type==='power'?powerBanks:c.type==='bundle'?['trunk']:optical?opticalBanks:copperBanks;
-      if (!banks.includes(bank) || (legacy && e.bank!==undefined))
+      const banks=Object.hasOwn(assemblyBanks,c.type)?assemblyBanks[c.type][index]:c.type==='power'?powerBanks:c.type==='bundle'?['trunk']:optical?opticalBanks:ethernetBanks;
+      if (!banks.includes(bank) || (c.type==='ethernet' && e.termination!==undefined) || (legacy && e.bank!==undefined))
         throw Error('Choose two ports of the same cable type.');
       if (bank!=='QSFP28') end.bank=bank;
       if (optical && !legacy) {
@@ -122,9 +155,14 @@ export function readCables(input,resolve) {
           throw Error('Choose the first fibre of a duplex pair.');
         end.termination=e.termination;
       }
-      if (resolve) end.rack=resolve(e.rack);
+      if (bank==='32A') {
+        if (!resolve || e.device!=='commando' || e.port>2) throw Error('Choose a room supply outlet.');
+        end.rack=e.rack;
+      } else if (resolve) end.rack=resolve(e.rack);
       return end;
     });
+    if (Object.hasOwn(assemblyBanks,result.type) && result.ends[0].device===result.ends[1].device && result.ends[0].rack===result.ends[1].rack)
+      throw Error('Choose two separate devices for this assembly.');
     if (result.type==='power') {
       const lead=powerLead(result.ends),[a,b]=result.ends;
       if (!lead || (a.device===b.device && a.rack===b.rack))

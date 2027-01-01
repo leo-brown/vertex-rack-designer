@@ -3,7 +3,8 @@ import * as THREE from '../../vendor/three.module.js';
 import {isBay,pitch,position,mountingPlane,isComms,commsWidth,postDepth} from '../core/rack.js';
 import {frameSpec,managerFor,bayModel} from '../core/catalog.js';
 import {bayWall} from './fibre.js';
-import {builder,material,cylinder,drilledPlate,black} from './parts.js';
+import {supplyPorts,managerRows} from '../core/ports.js';
+import {labels,builder,material,cylinder,drilledPlate,black} from './parts.js';
 
 const {fixingX,fixingY,fourPost:{stripThickness}}=frameSpec;
 const railFace = drilledPlate(25,pitch,stripThickness,fixingX-237.5,[-fixingY,0,fixingY],3.4);
@@ -69,15 +70,26 @@ function railNumbers(units) {
   return new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false});
 }
 
-// Each plate starts at the post centreline. Keep the bolt holes a
-// fixed distance from the outer edge even when the feet differ in depth.
-function commsPlate(group,steel,width,reach,y,thickness,end) {
+// The two foot plates meet under the base walls only. Matching notches
+// leave an opening down to the floor, even on racks with unequal feet.
+const baseWall=4;
+function commsPlate(group,steel,width,reach,y,thickness,end,foot=false) {
   const w = width/2;
   const plate = new THREE.Shape();
+  const halfGap=foot?commsWidth/2-baseWall:0;
+  const notch=foot?postDepth/2-baseWall:0;
+  const bevel=Math.min(8,reach-notch);
   plate.moveTo(-w,0);
-  for (const [x,y] of [[-w,reach-8],[8-w,reach],[w-8,reach],[w,reach-8],[w,0]]) plate.lineTo(x,y);
+  for (const [x,y] of [[-w,reach-bevel],[bevel-w,reach],[w-bevel,reach],[w,reach-bevel],[w,0]]) plate.lineTo(x,y);
+  if (foot) {
+    plate.lineTo(halfGap,0);
+    plate.lineTo(halfGap,notch);
+    plate.lineTo(-halfGap,notch);
+    plate.lineTo(-halfGap,0);
+  }
   plate.closePath();
-  for (const side of [-1,1]) {
+  // Omit bolt holes if a very short foot would put them inside the opening.
+  if (reach-36>notch || w-43>halfGap) for (const side of [-1,1]) {
     const hole = new THREE.Path();
     hole.absarc(side*(w-35),reach-28,8,0,Math.PI*2,true);
     plate.holes.push(hole);
@@ -118,13 +130,17 @@ export function frame(rack,outerSide=0) {
   if (comms) {
     const {earProjection,earThickness,footThickness}=frameSpec.twoPost;
     for (const end of [-1,1]) {
-      commsPlate(group,steel,width,depth/2-end*postOffset(rack),-2*pitch,footThickness,end);
+      commsPlate(group,steel,width,depth/2-end*postOffset(rack),-2*pitch,footThickness,end,true);
       commsPlate(group,steel,width,postDepth/2+earProjection,h+pitch-earThickness,earThickness,end);
     }
-    // Allow for the plates within the fixed 2U base and 1U header.
-    const header=pitch-earThickness;
-    for (const [y,height] of [[footThickness/2-pitch,2*pitch-footThickness],[h+header/2,header]]) {
-      box(0,y,0,commsWidth,height,postDepth,steel);
+    // The 2U plinth is open at both top and bottom. Keep the 1U header solid.
+    const base=2*pitch-footThickness,header=pitch-earThickness;
+    for (const side of [-1,1]) {
+      box(0,-base/2,side*(postDepth-baseWall)/2,commsWidth,base,baseWall,steel);
+      box(side*(commsWidth-baseWall)/2,-base/2,0,baseWall,base,postDepth-2*baseWall,steel);
+    }
+    box(0,h+header/2,0,commsWidth,header,postDepth,steel);
+    for (const [y,height] of [[-base/2,base],[h+header/2,header]]) {
       for (const side of [-1,1]) for (const end of [-1,1]) {
         for (const sign of [-1,1])
           disk(side*233,y+sign*(height/2-9),end*(postDepth/2+1),5,2,0x65707a);
@@ -234,6 +250,43 @@ function managerPanel(width) {
   return new THREE.ExtrudeGeometry(panel,{depth:3,curveSegments:8,bevelEnabled:false});
 }
 const panels=new Map();
+const outletBarrel=new THREE.CylinderGeometry(.5,.5,1,32);
+
+// Each box straddles one oval. The feed strip identifies the source
+// separately from the blue connector body and its hinged retaining lid.
+function supplyPair(place,{group,box,add,disk}) {
+  const ports=supplyPorts(place),blue=0x1756ad;
+  for (const {point:[x,y,z],colour} of ports) {
+    // The backplate fixes over the bottom opening behind the plug.
+    box(x,y+7,z+44,88,210,8,0x505963);
+    for (const side of [-1,1]) disk(x+side*34,y-86,z+39,3,3,0x919ba6);
+    box(x,y+73,z+6,77,80,72,0xc2c8ce);
+    box(x,y+73,z-31,78,81,5,0x89919b);
+    box(x,y+73,z-35,74,76,4,0xd8dce0);
+    box(x,y+73,z-38,66,51,2,colour);
+    for (const side of [-1,1]) {
+      for (const dy of [41,105]) disk(x+side*30,y+dy,z-38,2.7,3,0x505a64);
+      box(x+side*29,y+15,z-24,6,20,12,blue);
+    }
+    add(outletBarrel,blue,x,y+20,z,64,32,64);
+    add(outletBarrel,0x103c83,x,y+4,z,70,8,70);
+    add(outletBarrel,0x142031,x,y,z,57,1,57);
+    disk(x,y-17,z-36,33,6,blue);
+    disk(x,y-17,z-40,27,2,0x124893);
+    box(x,y+13,z-36,58,8,10,0x163969);
+    box(x,y-48,z-38,20,5,10,blue);
+  }
+  labels(group,ports[0].point[2]-39.4,true,'white',text=>{
+    for (const {point:[x],circuit,source} of ports) {
+      text(place.powerId+' · '+circuit,-x,10,Math.min(19,92/(place.powerId.length+3)),true);
+      text(source.toUpperCase(),-x,-6,6.2,true);
+      text('32 A',-x,-16,8,true);
+    }
+  },54,3);
+  const plate=group.children.at(-1);
+  plate.position.y=ports[0].point[1]+73;
+  plate.raycast=()=>{}; // Transparent label margins must not block picking.
+}
 
 const sideFastener=cylinder.clone().rotateY(Math.PI/2);
 
@@ -260,7 +313,7 @@ function managerCover(width,height,front) {
     const profile=new THREE.ExtrudeGeometry(shape,{depth:1,bevelEnabled:false,curveSegments:5});
     covers.set(width,profile.rotateX(-Math.PI/2));
   }
-  // Leave the waterfall entry below the top cap clear of the lip.
+  // Leave space above the front cover for the waterfall.
   const cover=new THREE.InstancedMesh(covers.get(width),plastic,1);
   cover.name='Manager cover';
   cover.position.set(0,18,front);
@@ -269,7 +322,8 @@ function managerCover(width,height,front) {
 }
 
 // Build a covered or perforated channel and add fixings at adjoining rails.
-export function cableManager({width,depth,height:h,doorOpen=false},mounts=[]) {
+export function cableManager(place,mounts=[]) {
+  const {width,depth,height:h,doorOpen=false}=place;
   const {add,box,disk,finish,group}=builder();
   const steel=0x242933, edge=0x343a44, front=depth/2, back=-front;
   // A folded side strip meets each adjacent post. Screw heads face into
@@ -287,25 +341,26 @@ export function cableManager({width,depth,height:h,doorOpen=false},mounts=[]) {
   const {covered,clipCover}=managerFor(width);
   if (covered) {
     box(0,h/2,back+2,width-4,h,4,steel);
-    // Match the full channel depth of the open manager. Rotate the leaf
-    // around its left edge in local coordinates, before rotating the row.
-    const leaf=builder(), span=width-10,handle=span-21;
-    leaf.box(span/2,h/2,-9,span,h-32,9,black);
-    leaf.box(span/2,h/2,-4.5,span-4,h-40,6,edge);
-    leaf.box(handle,h/2,-1.5,23,68,1,0x636873);
-    leaf.box(handle,h/2,-1,20,65,1,black);
-    leaf.box(handle+5,h/2,-.5,4,57,1,0x49515b);
-    for (const mesh of [...leaf.finish().children]) {
-      mesh.name='Manager door';
-      mesh.position.set(-span/2,0,front);
-      mesh.rotation.y=doorOpen?-Math.PI/2:0;
-      group.add(mesh);
+    // Omit the entire lid, including its handle, from rendering and picking.
+    // Retain the solid back and the waterfall opening in both states.
+    if (!doorOpen) {
+      const lid=builder(),handle=width/2-26;
+      lid.box(0,h/2,front-9,width-10,h-32,9,black);
+      lid.box(0,h/2,front-4.5,width-14,h-40,6,edge);
+      lid.box(handle,h/2,front-1.5,23,68,1,0x636873);
+      lid.box(handle,h/2,front-1,20,65,1,black);
+      lid.box(handle+5,h/2,front-.5,4,57,1,0x49515b);
+      for (const mesh of [...lid.finish().children]) {
+        mesh.name='Manager door';
+        group.add(mesh);
+      }
     }
   } else {
     if (clipCover) group.add(managerCover(width,h,front));
     if (!panels.has(width)) panels.set(width,managerPanel(width));
     const perforated=panels.get(width);
-    const count=Math.max(1,Math.round(h/(3*pitch))), step=h/count;
+    if (place.powerId) supplyPair(place,{group,box,add,disk});
+    const count=managerRows(h), step=h/count;
     for (let i=0;i<count;i++) {
       const y=step*(i+.5);
       add(perforated,steel,0,y,back,1,step/130,1);
@@ -320,13 +375,10 @@ export function cableManager({width,depth,height:h,doorOpen=false},mounts=[]) {
       box(x-side*5,y,front-19,16,26,6,edge);
       box(x-side*11,y,front-26,4,22,10,steel);
     }
-    const y=side===1?h-8:8;
-    // Leave a top opening behind the door for the waterfall feeds.
-    if (covered && side===1) {
-      for (const edge of [-1,1]) box(edge*(width/2-7),y,0,14,16,depth,steel);
-      box(0,y,front-8,width-28,16,16,steel);
-    } else box(0,y,0,width,16,depth,steel);
-    for (const sign of [-1,1]) disk(sign*(width/2-11),y,front-1,3,2,0x66707c);
   }
+  // The bottom plate ties the sides together. Both sizes are open above,
+  // independently of whether the removable front is fitted.
+  box(0,8,0,width,16,depth,steel);
+  for (const sign of [-1,1]) disk(sign*(width/2-11),8,front-1,3,2,0x66707c);
   return finish();
 }

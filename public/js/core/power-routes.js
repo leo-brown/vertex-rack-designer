@@ -1,24 +1,174 @@
-import {chassis,pitch,span} from './mounting.js';
+import {devices} from './catalog.js';
+import {chassis,pitch,span,mountZ,facing} from './mounting.js';
 import {aroundSide,climb,curve,distance,hangingSpan,offset,overheadHeight,pathLength,supportPoint} from './cable-path.js';
 
 // Deduct the two rigid boots once. Only unsupported jacket can use slack.
 export function powerRoute(a,b,spec,room) {
   const budget=spec.length-a.bootLength-b.bootLength;
   const radius=spec.diameter/2;
+  if (a.down) return {points:bottomFeed(a,b,room,radius),via:'Rear rise · '+a.label};
+  if (room && spec.powerRoute==='between') return betweenRacks(a,b,room,budget,radius);
+  if (room && spec.powerRoute==='underfloor' && !(a.floorTrack && b.floorTrack))
+    return {error:'Enable a floor opening on both rack placements or choose another route.'};
+  if (room && a.floorTrack && b.floorTrack)
+    return {points:underfloor(a,b),via:'Underfloor'};
   if (room) return {points:overheadPower(a,b,room,budget,radius),via:'direct overhead'};
   const via=a.sign!==b.sign?'rack side':a.sign<0?'rear of rack':'front of rack';
   return {points:powerPatch(a,b,budget,radius+4),via};
+}
+
+// Floor openings belong to placements, never to rack names. Allocate
+// neighbouring lanes at each end independently, in physical socket order.
+export function assignFloorFeeds(cables,lookup) {
+  const groups=new Map();
+  for (const cable of cables) {
+    if (cable.powerRoute && cable.powerRoute!=='underfloor') continue;
+    if (cable.type!=='power' || cable.ends[0].bank!=='C19' || cable.ends[1].bank!=='C20') continue;
+    const [a,b]=cable.ends.map(lookup);
+    if (!a?.frame.floorPort || !b?.frame.floorPort || a.frame===b.frame) continue;
+    for (const {frame,port} of [a,b]) {
+      if (!groups.has(frame)) groups.set(frame,[]);
+      groups.get(frame).push(port);
+    }
+  }
+  for (const ports of groups.values()) {
+    ports.sort((a,b)=>a.point[0]-b.point[0] || a.point[1]-b.point[1]);
+    ports.forEach((port,i)=>port.floorTrack={i,count:ports.length});
+  }
+}
+
+// Round a polyline in rack coordinates. Short straight sections keep a
+// tangent at the boot and through the floor, even for a low-mounted PDU.
+function bends(points) {
+  const path=[points[0]];
+  for (let i=1;i<points.length-1;i++) {
+    const a=points[i-1],b=points[i],c=points[i+1];
+    const trim=Math.min(55,distance(a,b)*.45,distance(b,c)*.45);
+    if (!trim) continue;
+    const toward=(p,t)=>b.map((v,k)=>v+(p[k]-v)*t/distance(b,p));
+    path.push(...curve(toward(a,trim),toward(a,trim*.45),toward(c,trim*.45),toward(c,trim),10));
+  }
+  path.push(points.at(-1));
+  return path;
+}
+
+// Cross the gap outside the rails, in the common plane of the sockets.
+// Stacked A/B strips need distinct depths when their inlet order reverses.
+function betweenRacks(a,b,room,budget,radius) {
+  const [nx,nz]=a.normal;
+  const [dx,,dz]=b.boot.map((v,i)=>v-a.boot[i]);
+  const across=Math.abs(dx*nz-dz*nx);
+  if (distance(a.normal,b.normal)>0 || across<80)
+    return {error:'Between racks needs side-by-side sockets facing the same way.'};
+  const lane=a.frame.rack.items.filter(i=>i.type===a.item.type && i.u>a.item.u).length;
+  const shift=dx*nx+dz*nz;
+  const reach=Math.max(0,shift)+75+lane*(2*radius+8);
+  if (reach+radius>wallSpace(a,room)) return {error:'Too little wall clearance. Choose another power route.'};
+  const path=bends([a.boot,offset(a.boot,a.normal,reach),offset(b.boot,b.normal,reach-shift),b.boot]);
+  return {points:hangingSpan(path,budget,p=>p[1]-radius-5),via:'Between racks'};
+}
+
+// A deep UPS or storage chassis below the socket forces the drop around
+// its side. Return inside the frame below the obstruction, above the foot.
+function floorDrop(port) {
+  const {frame,sign,floorTrack:{i,count}}=port;
+  const [x,y,z]=frame.local(port.boot);
+  const lane=i-(count-1)/2;
+  const dx=lane*Math.min(14,76/count);
+  const reach=z+sign*(48+17*i);
+  // Installed depth includes a loose captive lead. Only the actual
+  // body blocks this run once the leads have been connected.
+  const below=frame.rack.items.filter(item=>item.u<port.item.u);
+  const blocked=below.some(item=>{
+    const face=mountZ(frame.rack,item),back=face-facing(item)*devices[item.type].depth;
+    return reach>Math.min(face,back)-10 && reach<Math.max(face,back)+10;
+  });
+  const path=[[x,y,z],[x,y,reach]];
+  // Front blanks never enter the route back from the rear.
+  const crosses=below.filter(item=>{
+    const {min,max}=chassis(frame.rack,item);
+    return max>=Math.min(0,reach) && min<=Math.max(0,reach);
+  });
+  const low=Math.min(y,...crosses.map(item=>(item.u-1)*pitch));
+  const turn=Math.max(10,Math.min(105,low-55)+lane*12);
+  if (blocked) {
+    const edge=(x>100?1:-1)*(250+lane*4);
+    path.push([edge,y,reach],[edge,turn,reach]);
+  } else path.push([x,turn,reach]);
+  path.push([dx,turn,0],[dx,-frame.base,0]);
+  return bends(path).map(frame.world);
+}
+
+// The paired feeds turn below the slab. Keep their measured hidden span
+// in the route so traces and cable lengths still cover both terminations.
+function underfloor(a,b) {
+  const from=floorDrop(a),to=floorDrop(b);
+  const start=from.at(-1),end=to.at(-1);
+  const depth=115+Math.min(100,a.floorTrack.i*13);
+  const span=bends([start,[start[0],-depth,start[2]],[end[0],-depth,end[2]],end]);
+  return [...from,...span.slice(1,-1),...to.reverse()];
+}
+
+// Leave a downward-facing plug vertically, roll out above the floor and
+// rise in the gap between racks. Cross behind the chassis at inlet height.
+function bottomFeed(a,b,room,radius) {
+  const start=a.boot,end=b.boot;
+  const bend=Math.min(42,start[1]-radius-7);
+  const reach=Math.min(85,Math.max(12,(wallSpace(b,room)-radius-3)/1.4));
+  // Take the two risers around opposite edges of the labels. Clear the
+  // rear rails in depth before spreading beyond the manager's width.
+  const [x]=a.frame.local(start);
+  const [nx,nz]=a.frame.normal;
+  const side=[Math.sign(x)*nz,-Math.sign(x)*nx];
+  const out=a.normal.map((v,i)=>v*Math.cos(.36)+side[i]*Math.sin(.36));
+  const low=offset(start,out,bend,-bend);
+  const arc=curve(start,offset(start,out,0,-.5523*bend),
+    offset(low,out,-.5523*bend),low,12);
+  const lane=offset(start,side,68);
+  const rise=Math.max(40,Math.min(135,(end[1]-low[1])*.3));
+  const [sx]=b.frame.local(lane);
+  const [,y,z]=b.frame.local(offset(end,b.normal,reach,-rise));
+  const turn=b.frame.world([sx,y,z]);
+  const climb=curve(low,offset(low,out,bend*2.5),
+    offset(turn,b.normal,0,-rise),turn,32);
+  const entry=curve(turn,offset(turn,b.normal,0,rise),
+    offset(end,b.normal,reach*1.4),end,32);
+  return arc.concat(climb.slice(1),entry.slice(1));
+}
+
+function wallSpace(port,room=port.frame.room) {
+  if (!room) return Infinity;
+  const [x,,z]=port.boot,[nx,nz]=port.normal;
+  return nx ? (nx<0?x:room.width-x) : (nz<0?z:room.depth-z);
 }
 
 // Roll over each support before the free span drops. Limit the bend radius
 // when the racks are close together or a socket is near the ceiling.
 function overheadPower(a,b,room,budget,jacketRadius) {
   const y=overheadHeight(a,b,room);
-  const first=supportPoint(a,y),last=supportPoint(b,y);
+  // Stacked distribution strips use the same outlet spacing. Offset the
+  // climbs in depth so the jackets remain distinct above the upper strip.
+  const lane=p=>p.frame.rack.items.filter(i=>i.type===p.item.type && i.u>p.item.u).length;
+  const first=offset(supportPoint(a,y),a.normal,b.captive?lane(a)*14:0);
+  let last=supportPoint(b,y);
+  // A captive cord exits behind the strip, often inside a stack of deep
+  // chassis. Bring it out beside the uprights before rising to the bridge.
+  if (b.captive) {
+    const [x,h,z]=b.frame.local(last);
+    const width=b.frame.width;
+    const edge=Math.sign(x||1)*(width>=580?width/2-27:width/2+20);
+    last=offset(b.frame.world([edge,h,z]),b.normal,lane(b)*14);
+  }
   const width=distance(first,last);
   const headroom=Math.max(0,y-Math.max(a.boot[1],b.boot[1]));
   const radius=Math.min(50,width/4,headroom/2);
-  const start=climb(a,first,radius),stop=climb(b,last,radius);
+  const start=climb(a,first,radius);
+  let stop;
+  if (b.captive && last[1]-b.boot[1]>radius+120) {
+    const bend=offset(last,b.normal,0,b.boot[1]+70-y);
+    stop=curve(b.boot,offset(b.boot,b.normal,85),offset(bend,b.normal,0,-70),bend);
+    stop.push(offset(last,b.normal,0,-radius));
+  } else stop=climb(b,last,radius);
   if (!radius) return start.concat(stop.reverse());
 
   // A quarter-circle cubic keeps the climb and the hanging run tangent.
@@ -75,7 +225,8 @@ function acrossFace(a,b,boxes,margin) {
   }
   // Lead straight out past intervening equipment before bending across it.
   const depthOf=p=>sign*frame.local(p.boot)[2];
-  const bendRadius=65;
+  // Deep UPS backs can leave less than a full bend before the room wall.
+  const bendRadius=Math.min(65,Math.max(10,Math.min(wallSpace(a),wallSpace(b))-margin));
   const reach=Math.max(barrier+margin,depthOf(a),depthOf(b))+bendRadius;
   const atDepth=p=>offset(p.boot,p.normal,reach-depthOf(p));
   const start=atDepth(a),end=atDepth(b);
@@ -94,4 +245,33 @@ function acrossFace(a,b,boxes,margin) {
     return arc;
   }
   return bend(a,start,end).concat(bend(b,end,start).reverse());
+}
+
+// Derive circuit markings from the connected source, even on black IEC
+// jumpers. Never infer the source from a cable colour or a device name.
+export function tracePower(routes) {
+  const inputs=new Map(),outlets=new Map(),queue=[];
+  for (const link of routes) {
+    if (link.error || link.cable.type!=='power') continue;
+    const [source,load]=link.ports;
+    if (source.down) {
+      link.feed={name:source.rackName+' · '+source.label,colour:source.colour};
+      queue.push(link);
+    }
+    // A strip or UPS has a single input. Never propagate one supply
+    // through a dual-input device or a loop.
+    inputs.set(load.item,inputs.has(load.item)?null:link);
+    const key=source.item;
+    if (!outlets.has(key)) outlets.set(key,[]);
+    outlets.get(key).push(link);
+  }
+  for (const link of queue) {
+    const load=link.ports[1];
+    if (inputs.get(load.item)!==link) continue;
+    for (const next of outlets.get(load.item)??[]) {
+      if (next.feed) continue;
+      next.feed={...link.feed,name:link.feed.name+' → '+load.deviceName};
+      queue.push(next);
+    }
+  }
 }

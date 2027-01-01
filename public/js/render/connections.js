@@ -1,20 +1,162 @@
 import * as T from '../../vendor/three.module.js';
+import {withOverview} from './detail.js';
 import {batteryPair} from '../core/mounting.js';
 import {devices} from '../core/catalog.js';
-import {cableSpec,fibre,cableFamily} from '../core/cables.js';
+import {cableSpec,fibre,lcHalfPitch,cableFamily,assemblyBanks,dacOffset} from '../core/cables.js';
 
 const plugBlock=new T.BoxGeometry();
+const commando=new T.CylinderGeometry(1,1,1,32);
 const plugTail=new T.CylinderGeometry(1,1,1,8);
 const plugMaterial=new T.MeshStandardMaterial();
-const jacketGlow=spec=>spec.type==='fibre' ? .08 : .2;
+// Keep selection independent of the room lights and the jacket palette.
+const pink=new T.Color(0xff1782),lightPink=new T.Color(0xffa1d3);
 const up=new T.Vector3(0,1,0);
 
-// Pack the repeated blocks and strain reliefs into two draw calls per
-// family. Instance IDs keep every plug independently pickable.
+// Shared LC profiles in millimetres. The clip is extruded sideways so the
+// spring has an open gap under the release pad, even on a rotated ODF tray.
+function profile(points,depth) {
+  const outline=new T.Shape(points.map(([x,y])=>new T.Vector2(x,y)));
+  return new T.ExtrudeGeometry(outline,{depth,bevelEnabled:false});
+}
+const lcHousing=profile([
+  [-1.9,-2.8],[1.9,-2.8],[2.25,-2.45],[2.25,2],[1.6,2.65],
+  [-1.6,2.65],[-2.25,2],[-2.25,-2.45]
+],14);
+const lcSpring=profile([
+  [.3,2.5],[2,2.5],[2.2,2.9],[12,4.35],[16,4.35],[16,4.95],
+  [15.6,5.25],[11.6,5.25],[11.1,4.95],[4.2,3.95],[4.2,4.4],
+  [3.3,4.4],[2.4,3.7],[.3,3.35]
+],2.4).translate(0,0,-1.2).rotateY(-Math.PI/2);
+// A ribbed rubber boot tapers onto the jacket at the existing cable exit.
+const lcBoot=new T.LatheGeometry([
+  [2.1,0],[2.1,2.6],[1.85,2.8],[1.85,3.4],[2,3.5],
+  [1.94,4.6],[1.72,4.8],[1.72,5.4],[1.88,5.5],[1.7,9],[0,9]
+].map(([r,z])=>new T.Vector2(r,z)),10).rotateX(Math.PI/2);
+
+// Below a pixel per millimetre, preserve the silhouettes without drawing
+// the clip teeth and rubber ribs. Picking always uses the detailed parts.
+withOverview(lcHousing,new T.BoxGeometry(4.5,5.45,14).translate(0,-.075,7));
+withOverview(lcSpring,new T.BoxGeometry(2.4,1,16).rotateX(-.13).translate(0,3.9,8));
+withOverview(lcBoot,new T.CylinderGeometry(1.7,2.1,9,6).rotateX(Math.PI/2).translate(0,0,4.5));
+
+// Only the exposed portion of an SFP module projects beyond the cage.
+// Dimensions follow the local plug axis (+Z), including on rear mounts.
+const shell=profile([[-6,-4.2],[6,-4.2],[6.6,-3.6],[6.6,3.6],[6,4.2],
+  [-6,4.2],[-6.6,3.6],[-6.6,-3.6]],15);
+const alloy=new T.MeshStandardMaterial({roughness:.32,metalness:.22});
+const rubber=0x202126;
+const relief=new T.LatheGeometry([
+  [3.6,0],[3.6,2],[3.25,2.25],[3,7],[2.55,7.2],[2.55,7.8],
+  [2.95,8],[2.83,10],[2.35,10.2],[2.35,10.8],[2.76,11],[2.62,13],
+  [2.15,13.2],[2.15,13.8],[2.55,14],[2.4,16],[2,16.2],[2,16.8],
+  [2.34,17],[2,20],[0,20]
+].map(([r,z])=>new T.Vector2(r,z)),16).rotateX(Math.PI/2);
+// Two thin arms leave the centre open for the moulded boot. The grip is
+// lifted above the fibre so it can be pulled without bending the jacket.
+const arm=profile([
+  [11,-2.2],[18,-2.2],[22,-1.7],[25,-.6],[32,3],[35,3.5],[38,3.5],
+  [38,5.2],[34,5.2],[31,4.8],[28,3.8],[22,.9],[19,.1],[11,.1]
+],1.1).translate(0,0,-.55).rotateY(-Math.PI/2);
+const grip=profile([
+  [-6.2,34],[6.2,34],[6.2,44.5],[5.9,45.3],[5.1,45.6],
+  [-5.1,45.6],[-5.9,45.3],[-6.2,44.5]
+],1.7).rotateX(Math.PI/2).translate(0,5.2,0);
+withOverview(relief,new T.CylinderGeometry(2,3.6,20,6).rotateX(Math.PI/2).translate(0,0,10));
+
+function transceiver(port,add,block) {
+  const w=Math.min(13.2,port.width-.5);
+  add(shell,new T.Matrix4().makeScale(w/13.2,1,1),0xd0d4d6);
+  // Spring fingers around the cage lip and a rolled seam on each side.
+  block(0,0,5,w+.2,8.55,3.6,0x60686c);
+  for (let i=-3;i<=3;i++) block(i*1.7,4.3,5,1.35,.32,3.8,0xd8dbdb);
+  for (const side of [-1,1]) {
+    block(side*w/2,-1.7,10.8,.15,.23,8,0x696f78);
+    for (let i=-2;i<=2;i++) block(side*w/2,i*1.45,5,.4,1.12,3.7,0xbbc4cb);
+  }
+}
+
+// The SC push-pull sleeve slides inside the metal rim. Its narrow key
+// sits under the bail, which belongs to the optic and stays clear of it.
+const scSleeve=profile([
+  [-4,-3.15],[4,-3.15],[4.45,-2.7],[4.45,2.7],[4,3.15],
+  [1.15,3.15],[1.15,3.95],[-1.15,3.95],[-1.15,3.15],[-4,3.15],
+  [-4.45,2.7],[-4.45,-2.7]
+],12.6);
+const scCollar=profile([
+  [-4.1,-3.45],[4.1,-3.45],[4.75,-2.8],[4.75,2.8],
+  [4.1,3.45],[-4.1,3.45],[-4.75,2.8],[-4.75,-2.8]
+],3.2);
+const scBoot=new T.LatheGeometry([
+  [3,0],[3,1.5],[2.75,1.8],[2.75,4.8],[2.4,5.1],[2.4,5.8],
+  [2.7,6],[2.55,7.6],[2.2,7.8],[2.2,8.5],[2.48,8.7],[2.35,10],
+  [2,10.2],[2,10.9],[2.25,11.1],[1.85,15],[0,15]
+].map(([r,z])=>new T.Vector2(r,z)),14).rotateX(Math.PI/2);
+withOverview(scSleeve,new T.BoxGeometry(8.9,6.3,12.6).translate(0,0,6.3));
+withOverview(scBoot,new T.CylinderGeometry(1.85,3,15,7).rotateX(Math.PI/2).translate(0,0,7.5));
+
+// A bent wire runs up the sides of the socket and through the blue grip.
+// Share one mesh across all PONs, including inverted lower cages.
+const bailPath=new T.CatmullRomCurve3([
+  [-6.7,-3.4,12.8],[-6.7,-3.4,16.1],[-6.6,-3.1,16.7],
+  [-6.45,3.85,16.7],[-6.1,4.4,16.7],[-4.65,5.1,16.7],[-4,5.15,16.7],
+  [4,5.15,16.7],[4.65,5.1,16.7],[6.1,4.4,16.7],[6.45,3.85,16.7],
+  [6.6,-3.1,16.7],[6.7,-3.4,16.1],[6.7,-3.4,12.8]
+].map(p=>new T.Vector3(...p)),false,'catmullrom',.15);
+const scBail=withOverview(new T.TubeGeometry(bailPath,48,.3,8),
+  new T.TubeGeometry(bailPath,14,.3,4));
+const scGrip=new T.CylinderGeometry(.84,.84,9.1,14).rotateZ(Math.PI/2);
+const scArrow=profile([[-1.25,0],[0,1.6],[1.25,0],[0,.55]],.16).rotateX(Math.PI/2);
+
+function scOptic(port,add,block) {
+  transceiver(port,add,block);
+  block(0,0,15.15,11.8,7.75,.5,0x111820);
+  block(0,-3.87,15.5,12.25,.58,1.2,0xe2e4e3);
+  add(scArrow,new T.Matrix4().makeTranslation(0,4.35,11.7),0x9ea4a6);
+  for (const side of [-1,1]) {
+    block(side*5.58,0,15.5,1.3,7.7,1.25,0xc2c8cb);
+    // Leave a slot between the two upper lips for the SC key.
+    block(side*3.75,3.87,15.5,4.75,.58,1.2,0xe2e4e3);
+    block(side*1.55,4.22,8.8,1.9,.08,2.25,0x62696d);
+    block(side*1.55,4.32,8.55,1.55,.19,1.75,0xb6bcbf);
+    block(side*6.6,-3.15,13.5,.65,1.55,2.3,0x8d9499);
+  }
+  add(scBail,new T.Matrix4(),0xd7dadb);
+  add(scGrip,new T.Matrix4().makeTranslation(0,5.15,16.7),0x1164c7);
+}
+
+function scPlug(x,start,colour,add,block) {
+  add(scSleeve,new T.Matrix4().makeTranslation(x,0,start),colour);
+  for (let i=0;i<4;i++) {
+    for (const side of [-1,1]) block(x+side*4.49,0,start+7.5+i*1.12,.34,4.65,.48,colour);
+  }
+  add(scCollar,new T.Matrix4().makeTranslation(x,0,start+12.35),colour);
+  add(scBoot,new T.Matrix4().makeTranslation(x,0,start+15.5),colour);
+}
+
+function activeOpticalEnd(port,spec,add,block) {
+  transceiver(port,add,block);
+  block(0,0,15,12.6,7.9,1,0x909ca6);
+  add(relief,new T.Matrix4().makeTranslation(0,0,15.4),rubber);
+  if (spec.pullTabs!==false) {
+    for (const side of [-1,1]) {
+      block(side*6.5,-1,12.5,1,3,5,0x383b42);
+      add(arm,new T.Matrix4().makeTranslation(side*5.65,0,0),rubber);
+    }
+    add(grip,new T.Matrix4(),rubber);
+    for (let i=0;i<8;i++) block(0,5.35,35.7+1.2*i,10.5,.4,.5,0x34353a);
+  }
+  const start=34.5;
+  add(plugTail,new T.Matrix4().makeRotationX(Math.PI/2)
+    .scale(new T.Vector3(spec.diameter/2,port.bootLength+1-start,spec.diameter/2))
+    .setPosition(0,0,(port.bootLength+1+start)/2),spec.jacket);
+}
+
+// Batch by shared geometry and cable family. Instance IDs preserve picking.
 function addPlugs(group,parts) {
   const ink=new T.Color();
   for (const [geometry,entries] of parts) {
-    const mesh=new T.InstancedMesh(geometry,plugMaterial,entries.length);
+    const metal=geometry===shell || geometry===scBail || geometry===scArrow;
+    const mesh=new T.InstancedMesh(geometry,metal?alloy:plugMaterial,entries.length);
     const owners=mesh.userData.owners=[];
     entries.forEach(({matrix,color,link},i)=>{
       mesh.setMatrixAt(i,matrix);
@@ -36,7 +178,42 @@ function plug(parts,port,spec,link) {
   function block(x,y,z,w,h,d,color) {
     add(plugBlock,new T.Matrix4().makeScale(w,h,d).setPosition(x,y,z),color);
   }
+  if (spec.type==='aoc') {
+    if (port.inverted) body.multiply(new T.Matrix4().makeRotationZ(Math.PI));
+    return activeOpticalEnd(port,spec,add,block);
+  }
+  if (Object.hasOwn(assemblyBanks,spec.type)) {
+    const w=port.width-1;
+    const count=spec.type==='breakout' && port.end.bank==='QSFP+'?4:1;
+    block(0,0,8,w,8.4,16,0x9aa6ae);
+    block(0,0,19,w-1,8,7,0x282e35);
+    block(0,0,26,w-2,7,8,spec.jacket);
+    for (let i=0;i<count;i++) {
+      const x=dacOffset(i,count,spec.diameter);
+      const radius=spec.diameter/2;
+      add(plugTail,new T.Matrix4().makeRotationX(Math.PI/2)
+        .scale(new T.Vector3(radius,port.bootLength-28,radius))
+        .setPosition(x,0,(port.bootLength+29)/2),spec.jacket);
+    }
+    return;
+  }
+  // A simplex transceiver uses one side of the duplex insert. Its boot
+  // has already been offset in rack coordinates by the route planner.
+  const jack=(port.inverted?-1:1)*(port.jackOffset??0);
   if (spec.type==='power') {
+    if (port.down) {
+      const ring=(from,to,r,ink)=>add(commando,new T.Matrix4()
+        .makeScale(r,to-from,r).setPosition(0,-(from+to)/2,0),ink);
+      ring(-1,14,30,0x2464bf);
+      ring(14,44,27,0xd6d9dc);
+      ring(44,56,22,0x174f97);
+      ring(56,72,16,0x202a34);
+      for (let i=0;i<3;i++) ring(45+i*4,47+i*4,24,0x276fc4);
+      for (let i=0;i<3;i++) ring(57+i*5,60+i*5,17,0x404953);
+      ring(32,42,27.5,spec.jacket);
+      ring(72,port.bootLength+1,spec.diameter/2,spec.jacket);
+      return;
+    }
     // Match the sideways PDU outlets and upright NAS sockets independently.
     if (port.vertical) body.multiply(new T.Matrix4().makeRotationZ(Math.PI/2));
     const large=['C19','C20'].includes(port.end.bank);
@@ -44,8 +221,16 @@ function plug(parts,port,spec,link) {
     block(0,0,3,w-3,h-3,9,0x17191e);
     block(0,0,17,w,h,25,0x292d32);
     block(0,0,31,w-5,h-4,5,0x16191e);
+    if (link.feed) block(0,0,22,w+.6,h+.6,7,link.feed.colour);
     for (let i=0;i<5;i++) block(0,0,35+i*4,15-i,15-i,3,spec.jacket);
   } else if (spec.type==='ethernet') {
+    if (port.copperModule) {
+      if (port.inverted) body.multiply(new T.Matrix4().makeRotationZ(Math.PI));
+      transceiver(port,add,block);
+      block(0,0,15,13,10,2,0x89949c);
+      block(0,0,16,12,9,.8,0x202126);
+      body.multiply(new T.Matrix4().makeTranslation(0,0,15));
+    }
     block(0,0,8,11.6,8,14,0xa7bcc7);
     for (let i=0;i<8;i++) block(i-3.5,3.9,6,.55,.6,8,0xc7a250);
     block(0,-4.6,13,4,1.5,16,0xc6d8df);
@@ -60,26 +245,36 @@ function plug(parts,port,spec,link) {
     const colour=port.termination.endsWith('APC')?0x1aab62:fibre.connector;
     const panel=port.end.bank==='panel';
     const start=panel?0:15;
-    if (!panel) {
-      const w=port.width-1;
-      block(0,0,8,w,8.4,14,0x98a9b8);
-      block(0,0,15,w-1,7,2,0x17263a);
-    }
+    if (!panel && port.inverted) body.multiply(new T.Matrix4().makeRotationZ(Math.PI));
+    if (!panel && !sc) {
+      transceiver(port,add,block);
+      block(0,0,15,12.5,7.5,.8,0x272b30);
+      // The other half of a BiDi face is closed by a metal blank.
+      if (spec.mode==='simplex') block(lcHalfPitch,0,15.7,5.75,6.7,1.4,0xc2c7c9);
+      block(0,3.65,15.7,12.5,.7,1.4,0x969ea6);
+      block(0,-3.65,15.7,12.5,.7,1.4,0x969ea6);
+      block(0,0,15.6,.65,6.8,1.1,0xadb4bb);
+    } else if (!panel) scOptic(port,add,block);
     for (const side of spec.mode==='simplex'?[0]:[-1,1]) {
-      const x=side*(sc?6.2:3.2);
-      block(x,0,start+7,sc?11:5.8,sc?8:6,14,colour);
-      block(x,sc?4.3:3.3,start+7,sc?5:3,1,10,colour);
-      block(x,0,start+18,sc?8:5,5,9,colour);
-      block(x,0,start+26,sc?7:4,4,8,0x25374e);
+      const x=jack+side*(sc?6.2:lcHalfPitch);
+      if (sc) scPlug(x,start,colour,add,block);
+      else {
+        const origin=new T.Matrix4().makeTranslation(x,0,start);
+        add(lcHousing,origin.clone(),colour);
+        add(lcSpring,origin,colour);
+        block(x,0,start+15,4.8,5,2,colour);
+        block(x,0,start+18.5,4,4.4,5,colour);
+        add(lcBoot,new T.Matrix4().makeTranslation(x,0,start+21),0x25374e);
+      }
     }
   }
   // Continue the jacket through the tail of the boot.
   const radius=spec.diameter/2;
   const tail=spec.type==='power'?30:spec.type==='bundle'?16:spec.type==='ethernet'?44:port.end.bank==='panel'?29:43;
   for (const sign of spec.mode==='duplex'?[-1,1]:[0]) {
-    const x=sign*(port.termination?.startsWith('SC')?6.2:3.2);
+    const x=jack+sign*(port.termination?.startsWith('SC')?6.2:lcHalfPitch);
     const start=new T.Vector3(x,0,tail);
-    const end=new T.Vector3(sign*radius,0,(port.bootLength??fibre.bootLength)+1);
+    const end=new T.Vector3(jack+sign*radius,0,(port.bootLength??fibre.bootLength)+1-(port.copperModule?15:0));
     const axis=end.clone().sub(start);
     const scale=new T.Vector3(radius,axis.length(),radius);
     const turn=new T.Quaternion().setFromUnitVectors(up,axis.normalize());
@@ -107,19 +302,120 @@ class RouteRings extends T.Curve {
   }
 }
 
+// A distant cable is at most two pixels across. Connect alternate vertices
+// around each ring, keeping every bend and both ends. Both levels share the
+// same vertex buffers, so switching views never resamples the route.
 function jacketGeometry(path,segments,radius,sampled) {
-  if (!sampled) return new T.TubeGeometry(path,segments,radius,8,false);
-  const stations=new RouteRings(path.points);
-  const tube=new T.TubeGeometry(stations,path.points.length-1,radius,8,false);
+  const curve=sampled?new RouteRings(path.points):path;
+  const tube=new T.TubeGeometry(curve,segments,radius,8,false);
   // Keep the distance-parameterised path for measurements and inspection.
   tube.parameters.path=path;
-  return tube;
+  const overview=new T.BufferGeometry();
+  for (const [name,attribute] of Object.entries(tube.attributes)) overview.setAttribute(name,attribute);
+  const {radialSegments:sides}=tube.parameters;
+  const stride=sides+1; // The seam vertex is duplicated for the texture.
+  const index=new tube.index.array.constructor(tube.index.count/2);
+  let i=0;
+  for (let row=0;row<segments;row++) {
+    for (let side=0;side<sides;side+=2) {
+      const a=row*stride+side,b=a+stride;
+      index[i++]=a; index[i++]=b; index[i++]=a+2;
+      index[i++]=b; index[i++]=b+2; index[i++]=a+2;
+    }
+  }
+  overview.setIndex(new T.BufferAttribute(index,1));
+  tube.addEventListener('dispose',()=>overview.dispose());
+  return withOverview(tube,overview,radius);
+}
+
+// A long, bent jacket can fill a rack-sized bounding box. Test short
+// runs of rings first, then let Three intersect the original triangles
+// only inside those runs. This also accelerates zoom and LED occlusion.
+class Jacket extends T.Mesh {
+  #runs=[];
+  #ray=new T.Ray();
+  #inverse=new T.Matrix4();
+
+  constructor(tube,finish) {
+    super(tube,finish);
+    const {tubularSegments,radialSegments}=tube.parameters;
+    const stride=radialSegments+1,indices=radialSegments*6;
+    const vertices=tube.attributes.position.array;
+    tube.boundingBox=new T.Box3();
+    for (let i=0;i<tubularSegments;i+=12) {
+      const end=Math.min(i+12,tubularSegments);
+      // Neighbouring runs share the entire ring at their boundary.
+      const box=new T.Box3().setFromArray(vertices.subarray(i*stride*3,(end+1)*stride*3));
+      tube.boundingBox.union(box);
+      this.#runs.push({box,start:i*indices,count:(end-i)*indices});
+    }
+  }
+
+  raycast(caster,hits) {
+    const tube=this.geometry;
+    const ray=this.#ray.copy(caster.ray).applyMatrix4(this.#inverse.copy(this.matrixWorld).invert());
+    if (!ray.intersectsBox(tube.boundingBox)) return;
+    const {start,count}=tube.drawRange;
+    try {
+      for (const run of this.#runs) {
+        if (!ray.intersectsBox(run.box)) continue;
+        tube.setDrawRange(run.start,run.count);
+        super.raycast(caster,hits);
+      }
+    } finally {
+      tube.setDrawRange(start,count);
+    }
+  }
+}
+
+// Share a finish across strands of the same colour and brightness. The
+// palette belongs to one view, so a rack and room can be disposed separately.
+function jacketMaterial(palette,spec) {
+  const glow=spec.type==='fibre' ? .08 : .2;
+  const key=spec.jacket+':'+glow;
+  if (!palette.has(key)) {
+    const material=new T.MeshStandardMaterial({color:spec.jacket,emissive:spec.jacket,roughness:.65});
+    material.userData.glow=glow;
+    palette.set(key,material);
+  }
+  return palette.get(key);
+}
+
+export function lightCables(group,dark) {
+  if (!group) return;
+  for (const material of group.userData.palette.values()) {
+    material.emissiveIntensity=material.userData.glow*(dark ? .28 : 1);
+  }
+}
+
+// One selectable assembly can carry several independent copper jackets.
+function addJacket(group,link,spec,points,material) {
+  const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
+  const sampled=link.via==='Underfloor' || link.via==='ODF spools' || spec.type==='bundle' || (spec.managerSide && spec.mode==='simplex');
+  if (spec.type==='bundle') path.arcLengthDivisions=4*(points.length-1);
+  const segments=sampled?points.length-1:Math.max(32,Math.min(600,points.length*2));
+  // TubeGeometry already computes its own frames. Only paired strands
+  // need a second frame along the centreline to offset the jackets.
+  const spine=sampled && spec.mode==='duplex'?new RouteRings(path.points):path;
+  const normals=spec.mode==='duplex'?spine.computeFrenetFrames(segments,false).normals:null;
+  const radius=spec.diameter/2;
+  for (const sign of spec.mode==='duplex'?[-1,1]:[0]) {
+    const strand=sign===0?path:new T.CatmullRomCurve3(normals.map((n,i)=>spine.getPointAt(i/segments).addScaledVector(n,sign*radius)));
+    const mesh=new Jacket(jacketGeometry(strand,segments,radius,sampled),material);
+    mesh.userData.link=link;
+    mesh.userData.finish=material;
+    group.userData.strands.get(link.cable).push(mesh);
+    group.add(mesh);
+  }
 }
 
 // Sweep one or two jackets along the shared route and keep both connectors independently positioned.
-export function cableMeshes(routes) {
+export function cableMeshes(routes,dark=false) {
   const group=new T.Group();
   group.userData.links=routes;
+  const palette=group.userData.palette=new Map();
+  const strands=group.userData.strands=new Map();
+  group.userData.highlighted=[];
   // Track the installed items, never the catalogue type. Another copy of
   // the same PDU in this room may still have its loose plug.
   const feeds=group.userData.feeds=new Set();
@@ -138,21 +434,9 @@ export function cableMeshes(routes) {
         plug(batches.get(key),p,spec,link);
       }
     }
-    const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
-    const sampled=spec.type==='bundle' || (spec.managerSide && spec.mode==='simplex');
-    if (spec.type==='bundle') path.arcLengthDivisions=4*(points.length-1);
-    const segments=Math.max(32,Math.min(600,points.length*2));
-    // TubeGeometry already computes its own frames. Only paired strands
-    // need a second frame along the centreline to offset the jackets.
-    const normals=spec.mode==='duplex'?path.computeFrenetFrames(segments,false).normals:null;
-    const radius=spec.diameter/2;
-    for (const sign of spec.mode==='duplex'?[-1,1]:[0]) {
-      const strand=sign===0?path:new T.CatmullRomCurve3(normals.map((n,i)=>path.getPointAt(i/segments).addScaledVector(n,sign*radius)));
-      const material=new T.MeshStandardMaterial({color:spec.jacket,emissive:spec.jacket,emissiveIntensity:jacketGlow(spec),roughness:.65});
-      const mesh=new T.Mesh(jacketGeometry(strand,segments,radius,sampled),material);
-      mesh.userData.link=link;
-      group.add(mesh);
-    }
+    if (!strands.has(link.cable)) strands.set(link.cable,[]);
+    const material=jacketMaterial(palette,spec);
+    for (const line of link.paths??[points]) addJacket(group,link,spec,line,material);
   }
   for (const parts of batches.values()) {
     const body=new T.Group();
@@ -160,6 +444,7 @@ export function cableMeshes(routes) {
     body.userData.link=body.children[0].userData.owners[0];
     group.add(body);
   }
+  lightCables(group,dark);
   return group;
 }
 
@@ -173,20 +458,20 @@ export function filterCables(group,types,leads=[],sockets) {
     for (const part of group.children) part.visible=visible.has(part.userData.link);
   }
   const power=types.has('Power');
-  for (const mesh of leads) mesh.visible=power;
+  for (const mesh of leads) mesh.visible=mesh.userData?.fibreEntry?types.has('Fibre'):power;
   sockets?.showLoosePlugs(power);
 }
 
 // The unit block stays shared across the room and rack renderers.
 export function disposeCables(group) {
+  clearInterval(group.userData.pulse);
+  group.userData.trace?.dispose();
   group.traverse(mesh=>{
     if (!mesh.isMesh) return;
     if (mesh.isInstancedMesh) mesh.dispose();
-    else {
-      mesh.geometry.dispose();
-      mesh.material.dispose();
-    }
+    else mesh.geometry.dispose();
   });
+  for (const material of group.userData.palette.values()) material.dispose();
   group.removeFromParent();
 }
 
@@ -199,7 +484,13 @@ export function tagBatteryLead(object,rack,item) {
     title:[rack.name,part.label || devices[part.type].name,'U'+part.u,'Battery port'].join(' · ')
   }));
   const link={battery:pair.link,batteryItem:pair.battery,ports};
-  for (const mesh of object.children) if (mesh.userData.powerLead) mesh.userData.link=link;
+  // Both sockets are on the chassis centreline. Mirror just the cloned
+  // plugs and loop when the UPS sits below its battery.
+  for (const mesh of object.children) if (mesh.userData.powerLead) {
+    mesh.scale.y=pair.ups.u<pair.battery.u ? -1 : 1;
+    mesh.updateMatrix();
+    mesh.userData.link=link;
+  }
 }
 
 // Select actual boots and jackets first. The extra screen-space tolerance
@@ -216,31 +507,64 @@ export function pickCable(ray,group,camera,height,pixels,limit=Infinity) {
   let best=pixels,found;
   for (const link of group.userData.visibleLinks ?? group.userData.links) {
     if (!link.points?.length) continue;
-    a.fromArray(link.points[0]);
-    for (let i=1;i<link.points.length;i++) {
-      b.fromArray(link.points[i]);
-      const gap=Math.sqrt(ray.ray.distanceSqToSegment(a,b,closest));
-      const depth=closest.distanceTo(ray.ray.origin);
-      const offset=gap/(scale*depth);
-      if (depth>camera.near && depth<=limit && offset<best) {
-        found=link;
-        best=offset;
+    for (const line of link.paths??[link.points]) {
+      a.fromArray(line[0]);
+      for (let i=1;i<line.length;i++) {
+        b.fromArray(line[i]);
+        const gap=Math.sqrt(ray.ray.distanceSqToSegment(a,b,closest));
+        const depth=closest.distanceTo(ray.ray.origin);
+        const offset=gap/(scale*depth);
+        if (depth>camera.near && depth<=limit && offset<best) {
+          found=link;
+          best=offset;
+        }
+        a.copy(b);
       }
-      a.copy(b);
     }
   }
   return found;
 }
 
-// Only the cable meshes have private materials. Never tint a shared device.
-export function highlightCable(group,link) {
-  group?.traverse(mesh=>{
-    if (!mesh.isMesh || mesh.geometry.type!=='TubeGeometry') return;
-    const selected=!!link && (mesh.userData.link===link ||
-      link.splices?.some(s=>s.cable===mesh.userData.link.cable));
-    const spec=cableSpec(mesh.userData.link.cable);
-    mesh.material.color.set(selected?'#00e5ff':spec.jacket);
-    mesh.material.emissive.set(selected?'#009bab':spec.jacket);
-    mesh.material.emissiveIntensity=selected?1:jacketGlow(spec);
-  });
+// Swap only the selected jackets. The cable index covers duplex pairs,
+// breakout legs and splice continuations without walking the whole room.
+export function highlightCable(group,link,render,canvas) {
+  if (!group) return;
+  const {strands,highlighted}=group.userData;
+  clearInterval(group.userData.pulse);
+  delete group.userData.pulse;
+  for (const mesh of highlighted) mesh.material=mesh.userData.finish;
+  highlighted.length=0;
+  if (!link) return;
+  const trace=group.userData.trace??=new T.MeshBasicMaterial({color:pink});
+  trace.color.copy(pink);
+  function select(cable) {
+    const meshes=strands.get(cable);
+    if (!meshes) return;
+    for (const mesh of meshes) {
+      if (mesh.material===trace) continue;
+      mesh.material=trace;
+      highlighted.push(mesh);
+    }
+  }
+  select(link.cable);
+  for (const splice of link.splices??[]) {
+    select(splice.cable);
+    if (splice.patch) select(splice.patch.route.cable);
+  }
+  if (!render || !highlighted.length) return;
+  const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
+  if (motion.matches) return;
+  // A three-second cycle needs only a modest redraw rate in a static scene.
+  const start=performance.now();
+  group.userData.pulse=setInterval(()=>{
+    if (motion.matches) {
+      clearInterval(group.userData.pulse);
+      trace.color.copy(pink);
+    } else {
+      if (document.hidden || !canvas.clientWidth || !group.visible) return;
+      const phase=(performance.now()-start)*Math.PI/1500;
+      trace.color.lerpColors(pink,lightPink,(1-Math.cos(phase))/2);
+    }
+    render();
+  },66);
 }

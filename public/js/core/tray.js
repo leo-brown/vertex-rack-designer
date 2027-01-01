@@ -1,6 +1,7 @@
 import {cableSpec,socketNumbers} from './cables.js';
 import {connectionPorts} from './ports.js';
-import {fittedSlots} from './cassettes.js';
+import {fittedSlots,trayFibreNumber} from './cassettes.js';
+import {incomingService,servedStreets,servicePort} from './fibre-map.js';
 import {deviceFor} from './catalog.js';
 import {cableLabel} from './label-settings.js';
 
@@ -13,6 +14,7 @@ export function trayRows(rack,id,item,slot,links) {
   const fitted=[...fittedSlots(deviceFor(item),item.cassettes)].find(s=>s.slot===slot);
   if (!fitted) return [];
   const sockets=connectionPorts(rack,id).filter(p=>p.item===item && p.type==='fibre');
+  const incoming=links.some(link=>link.ports.some(p=>p?.frame.odf && p.frame.index===0 && p.frame.rackId===id));
   const occupied=new Map();
   for (const link of links) {
     const spec=cableSpec(link.cable);
@@ -20,15 +22,27 @@ export function trayRows(rack,id,item,slot,links) {
     for (const [i,port] of link.ports.entries()) {
       if (port?.item!==item || port.end.bank!=='panel') continue;
       for (const [offset,n] of socketNumbers(port.end,spec.mode).entries())
-        occupied.set(n,{link,other:1-i,offset});
+        occupied.set(n,{link,other:1-i,offset,service:incoming?incomingService(link,offset):undefined});
     }
   }
   return fitted.rows.map(({index,suffix})=>({
     index,suffix,termination:fitted.termination,
     fibres:sockets.filter(p=>Math.floor((p.end.port-1)/24)===index).map(port=>({
-      port,number:port.number,...occupied.get(port.end.port)
+      port,number:port.number,incoming,...occupied.get(port.end.port)
     }))
   }));
+}
+
+// The coloured badge is always the local socket. Only a printed range
+// identifies a spine fibre, even when a report has fallback row numbers.
+export function trayIdentity(fibre,tag) {
+  if (!fibre.incoming) return;
+  const n=trayFibreNumber({...fibre.port,tag});
+  const port=fibre.service?.destination;
+  const streets=servedStreets(port);
+  const first=streets.length?streets[0]+(streets.length>1?' +'+(streets.length-1):''):'';
+  const endpoint=servicePort(port);
+  return {id:n===null?'':'F'+n,endpoint,streets,summary:[endpoint,first].filter(Boolean).join(' · ')};
 }
 
 export function fibreLabel(fibre,tag,settings) {

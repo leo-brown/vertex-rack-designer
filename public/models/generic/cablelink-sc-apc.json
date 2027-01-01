@@ -1,0 +1,21 @@
+{
+  "brand": "Fibre",
+  "model": "Cablelink 12F SC/APC",
+  "name": "Cablelink 12F",
+  "type": "12 × SC/APC",
+  "width": 442,
+  "depth": 300,
+  "height": 44,
+  "units": 1,
+  "sockets": [],
+  "geometry": {
+    "kind": "patch",
+    "cablelink": true,
+    "termination": "SC/APC",
+    "adapter": "#25935e",
+    "rows": 1,
+    "bays": 1,
+    "pairs": 6,
+    "spacing": 57
+  }
+}

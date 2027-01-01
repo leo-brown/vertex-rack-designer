@@ -26,9 +26,19 @@ export function button(text,action) {
   return el;
 }
 
-// Use the accessible pressed state as the single source of truth.
-export const pressed=button=>button.getAttribute('aria-pressed')==='true';
-export const setPressed=(button,value)=>button.setAttribute('aria-pressed',String(value));
+// Read native checkboxes and toolbar buttons through the same preference API.
+export const pressed=control=>control.type==='checkbox'?control.checked:control.getAttribute('aria-pressed')==='true';
+export function setPressed(control,value) {
+  if (control.type==='checkbox') control.checked=value;
+  else control.setAttribute('aria-pressed',String(value));
+}
+
+// Apply it immediately for lazy views and fall back to daylight without controls.
+export function watchToggle(icon,apply) {
+  const buttons=document.querySelectorAll('[data-icon="'+icon+'"]');
+  apply(!buttons.length || pressed(buttons[0]));
+  for (const button of buttons) button.addEventListener('click',()=>apply(pressed(button)));
+}
 
 // Native full screen can fail during page restore or in an embedded browser.
 // Return a setter so navigation can also restore the CSS fallback.

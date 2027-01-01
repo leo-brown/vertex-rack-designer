@@ -12,6 +12,7 @@ test('room and rack fragments preserve pane, selection, display settings and ret
     grid:true,style:'wireframe',roomGrid:true,roomLabels:true,full:false,library:null});
   assert.equal(parsePage('#room/1/invalid').mode,'orbit');
   assert.equal(parsePage(fragment('room',2,'connections')).mode,'connections');
+  for (const mode of ['fibres','metro']) assert.equal(parsePage(fragment('room',2,mode)).mode,mode);
   assert.equal(parsePage('#rack/abc/iso').socket,null);
   assert.equal(parsePage('#room/0').kind,'projects');
   assert.equal(parsePage('#projects').kind,'projects');

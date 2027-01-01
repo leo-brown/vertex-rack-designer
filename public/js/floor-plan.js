@@ -1,13 +1,11 @@
-import {visibleTypes} from './cable-filter.js';
-import {$,pressed,mm,svg} from './ui.js';
+import {$,pressed,mm} from './ui.js';
 import {footprint,managerSize,projectAt} from './core/room.js';
 import {frameById} from './core/catalog.js';
-import {cablePlan} from './editor/connection-editor.js';
 import {runwayPlan} from './editor/runway-editor.js';
 
 // Both views draw the same floor. Only the editor supplies drag handlers.
-export function floorPlan({room,active,map,selection,links,runway,select,openProject,startDrag,trace}) {
-  const plan=$('plan'),grid=$('room-grid'),labels=$('room-labels'),routes=$('room-routes');
+export function floorPlan({room,active,map,selection,runway,select,openProject,startDrag}) {
+  const plan=$('plan'),grid=$('room-grid'),labels=$('room-labels');
   // Fit the entire floor into the available panel without stretching it.
   function resizePlan() {
     if (!active()) return;
@@ -28,21 +26,7 @@ export function floorPlan({room,active,map,selection,links,runway,select,openPro
     el.style.top=p.z/room().depth*100+'%';
   }
 
-  // Mark the open leaf from the left post towards the aisle in plan view.
-  function doorPlan(r) {
-    const layer=svg('svg',{class:'runway','aria-hidden':true,viewBox:[0,0,r.width,r.depth].join(' ')});
-    for (const p of r.places) {
-      if (!p.manager || !p.doorOpen) continue;
-      const b=footprint(p,map());
-      const transform='translate('+(p.x+b.width/2)+' '+(p.z+b.depth/2)+') rotate('+(-90*p.turn)+')';
-      const x=5-p.width/2,y=p.depth/2;
-      layer.append(svg('line',{x1:x,x2:x,y1:y,y2:y+p.width-10,transform,
-        stroke:'#16375d','stroke-width':3,'vector-effect':'non-scaling-stroke'}));
-    }
-    return layer;
-  }
-
-  // Use the footprint under a route as well as direct clicks on a bay.
+  // Resolve the clicked bay within the frame footprint.
   function openAt(el,event) {
     const rect=el.getBoundingClientRect();
     const id=projectAt(room().places[el.dataset.place],
@@ -68,7 +52,8 @@ export function floorPlan({room,active,map,selection,links,runway,select,openPro
       el.textContent=pressed(labels)?(p.manager?managerSize(p.width):b.name):'';
       if (p.manager) el.className='manager';
       el.title=b.name+' · '+b.width+' × '+mm(b.depth);
-      el.setAttribute('aria-label',b.name);
+      if (p.manager && p.doorOpen) el.title+=' · Lid removed';
+      el.setAttribute('aria-label',p.doorOpen?el.title:b.name);
       el.dataset.turn=p.turn;
       if (p.space) el.className='space';
       if (p.odf) {
@@ -80,7 +65,7 @@ export function floorPlan({room,active,map,selection,links,runway,select,openPro
       el.style.height=b.depth/r.depth*100+'%';
       locate(el,p);
       // Handle keyboard activation separately from pointer selection.
-      el.onclick=e=>{if (e.detail===0) select(i);};
+      el.onclick=e=>{if (e.detail===0) select(selection()===i?-1:i);};
       el.dataset.place=i;
       if (p.id) el.dataset.rack=p.id;
       if (p.id || p.odf) el.title+=startDrag?' · Double-click to open':' · Open';
@@ -89,9 +74,7 @@ export function floorPlan({room,active,map,selection,links,runway,select,openPro
       else el.onclick=e=>p.odf && !e.detail?select(i):openAt(el,e);
       return el;
     }));
-    if (r.places.some(p=>p.doorOpen)) plan.append(doorPlan(r));
     if (r.runway && runway.visible) plan.append(runwayPlan(r));
-    if (pressed(routes) && links().length) plan.append(cablePlan(r,links(),trace.show,visibleTypes(routes)));
     highlight();
   }
   return {draw:drawPlan,highlight,locate};

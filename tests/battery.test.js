@@ -71,3 +71,29 @@ test('the short lead detaches when only one device turns around',()=>{
   const both=move(flipped,1,1,'front','rear');
   assert.equal(setBatteryLead(both,1,true).items[1].batteryLead,true);
 });
+
+test('a battery above its UPS points both plugs down to the correct pair of sockets',()=>{
+  const stack=insert(insert(newRack(),'ups',18),'battery',20);
+  const wired=setBatteryLead(stack,20,true);
+  assert.deepEqual(setBatteryLead(stack,18,true),wired);
+  assert.deepEqual(readLayout({version:1,rack:wired}),wired);
+  assert.deepEqual(setBatteryLead(wired,18,false),stack);
+  assert.equal(move(wired,18,17).items[1].batteryLead,undefined);
+  const wire=roomEquipment(wired).getObjectByName(lead.name);
+  const path=wire.geometry.parameters.path;
+  for (const [t,u] of [[0,20],[1,18]]) {
+    const plug=wire.localToWorld(path.getPoint(t));
+    assert.ok(Math.abs(plug.y-u*frameSpec.pitch)<1e-6);
+  }
+  assert.equal(roomEquipment(connected).getObjectByName(lead.name).scale.y,1);
+});
+
+test('a second battery cannot take an occupied socket in either direction',()=>{
+  const stack=insert(insert(newRack(),'ups',3),'battery',5);
+  const wired=insert(setBatteryLead(stack,5,true),'battery',1);
+  assert.equal(batteryPair(wired,wired.items[0]).battery.u,5);
+  assert.throws(()=>setBatteryLead(wired,1,true),/matching UPS/);
+  const original=insert(connected,'battery',5);
+  assert.equal(batteryPair(original,original.items[0]).battery.u,1);
+  assert.throws(()=>setBatteryLead(original,5,true),/matching UPS/);
+});

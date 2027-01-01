@@ -119,11 +119,15 @@ function door({box,disk},spec,x,h,z,color) {
 
 // The same outer panel and raised supports appear in the complete frame
 // and in the isolated bay. The inner edge stays open to the spool column.
+export function wallAnchors(odf) {
+  return Array.from({length:5},(_,i)=>(i+1)*odf.height/6);
+}
+
 export function bayWall(box,odf,side,edge,base,z) {
   const {height:h,bay,finish,rail,bundleGuide:{wall,projection}}=odf;
   box(edge-side*wall/2,base+h/2,z,wall,h,bay.depth,finish);
-  for (let i=1;i<=5;i++)
-    box(edge-side*(wall+projection/2),base+i*h/6,z,projection,29,bay.depth-36,rail);
+  for (const y of wallAnchors(odf))
+    box(edge-side*(wall+projection/2),base+y,z,projection,29,bay.depth-36,rail);
 }
 
 // A single floor placement surrounds two independent rack projects.

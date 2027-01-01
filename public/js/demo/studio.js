@@ -63,6 +63,7 @@ const template=`
         <input type="file" accept="audio/*" aria-label="Voiceover file" id="film-file">
         <div class="film-row"><button id="film-record">Record voice</button><button id="film-clear">Remove audio</button></div>
       </details>
+      <label class="switch" id="film-privacy"><input type="checkbox" id="film-hide-fibres"> Exclude individual fibre labels from the public link</label>
       <div class="film-row"><button id="film-video">Download video</button><button id="film-share" class="primary">Publish link</button></div>
       <div id="film-public" hidden>
         <p>Anyone with this link can play the last published version.</p>
@@ -213,6 +214,8 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
   // Edits to published demos stay private until explicit republication.
   function publication() {
     $('film-share').hidden=!server;
+    $('film-privacy').hidden=!server;
+    $('film-hide-fibres').checked=!!demo.hideFibreLabels;
     $('film-delete').hidden=!meta.id;
     $('film-public').hidden=!meta.link;
     $('film-share').textContent=meta.link?'Republish':'Publish link';
@@ -332,6 +335,7 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
     message(server?'Private draft saved.':'Saved in this browser.');
   }
   name.oninput=()=>{demo.title=name.value;changed();};
+  $('film-hide-fibres').onchange=e=>{demo.hideFibreLabels=e.target.checked;changed();};
   list.onchange=task(async()=>{
     if (!discard()) {list.value=meta.id??'';return;}
     if (!list.value) fresh();

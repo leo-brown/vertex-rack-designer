@@ -1,3 +1,4 @@
+import {supplyId} from './ports.js';
 import {readCables,reserve} from './cables.js';
 import {readRunway,checkRunway} from './runway.js';
 import {postOffset,projections} from './mounting.js';
@@ -37,7 +38,7 @@ export function projectAt(place,x,z) {
 export function unplace(room,index) {
   const placement=room.places[index];
   if (!placement) return room;
-  const ids=linkedIds(placement);
+  const ids=placement.powerId?[supplyId(placement)]:linkedIds(placement);
   const next={...room,places:room.places.filter(p=>p!==placement)};
   if (room.cables) next.cables=room.cables.filter(c=>!c.ends.some(e=>ids.includes(e.rack)));
   return next;
@@ -56,6 +57,17 @@ export function footprint(p,racks) {
   };
 }
 
+// Centre a 150 mm cut-out on each fitted rack's uprights. Unequal
+// two-post feet shift the uprights relative to the plan footprint.
+export function floorOpenings(room,racks) {
+  return room.places.filter(p=>p.floorPort).map(p=>{
+    const b=footprint(p,racks);
+    const offset=postOffset(b.rack)*(p.turn<2?1:-1);
+    return {x:b.x+b.width/2+(p.turn%2?offset:0),
+      z:b.z+b.depth/2+(p.turn%2?0:offset),radius:75};
+  });
+}
+
 // Allow touching edges while rejecting shared floor area.
 const overlaps = (a,b)=>a.x<b.x+b.width && b.x<a.x+a.width &&
   a.z<b.z+b.depth && b.z<a.z+a.depth;
@@ -72,10 +84,12 @@ export function checkRoom(room,racks) {
   if (!valid(room.width,500,100000) || !valid(room.depth,500,100000) || !valid(room.height,500,20000))
     throw Error('Use whole millimetres, 500–100,000 for the floor and 500–20,000 for height.');
   const boxes = [];
-  const ids = new Set();
+  const ids = new Set(),feeds=new Set();
   for (const p of room.places) {
     if (!p || !Number.isInteger(p.x) || !Number.isInteger(p.z) || !valid(p.turn,0,3) ||
         (p.label!==undefined && !named(p.label))) throw Error('Invalid position, orientation or label.');
+    if (p.floorPort!==undefined && (!p.id || typeof p.floorPort!=='boolean'))
+      throw Error('Floor openings require a rack placement.');
     if (p.odf!==undefined) {
       const odf=frameById(p.odf);
       if (!odf || p.id!==undefined || p.manager!==undefined || p.space!==undefined ||
@@ -88,6 +102,13 @@ export function checkRoom(room,racks) {
         ids.add(id);
       }
     } else if (p.manager!==undefined) {
+      if (p.powerId!==undefined) {
+        if (typeof p.powerId!=='string' || !/^[\w-]{1,32}$/.test(p.powerId) ||
+            p.width!==200 || p.height<400 || feeds.has(supplyId(p)) ||
+            (p.reverseFeeds!==undefined && typeof p.reverseFeeds!=='boolean'))
+          throw Error('Use a unique power zone on a full-width 200 mm manager.');
+        feeds.add(supplyId(p));
+      }
       if (p.manager!==true || p.id!==undefined || p.space!==undefined || !managerFor(p.width) ||
           (p.doorOpen!==undefined && (typeof p.doorOpen!=='boolean' || !managerFor(p.width).covered)) ||
           !valid(p.height,100,20000) || !valid(p.depth,60,1500))
@@ -112,7 +133,7 @@ export function checkRoom(room,racks) {
     const occupied=new Set();
     for (const id of ids) for (const local of racks.get(id).cables??[]) reserve(occupied,local,id);
     for (const cable of cables) {
-      if (cable.ends.some(end=>!ids.has(end.rack))) throw Error('Remove or reconnect the cable before removing its rack.');
+      if (cable.ends.some(end=>!(end.bank==='32A'?feeds:ids).has(end.rack))) throw Error('Remove or reconnect the cable before removing its rack.');
       try { reserve(occupied,cable); }
       catch { throw Error('The port already has a cable in its rack.'); }
     }
@@ -179,6 +200,7 @@ export function readRoom(data,racks,stored=false) {
   const places=data.room.places.map(p=>{
     const place={x:p.x,z:p.z,turn:p.turn??0};
     if (p.label!==undefined) place.label=p.label;
+    if (p.floorPort!==undefined) place.floorPort=p.floorPort;
     if (p.odf!==undefined) {
       if (!Array.isArray(p.bays) || !Array.isArray(p.doors) || p.id!==undefined || p.manager!==undefined || p.space!==undefined)
         throw Error('Invalid distribution frame.');
@@ -189,6 +211,8 @@ export function readRoom(data,racks,stored=false) {
     } else if (p.manager===true) {
       if (p.doorOpen!==undefined) place.doorOpen=p.doorOpen;
       Object.assign(place,{manager:true,width:p.width,depth:p.depth,height:p.height});
+      if (p.powerId!==undefined) place.powerId=p.powerId;
+      if (p.reverseFeeds!==undefined) place.reverseFeeds=p.reverseFeeds;
     } else Object.assign(place,{space:p.space,width:p.width,depth:p.depth});
     return place;
   });

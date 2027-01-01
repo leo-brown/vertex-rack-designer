@@ -1,0 +1,94 @@
+{
+  "brand": "Ubiquiti",
+  "model": "USW-Pro-24-PoE",
+  "name": "USW Pro 24 PoE",
+  "type": "PoE switch",
+  "width": 442,
+  "height": 44,
+  "depth": 285,
+  "units": 1,
+  "iecInlet": "C14",
+  "sockets": [
+    -180
+  ],
+  "source": "https://techspecs.ui.com/unifi/switching/usw-pro-24-poe",
+  "geometry": {
+    "kind": "network",
+    "body": "#c7cbd0",
+    "face": "#dee1e4",
+    "ink": "#48515b",
+    "cover": "plain",
+    "ports": [
+      {
+        "kind": "RJ45-pair",
+        "interface": "RJ45",
+        "x": [
+          -24.0,
+          -7.7,
+          8.6,
+          24.9,
+          41.2,
+          57.5,
+          73.8,
+          90.1,
+          106.4,
+          122.7,
+          139.0,
+          155.3
+        ],
+        "y": 7.5,
+        "width": 13,
+        "labelY": 17.5,
+        "font": 2.55
+      },
+      {
+        "kind": "stack",
+        "interface": "SFP+",
+        "x": [
+          198
+        ],
+        "y": 7,
+        "width": 14,
+        "topFirst": true,
+        "first": 25,
+        "font": 2.65,
+        "labelY": 17
+      }
+    ],
+    "labels": [
+      [
+        "Pro 24 PoE",
+        -140,
+        0,
+        4,
+        true
+      ],
+      [
+        "10G",
+        181,
+        0,
+        3
+      ]
+    ],
+    "portLenses": "squares",
+    "powerLight": [
+      -215,
+      0
+    ],
+    "rear": {
+      "supply": "fixed",
+      "centres": [
+        142,
+        95
+      ],
+      "labelY": 14
+    },
+    "display": {
+      "x": -195,
+      "y": 0,
+      "width": 22,
+      "height": 23,
+      "icon": "U"
+    }
+  }
+}

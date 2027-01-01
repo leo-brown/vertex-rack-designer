@@ -1,3 +1,4 @@
+import {flightFrame,flightPlan} from '../public/js/render/cable-flight.js';
 import test from 'node:test';
 import {frameById} from '../public/js/core/catalog.js';
 import assert from 'node:assert/strict';
@@ -110,7 +111,11 @@ test('routed ODF patch and rear splice share a cassette and trace corresponding 
   assert.deepEqual(restored.cables,room.cables);
   const [link,trunk]=roomRoutes(restored,racks);
   assert.equal(link.via,'ODF spools');
-  assert.match(link.splices[0].title,/23–24/);
+  assert.match(link.splices[0].title,/Top left · F23–24$/);
+  assert.doesNotMatch(link.splices[0].title,/24F/);
+  const plan=flightPlan(link);
+  assert.equal(plan.legs[1].a.end.rack,'b');
+  assert.equal(plan.legs[1].b.end.rack,'c');
   assert.equal(link.splices[0].cable,trunk.cable);
   assert.ok(trunk.points);
   // Both sockets face the spools, including when the frame turns.
@@ -171,6 +176,32 @@ test('cross-bay patches rise over the top centre spool without a dip or side dru
   }
 });
 
+test('crowded ODF drums keep separate, stable lanes for mixed single and paired jackets',()=>{
+  const racks=new Map(['a','b'].map((id,i)=>{
+    const type=i?'lisaRight':'lisaLeft';
+    return [id,{...newBay(id,odf),items:[item(type,1,{cassettes:Array(12).fill('green')})]}];
+  }));
+  const cables=Array.from({length:122},(_,i)=>{
+    const ends=['a','b'].map((rack,j)=>({rack,device:j?'lisaRight':'lisaLeft',
+      bank:'panel',port:2*i+1,termination:'LC/APC'}));
+    return i%15?fibre(ends):{...fibre(ends,'duplex'),diameter:3.2};
+  });
+  const room={...newRoom('Room'),places:[{odf:odf.id,x:0,z:0,turn:0,bays:['a','b']}],cables};
+  const links=roomRoutes(room,racks);
+  const reversed=roomRoutes({...room,cables:cables.map(c=>({...c,ends:[...c.ends].reverse()})).reverse()},racks).reverse();
+  const crests=[];
+  for (const [i,link] of links.entries()) {
+    assert.equal(link.via,'ODF spools');
+    assert.deepEqual(link.points,reversed[i].points.reverse());
+    const [,y,z]=link.points.reduce((a,b)=>b[1]>a[1]?b:a);
+    const r=link.cable.diameter*(link.cable.mode==='duplex'?1:.5);
+    assert.ok(z-r>17+13 && z+r<17+odf.spools.length-3);
+    for (const other of crests) assert.ok(Math.hypot(y-other.y,z-other.z)>r+other.r);
+    crests.push({y,z,r});
+  }
+  assert.ok(new Set(crests.map(c=>c.y)).size>2);
+});
+
 test('unmodified legacy 100G leads retain their saved shape',()=>{
   const old={type:'duplex-lc-upc',length:7000,ends:['one','two'].map(device=>({device,port:2}))};
   assert.deepEqual(readCables([old]),[old]);
@@ -193,6 +224,85 @@ test('a paired APC cassette preserves tray A and gives B an independent 24F spli
     assert.equal(fibres.filter(p=>forMode(p,'duplex')).length,12);
     assert.ok(fibres.every(p=>p.fixed==='LC/APC'));
   }
+});
+
+test('a rack flight follows the right tray in either direction without changing the design',()=>{
+  const tray=item('lisaRight7',1,{cassettes:[null,null,'pairedApc',...Array(12).fill(null)]});
+  const rack=rackWith(item('ianos',10),item('switch',12));
+  const ends=[
+    {device:'ianos',bank:'panel',port:4,termination:'LC/APC'},
+    {device:'switch',bank:'SFP+',port:20,termination:'LC/UPC'}
+  ];
+  rack.cables=[fibre(ends)];
+  const racks=new Map([['a',newBay('Incoming',odf)],['b',{...newBay('ODF Outgoing',odf),items:[tray]}],['c',rack]]);
+  const room={...newRoom('Room'),places:[
+    {odf:odf.id,x:100,z:100,turn:0,bays:['a','b'],doors:[false,false,false]},
+    {id:'c',x:2500,z:50,turn:0}
+  ],cables:[{type:'bundle',diameter:6,length:9000,jacket:'#ffcf10',ends:[
+    {rack:'b',device:'lisaRight7',bank:'trunk',port:3},{rack:'c',device:'ianos',bank:'trunk',port:1}]}]};
+  for (const [port,trayName] of [[3,'A'],[18,'B']]) {
+    room.cables[0].ends.find(p=>p.rack==='b').port=port;
+    const before=JSON.stringify([room,rack]);
+    const [patch]=rackRoutes('c',racks,[room]);
+    assert.equal(patch.splices[0].title,'ODF Outgoing › Right Cassette 3 · Tray '+trayName+' · F4');
+    const plan=flightPlan(patch);
+    assert.equal(plan.legs.length,2);
+    assert.equal(plan.legs[0].a.end.port,20);
+    assert.equal(plan.legs[1].b.end.rack,'b');
+    assert.equal(plan.arrival.end.port,(port-1)*24+4);
+    assert.deepEqual(flightFrame(plan,plan.total).target,plan.arrival.point);
+    assert.equal(flightFrame(plan,plan.total).name,patch.splices[0].title);
+    for (let i=0;i<=50;i++) assert.ok(flightFrame(plan,plan.total*i/50).position.every(Number.isFinite));
+    assert.equal(JSON.stringify([room,rack]),before);
+    rack.cables[0].ends.reverse();
+    room.cables[0].ends.reverse();
+  }
+});
+
+test('a flight continues over the ODF spools only for a matching patch on the same tray',()=>{
+  const bay=(name,type)=>({...newBay(name,odf),items:[item(type,1,{cassettes:['pairedApc',...Array(14).fill(null)]})]});
+  const incoming=bay('ODF Incoming','lisaLeft'),outgoing=bay('ODF Outgoing','lisaRight7');
+  incoming.items[0].trayLabels=[{code:'F 49 - 96',service:'Test spine · 96F'}];
+  const rack=rackWith(item('ianos',10),item('switch',12));
+  const racks=new Map([['a',incoming],['b',outgoing],['c',rack]]);
+  const panel=(rack,device,port)=>({rack,device,bank:'panel',port,termination:'LC/APC'});
+  const patch=fibre([panel('a','lisaLeft',292),panel('b','lisaRight7',3)]);
+  const bundle={type:'bundle',diameter:6,length:9000,jacket:'#ffcf10',ends:[
+    {rack:'b',device:'lisaRight7',bank:'trunk',port:1},{rack:'c',device:'ianos',bank:'trunk',port:1}]};
+  const room={...newRoom('Room'),places:[
+    {odf:odf.id,x:100,z:100,turn:0,bays:['a','b'],doors:[false,false,false]},
+    {id:'c',x:2500,z:50,turn:0}
+  ],cables:[bundle,patch]};
+  rack.cables=[fibre([{device:'switch',bank:'SFP+',port:20,termination:'LC/UPC'},
+    {device:'ianos',bank:'panel',port:3,termination:'LC/APC'}])];
+  for (const mode of ['simplex','duplex']) {
+    patch.mode=rack.cables[0].mode=mode;
+    const first=mode==='duplex'?3:4;
+    patch.ends.find(e=>e.rack==='a').port=288+first;
+    const [local]=rackRoutes('c',racks,[room]);
+    const plan=flightPlan(local),last=plan.legs.at(-1);
+    assert.equal(plan.legs.length,3);
+    assert.equal(last.route.cable,patch);
+    assert.equal(last.a.end.rack,'b');
+    assert.equal(last.b.end.rack,'a');
+    const finish=flightFrame(plan,plan.total);
+    assert.deepEqual(finish.target,last.b.point);
+    assert.equal(finish.name,'ODF Incoming › U1 · Left Cassette 1 · Tray B · '+
+      (mode==='duplex'?'F3–4 › Test spine F75–76':'F4 › Test spine F76'));
+    assert.equal(plan.total,3000+plan.legs.reduce((sum,l)=>sum+Math.round((2600+Math.min(7200,l.length*.95))/.8),0));
+    const links=roomRoutes(room,racks),group=cableMeshes(links);
+    highlightCable(group,links[0]);
+    assert.ok(group.userData.strands.get(patch).every(m=>group.userData.highlighted.includes(m)));
+    disposeCables(group);
+    patch.ends.reverse();
+    bundle.ends.reverse();
+    rack.cables[0].ends.reverse();
+  }
+  // The same socket number on tray B does not patch tray A.
+  patch.ends.find(e=>e.rack==='b').port=363;
+  const [local]=roomRoutes(room,racks);
+  assert.equal(local.splices[0].patch,undefined);
+  assert.equal(flightPlan(local).legs.length,2);
 });
 
 test('both tray feeds use the paired waterfall, rack front and manager backplate in either direction',()=>{
@@ -363,4 +473,51 @@ test('filtering groups trunks with fibre, Ethernet with copper and fixed leads w
   assert.equal(group.visible,false);
   assert.equal(group.userData.links.length,4);
   disposeCables(group);
+});
+
+test('10G copper modules occupy their SFP cages and leave the other optics available',()=>{
+  const ends=[{device:'ccr2004Fibre',bank:'SFP28',port:1},{device:'crs518',bank:'SFP28',port:1}];
+  const cable=ethernet(ends);
+  const rack=rackWith(item('ccr2004Fibre',25),item('crs518',30));
+  rack.cables=readCables([cable]);
+  const racks=new Map([['x',rack]]);
+  const [link]=rackRoutes('x',racks,[]);
+  assert.equal(link.error,undefined);
+  assert.ok(link.ports.every(p=>p.copperModule && p.bootLength===65 && p.type==='ethernet'));
+  assert.throws(()=>readCables([cable,fibre(ends.map(e=>({...e,termination:'LC/UPC'})))]),/one cable/);
+  assert.throws(()=>readCables([ethernet(ends.map(e=>({...e,bank:'PON'})))]),/same cable type/);
+});
+
+test('rear copper crosses the shared manager to an adjacent rack in either direction',()=>{
+  const panel=item('coupler',40,{externalPeers:{1:'Lab'}}),lan=item('ccr2004',39);
+  const a=rackWith(panel,lan),b=rackWith(item('router',30),item('ups',8,{managementCard:true}));
+  const racks=new Map([['a',a],['b',b]]);
+  const end=(device,bank,port=1,rack)=>({device,bank,port,...(rack?{rack}:{})});
+  a.cables=[1,2].map(n=>ethernet([end('ccr2004','RJ45',n),end('coupler','front',n)]));
+  const room={...newRoom(),places:[
+    {id:'a',x:0,z:0,turn:0},{id:'b',x:800,z:0,turn:0},
+    {manager:true,width:200,depth:300,height:2134,x:600,z:250,turn:0}
+  ],cables:['router','ups'].map((type,i)=>ethernet([end('coupler','rear',i+1,'a'),end(type,'MGMT',1,'b')]))};
+  for (const rack of racks.values()) assert.deepEqual(readLayout({version:1,rack}),rack);
+  const [jumper,second,remote,ups]=roomRoutes(room,racks);
+  assert.match(jumper.through,/MGMT/);
+  assert.match(second.through,/Rear MGMT/);
+  assert.match(remote.through,/RJ45 1/);
+  assert.equal(remote.via,'Shared manager · rear opening');
+  assert.equal(ups.via,'Between racks · rear');
+  for (const link of [remote,ups]) {
+    for (const i of [0,1]) assert.ok(link.points.at(-i).every((n,k)=>Math.abs(n-link.ports[i].boot[k])<1e-8));
+    assert.ok(link.points.every(p=>p.every(Number.isFinite) && p[1]<link.ports[0].frame.top));
+    link.cable.ends.reverse();
+  }
+  const reversed=roomRoutes(room,racks);
+  assert.deepEqual(reversed[2].points,remote.points.slice().reverse());
+  assert.deepEqual(reversed[3].points,ups.points.slice().reverse());
+  assert.equal(rackRoutes('a',racks,[room])[0].through,jumper.through);
+  room.cables=[];
+  assert.equal(roomRoutes(room,racks)[0].through,'Lab');
+  assert.equal(roomRoutes(room,racks)[1].through,undefined);
+  assert.ok(!connectionPorts(rackWith(item('ups'))).some(p=>p.end.bank==='MGMT'));
+  panel.externalPeers={25:'Outside'};
+  assert.throws(()=>readLayout({version:1,rack:a}),/coupler/);
 });

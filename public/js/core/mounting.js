@@ -82,17 +82,30 @@ export const footMargin=(rack,device,item)=>rack.depth/2+facing(item)*(postOffse
 // Allow overhang on open frames and check the rail depth otherwise.
 const fitsDepth=(rack,item,depth)=>isComms(rack) || rack.openRear || depth<=railDepth(rack,item);
 
-// A short lead belongs to the lower module. Resolve the matching unit by
-// rail and U so project imports and reordering never rely on array indices.
+// The battery owns the lead. Prefer the original UPS-above layout when
+// there is a compatible neighbour on both sides of the battery.
+function adjacentUps(rack,battery) {
+  const {partner}=devices[battery.type].batteryLink;
+  for (const u of [battery.u+span(battery.type),battery.u-span(partner)]) {
+    const ups=itemAt(rack,address(u,sideOf(battery)));
+    if (ups?.type===partner && facing(ups)===facing(battery)) return ups;
+  }
+}
+
+// Resolve the same pair from either end. A fitted lead occupies the UPS
+// socket even if another battery is subsequently added on the other side.
 export function batteryPair(rack,item) {
   if (!item) return;
-  const battery=devices[item.type].batteryLink ? item : rack.items.find(other=>
-    devices[other.type].batteryLink?.partner===item.type &&
-    other.u+span(other.type)===item.u && sideOf(other)===sideOf(item));
-  if (!battery) return;
-  const link=devices[battery.type].batteryLink;
-  const ups=itemAt(rack,address(battery.u+span(battery.type),sideOf(battery)));
-  if (ups?.type===link.partner && facing(ups)===facing(battery)) return {battery,ups,link};
+  const isBattery=!!devices[item.type].batteryLink;
+  const ups=isBattery ? adjacentUps(rack,item) : item;
+  if (!ups || devices[ups.type].geometry.batteryX===undefined) return;
+  const candidates=rack.items.filter(other=>
+    devices[other.type].batteryLink?.partner===ups.type &&
+    sameMount(ups,adjacentUps(rack,other)));
+  const battery=candidates.find(other=>other.batteryLead) ??
+    candidates.find(other=>other.u<ups.u) ?? candidates[0];
+  if (battery && (!isBattery || sameMount(battery,item)))
+    return {battery,ups,link:devices[battery.type].batteryLink};
 }
 
 // A captive cord is always fitted, even with no other equipment in the rack.
@@ -143,7 +156,7 @@ export function validateMounts(rack) {
     if (isBay(rack) && facing(item)<0) throw Error('Distribution bay equipment must face front.');
     if (item.batteryLead!==undefined && (typeof item.batteryLead!=='boolean' ||
         !devices[item.type].batteryLink || (item.batteryLead && !batteryPair(rack,item))))
-      throw Error('A battery lead needs a compatible UPS directly above the battery on the same rails facing the same way.');
+      throw Error('A battery lead needs a compatible UPS directly above or below the battery on the same rails facing the same way.');
     const device=devices[item.type], box=chassis(rack,item);
     const other=occupied.find(b=>intersects(b,box));
     if (other) {

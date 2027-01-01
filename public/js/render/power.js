@@ -3,7 +3,7 @@ import {devices,frameSpec} from '../core/catalog.js';
 import {black,metal,ears,labels} from './parts.js';
 
 // Build the matching UPS or battery enclosure and its external connections.
-export function powerUnit(b,device) {
+export function powerUnit(b,device,contents,managementCard) {
   const {displayX,title,fans,outlets,largeOutletX,batteryX,buttons,display}=device.geometry;
   const ups=displayX!==undefined;
   const {box,disk,group} = b;
@@ -54,6 +54,14 @@ export function powerUnit(b,device) {
       disk(centre,0,z-3.5,10,1,metal);
       for (let i=-5;i<=5;i++) box(centre,i*5,z-5,2*Math.sqrt(32*32-25*i*i),1.1,2,metal);
     }
+    // The optional management card is separate from the IEC and battery sockets.
+    if (managementCard && device.geometry.management) {
+      const {x,y}=device.geometry.management;
+      box(x,y,z-1,18,36,2,metal);
+      box(x,y,z-2.5,14,13,2,black);
+      for (let i=0;i<8;i++) box(x-3.5+i,y+4,z-3.6,.55,2,.4,0xc7a250);
+      labels(group,z-2.2,true,'#192434',text=>text('MGMT',-x,y+12,3,true));
+    }
     const [input] = device.sockets;
     box(input,0,z-2,35,27,4,black);
     box(input,0,z-4,29,20,2,0x282932);
@@ -82,7 +90,7 @@ export function powerUnit(b,device) {
   labels(group,z-4.5,true,'#e5e8ea',text=>text('BATTERY',-link,18,3.8,true));
 }
 
-// The entire lead is local to the lower chassis. The normal equipment
+// The entire lead is local to the battery chassis. The normal equipment
 // transform also turns the cable and both plugs on rear-mounted pairs.
 export function batteryCable({box,disk,group},device) {
   const link=device.batteryLink;

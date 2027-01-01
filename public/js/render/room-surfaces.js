@@ -1,0 +1,170 @@
+import * as T from '../../vendor/three.module.js';
+
+// All distances are world millimetres. The finish stays fixed to the room
+// across edits, perspective changes and demo camera moves.
+const vertexShader=`
+  varying vec3 world;
+  void main() {
+    vec4 p=modelMatrix*vec4(position,1.);
+    world=p.xyz;
+    gl_Position=projectionMatrix*viewMatrix*p;
+  }
+`;
+
+// Project soft overhead strips onto the floor without drawing a second scene.
+// Fade distant and grazing reflections before they can flicker during a pan.
+const floorShader=`
+  varying vec3 world;
+  uniform vec3 size;
+  uniform bool dark;
+  float grain(vec2 p) {
+    vec3 a=fract(vec3(p.xyx)*.1031);
+    a+=dot(a,a.yzx+33.33);
+    return fract((a.x+a.y)*a.z)-.5;
+  }
+  void main() {
+    vec3 eye=normalize(cameraPosition-world);
+    float finish=grain(floor(world.xz/500.));
+    float fleck=grain(floor(world.xz/3.))*(1.-smoothstep(1.,5.,length(fwidth(world.xz))));
+    vec2 light=(world.xz-eye.xz*size.y/max(eye.y,.08))/2400.;
+    vec2 edge=abs(fract(light)-.5);
+    vec2 glow=1.-smoothstep(vec2(.015,.09),vec2(.32,.44),edge);
+    float sheen=glow.x*glow.y*smoothstep(.08,.32,eye.y)
+      *(1.-smoothstep(.04,.3,length(fwidth(light))));
+    vec3 base=vec3(.62,.713,.795)+.024*finish+.045*fleck;
+    vec3 rgb=base+(.135+.04*finish)*sheen+.065*(1.-eye.y);
+    if (dark) {
+      // Reflected aisle lighting, with a cool wash on the left and
+      // softer violet on the right. No animated noise or light maps.
+      float x=world.x/size.x;
+      vec3 tint=mix(vec3(.025,.19,.29),vec3(.145,.08,.32),x);
+      float side=exp(-min(x,1.-x)*7.);
+      float glancing=1.-smoothstep(.05,.8,eye.y);
+      rgb=vec3(.007,.014,.029)*(1.+.13*finish+.19*fleck);
+      rgb+=tint*(.035+.19*side+.19*sheen)*(.45+.55*glancing);
+    }
+    gl_FragColor=vec4(rgb,1.);
+    #include <colorspace_fragment>
+  }
+`;
+
+// A recessed perimeter light gives the silhouette of the racks some separation
+// from the wall. Distance from the ceiling is independent of the room height.
+const wallShader=`
+  varying vec3 world;
+  uniform vec3 size;
+  void main() {
+    float down=max(0.,size.y-world.y);
+    vec3 tint=mix(vec3(.015,.23,.38),vec3(.14,.066,.35),world.x/size.x);
+    float halo=.48*exp(-down/270.)+.09*exp(-down/980.);
+    vec3 rgb=vec3(.005,.009,.024)+tint*halo;
+    gl_FragColor=vec4(rgb,1.);
+    #include <colorspace_fragment>
+  }
+`;
+
+// Cut the actual floor surface so the leads remain visible through a
+// recessed, rolled lip. Shape coordinates use -Z as their second axis.
+function raisedFloor(w,d,holes) {
+  const sheet=new T.Shape();
+  sheet.moveTo(0,0);
+  sheet.lineTo(w,0);
+  sheet.lineTo(w,-d);
+  sheet.lineTo(0,-d);
+  sheet.closePath();
+  for (const {x,z,radius} of holes) {
+    const cut=new T.Path();
+    cut.absarc(x,-z,radius,0,2*Math.PI,false);
+    sheet.holes.push(cut);
+  }
+  return new T.ShapeGeometry(sheet,24).rotateX(-Math.PI/2);
+}
+
+// Trim the grid at the same apertures instead of spanning the open air.
+function floorGrid(w,d,holes) {
+  const lines=[],step=Math.max(w,d)>20000?1000:250;
+  function line(at,length,vertical) {
+    const point=t=>vertical?[at,2,t]:[t,2,at];
+    const gaps=[];
+    for (const {x,z,radius} of holes) {
+      const delta=at-(vertical?x:z),centre=vertical?z:x;
+      if (Math.abs(delta)>=radius) continue;
+      const half=Math.sqrt(radius**2-delta**2);
+      if (half>0) gaps.push([centre-half,centre+half]);
+    }
+    let from=0;
+    for (const [a,b] of gaps.sort((a,b)=>a[0]-b[0])) {
+      if (a>from) lines.push(...point(from),...point(a));
+      from=Math.max(from,b);
+    }
+    if (from<length) lines.push(...point(from),...point(length));
+  }
+  for (let x=0;x<=w;x+=step) line(x,d,true);
+  for (let z=0;z<=d;z+=step) line(z,w,false);
+  return new T.Float32BufferAttribute(lines,3);
+}
+
+// Reuse the enclosure in each view. Only a change to floor dimensions
+// needs new grid vertices, never a lighting or visibility change.
+export function roomSurfaces() {
+  const size=new T.Vector3();
+  const uniforms={size:{value:size},dark:{value:false}};
+  const finish=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader:floorShader});
+  const day=new T.MeshStandardMaterial({color:0xe2e8f0});
+  const night=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader:wallShader});
+  const floor=new T.Mesh(new T.BoxGeometry(),finish);
+  const sleeves=new T.Group(),profiles=new Map();
+  const rubber=new T.MeshStandardMaterial({color:0x232b38,roughness:.58,side:T.DoubleSide});
+  function collar({x,z,radius:r}) {
+    if (!profiles.has(r)) {
+      const profile=[[r,-40],[r-3,-40],[r-3,-2],[r-2,0],[r,0],[r,-40]];
+      profiles.set(r,new T.LatheGeometry(profile.map(([x,y])=>new T.Vector2(x,y)),48));
+    }
+    const sleeve=new T.Mesh(profiles.get(r),rubber);
+    sleeve.position.set(x,0,z);
+    sleeves.add(sleeve);
+  }
+  const plane=new T.PlaneGeometry();
+  const walls=[0,Math.PI/2,-Math.PI/2].map(angle=>{
+    const mesh=new T.Mesh(plane,day);
+    mesh.rotation.y=angle;
+    return mesh;
+  });
+  const grid=new T.LineSegments(new T.BufferGeometry(),new T.LineBasicMaterial({transparent:true}));
+  const group=new T.Group();
+  group.add(floor,...walls,grid,sleeves);
+  let previous;
+  function layout({width:w,height:h,depth:d},holes=[]) {
+    const key=JSON.stringify(holes);
+    if (size.x!==w || size.z!==d || previous!==key) {
+      previous=key;
+      grid.geometry.dispose();
+      grid.geometry=new T.BufferGeometry();
+      grid.geometry.setAttribute('position',floorGrid(w,d,holes));
+      sleeves.clear();
+      holes.forEach(collar);
+      floor.geometry.dispose();
+      floor.geometry=holes.length?raisedFloor(w,d,holes):new T.BoxGeometry();
+      if (holes.length) {
+        floor.position.set(0,0,0);
+        floor.scale.setScalar(1);
+      } else {
+        floor.position.set(w/2,-2,d/2);
+        floor.scale.set(w,4,d);
+      }
+    }
+    size.set(w,h,d);
+    // Inward normals keep the wall behind the camera out of the way.
+    walls[0].position.set(w/2,h/2,0);
+    walls[1].position.set(0,h/2,d/2);
+    walls[2].position.set(w,h/2,d/2);
+    for (const wall of walls) wall.scale.set(wall===walls[0]?w:d,h,1);
+  }
+  function lighting(dark) {
+    uniforms.dark.value=dark;
+    grid.material.color.setHex(dark?0x537c9e:0x70859a);
+    grid.material.opacity=dark ? .22 : .36;
+    for (const wall of walls) wall.material=dark?night:day;
+  }
+  return {group,grid,layout,lighting,floor};
+}

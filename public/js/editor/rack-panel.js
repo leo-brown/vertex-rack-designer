@@ -16,7 +16,7 @@ function railPicker(id,sides,value) {
 // Group by the model family so new catalogue entries appear automatically.
 export function groupCatalogue(picker) {
   const groups=[
-    ['Spacers & cable management',['blank','brush']],
+    ['Spacers & cable management',['blank','brush','breakout']],
     ['Network devices',['network']],
     ['Patch panels & fibre',['coupler','modular','cassette','patch']],
     ['Power',['power','pdu']],

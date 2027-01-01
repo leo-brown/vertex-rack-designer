@@ -83,13 +83,31 @@ function exits(skin,at,part,drops,half) {
   for (const v of drops) {
     const edge=spec.dropWidth/2,rad=spec.dropReach,high=spec.dropRise;
     const mouth=quarter((sin,cos)=>(a,y)=>at(v+a,half+(rad+y)*sin,height+wall-rad+(rad+y)*cos));
-    mouth.unshift((a,y)=>at(v+a,half-55,height+wall+y));
+    // The hood rolls back down into the tray. Flare the open end slightly
+    // and keep the lower tongue below the fibres as they fan out.
+    const reach=Math.min(86,half*.72),fall=high*.66;
+    const spout=Array.from({length:steps},(_,i)=>{
+      const t=1-i/steps,s=t*t*(3-2*t);
+      return (a,y)=>at(v+a*(1+.09*s),half-reach*t,
+        height+wall+y-fall*(t*t*.88+(y/high)*(1.32*s-.88*t*t)));
+    });
+    mouth.unshift(...spout);
     skin.sweep(mouth,-edge,edge,0,wall,channel);
     skin.sweep(mouth,-edge,edge,high-wall,high,lip);
+    // A rolled rim and a retaining tab finish the tray-facing end.
+    const rim=mouth.slice(0,4);
+    skin.sweep(rim,-edge-1,edge+1,high-1,high+2,lip);
+    skin.sweep(rim,-edge-1,edge+1,-2,1,channel);
+    part(v,half-reach+3,height+wall+high-fall*1.32,22,9,9,joint);
     for (const side of [-1,1]) {
       const a=side*(edge-wall/2);
       skin.sweep(mouth,a-wall/2,a+wall/2,wall,high-wall,channel);
-      part(v+side*(edge+4),half-12,height+8,9,34,25,joint);
+      skin.sweep(rim,a-wall/2-1,a+wall/2+1,1,high-1,lip);
+      // Hook over the runway wall and mould grip ribs into the clamp.
+      const clip=v+side*(edge+4);
+      part(clip,half-12,height+8,9,34,25,joint);
+      part(clip,half-23,height-14,8,9,32,channel);
+      for (const h of [10,16,22]) part(clip,half-28,height-h,8,3,2,joint);
     }
   }
 }
@@ -154,4 +172,107 @@ export function disposeRunway(group) {
     if (mesh.isInstancedMesh) mesh.dispose();
     else { mesh.geometry.dispose();mesh.material.dispose(); }
   }
+}
+
+// Welded wire basket on the rear wall. The street enters at the left
+// when facing the incoming bay. All coordinates are room millimetres.
+const wireX=new T.CylinderGeometry(2.35,2.35,1,10).rotateZ(Math.PI/2);
+const wireY=new T.CylinderGeometry(2.35,2.35,1,10);
+const zinc=0x939eab,edge=0xbec7cd;
+const rear=30,front=230,rail=65;
+
+// A continuous folded C with the open edge facing the aisle. Reuse its
+// profile at every support, leaving the drop to the ODF unobstructed.
+function wallSupport() {
+  const path=new T.Shape();
+  path.moveTo(205,149).lineTo(45,149).quadraticCurveTo(10,149,10,114)
+    .lineTo(10,16).quadraticCurveTo(10,-19,45,-19).lineTo(251,-19)
+    .lineTo(251,-10).lineTo(45,-10).quadraticCurveTo(19,-10,19,16)
+    .lineTo(19,114).quadraticCurveTo(19,140,45,140).lineTo(205,140).closePath();
+  return new T.ExtrudeGeometry(path,{depth:34,bevelEnabled:false,curveSegments:8})
+    .rotateY(-Math.PI/2).translate(17,0,0);
+}
+const hanger=wallSupport();
+
+function wireBasket(width,y,left,right) {
+  const b=builder(),{box,disk,add}=b;
+  const end=width-12;
+  const along=(a,c,h,z)=>add(wireX,edge,(a+c)/2,y+h,z,c-a,1,1);
+  for (let z=rear;z<=front;z+=50) along(0,end,0,z);
+  // Trim the aisle rail at the take-off, keeping a continuous floor.
+  for (const h of [32,rail]) {
+    along(0,end,h,rear);
+    along(0,left,h,front);
+    along(right,end,h,front);
+  }
+  const ties=new Set([left,right,end]);
+  for (let x=28;x<end-15;x+=100)
+    if (Math.abs(x-left)>15 && Math.abs(x-right)>15) ties.add(x);
+  for (const x of ties) {
+    disk(x,y-4.5,(front+rear)/2,2.3,front-rear+9,zinc);
+    for (const z of [rear-4,front+4]) {
+      if (z>front && x>left && x<right) continue;
+      add(wireY,zinc,x,y+32,z,1,74,1);
+    }
+  }
+  // Fix through the wall plate. A small return stiffens the free end.
+  const count=Math.ceil(width/970);
+  for (let i=0;i<count;i++) {
+    const x=(i+.5)*width/count;
+    if (x>left-30 && x<right+30) continue;
+    box(x,y+66,5,76,166,10,zinc);
+    add(hanger,zinc,x,y,0,1,1,1);
+    for (const dx of [-27,27]) for (const h of [10,122])
+      disk(x+dx,y+h,12,5.5,6,edge);
+    for (const z of [68,210]) box(x,y-6,z,39,9,18,edge);
+    box(x,y-4,247,34,15,7,zinc);
+    for (let z=61;z<245;z+=31) box(x,y-19.3,z,11,1,18,0x505b68);
+  }
+  // Sleeve and dark firestop on the wall plane, behind the passing cables.
+  box(4,y+34,(rear+front)/2,8,108,240,zinc);
+  box(9,y+34,(rear+front)/2,3,82,216,0x24282e);
+  for (const z of [rear-11,front+11]) for (const h of [-10,78])
+    box(10,y+h,z,6,7,7,edge);
+  return b.finish();
+}
+
+// Keep horizontal lanes in the reverse depth order to their outlets so
+// the first jacket turns out first without crossing the remaining spines.
+export function streetIntake(room,entries) {
+  if (!room.runway || !entries.length || entries.length>10) return null;
+  const floor=room.height-180,run=room.runway;
+  const drop=run.back-run.width/2-48;
+  const ends=[...entries].sort((a,b)=>a.x-b.x);
+  const left=ends[0].x-45,right=ends.at(-1).x+45;
+  // Only fit this wall detail when the channel leaves a clear vertical
+  // descent behind it and the bay faces the aisle on the back row.
+  if (drop<front+70 || floor<run.base+height+45 || left<140 || right>room.width-50 ||
+      ends.some(p=>p.y>run.base-64 || p.z<drop+45 || p.z>run.back+run.width/2)) return null;
+  const basket=wireBasket(room.width,floor,left,right);
+  basket.name='Street cable basket';
+  const cables=new T.Group();
+  cables.name='Street cables';
+  cables.userData.fibreEntry=true;
+  const jacket=new T.MeshStandardMaterial({color:0xffce12,roughness:.62});
+  for (const [i,end] of ends.entries()) {
+    const x=end.x,y=floor+9,z=102+((ends.length-1)/2-i)*16;
+    const pt=(a,b,c)=>new T.Vector3(a,b,c);
+    const path=new T.CurvePath();
+    let last=pt(-8,y,z);
+    const line=p=>{path.add(new T.LineCurve3(last,p));last=p;};
+    const bend=(a,b,p)=>{path.add(new T.CubicBezierCurve3(last,a,b,p));last=p;};
+    line(pt(x-62,y,z));
+    bend(pt(x-28,y,z),pt(x,y,z+28),pt(x,y,z+62));
+    line(pt(x,y,front+6));
+    const r=drop-front-6;
+    bend(pt(x,y,front+6+r*.552),pt(x,y-r*.448,drop),pt(x,y-r,drop));
+    line(pt(x,run.base+22,drop));
+    bend(pt(x,run.base-44,drop),pt(x-4,end.y+26,end.z-64),end);
+    cables.add(new T.Mesh(new T.TubeGeometry(path,Math.ceil(x/14)+64,6.6,12,false),jacket));
+  }
+  return {basket,cables,dispose(){
+    disposeRunway(basket);
+    for (const cable of cables.children) cable.geometry.dispose();
+    jacket.dispose();
+  }};
 }

@@ -1,0 +1,19 @@
+{
+  "brand": "Generic",
+  "model": "PDU · 6 × IEC C19",
+  "name": "PDU · 6 × C19",
+  "type": "16 A · left-hand C20 input",
+  "width": 443,
+  "depth": 65,
+  "height": 44,
+  "units": 1,
+  "sockets": [-197],
+  "socketFace": "front",
+  "iecInlet": "C20",
+  "inlet": "16 A IEC C20 · far left",
+  "geometry": {
+    "kind": "pdu",
+    "finish": "#353a41",
+    "outlets": {"kind": "C19", "x": [-140, -74, -8, 58, 124, 190]}
+  }
+}

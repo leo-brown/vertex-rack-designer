@@ -16,13 +16,21 @@ export function indicatorLayout(g) {
   });
   if (g.powerLight) lenses.push({supply:1,x:g.powerLight[0],y:g.powerLight[1],z:1.3,r:1.8});
   networkPorts(g,(bank,port,title,x,y,z,options,row)=>{
+    // Copper banks can put link lamps beside each jack or in a status strip.
+    if (row.linkLight) {
+      const light=row.linkLight;
+      lenses.push({bank,port,kind:'link',colour:light.colour,x:light.x??x+light.dx,
+        y:light.y??y+Math.sign(y)*light.dy,z:light.z??1,r:light.z?1:1.25});
+      return;
+    }
     if (!opticalBanks.includes(bank)) return;
     const strip=g.indicators?.find(strip=>strip.bank===bank);
     if (strip) {
       // Link-only lenses are ordinary depth-tested geometry. They never
       // allocate a flashing overlay or need a camera visibility test.
       const kind=strip.activity===false?'link':'combined';
-      lenses.push({bank,port,kind,colour:strip.colour,x:strip.x+(port-1)*strip.spacing,y:strip.y??0,z:1,r:1.25});
+      lenses.push({bank,port,kind,colour:strip.colour,speedColours:strip.speedColours,
+        x:strip.x+(port-1)*strip.spacing,y:strip.y??0,z:1,r:1.25});
       return;
     }
     if (row.lights===false) return;
@@ -46,30 +54,58 @@ export function indicatorLayout(g) {
   return lenses;
 }
 
-// The core fills the physical lens. The surrounding halo fades to zero
-// without needing a point light or a bloom pass for each port.
-function glowMaterial(inside) {
-  const size=128,rgba=new Uint8Array(size*size*4).fill(255);
-  for (let y=0;y<size;y++) for (let x=0;x<size;x++) {
-    const u=(2*x+1)/size-1,v=(2*y+1)/size-1;
-    const r=Math.hypot(u,v);
-    const alpha=inside(u,v,r)?1:Math.max(0,1-r)**3*.65;
-    rgba[(y*size+x)*4+3]=Math.round(255*alpha);
-  }
-  const map=new T.DataTexture(rgba,size,size);
-  map.magFilter=T.LinearFilter;
-  map.minFilter=T.LinearMipmapLinearFilter;
-  map.generateMipmaps=true;
-  map.needsUpdate=true;
-  return new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,toneMapped:false});
-}
-
+// Draw each lens and its halo on the same depth-tested quad. At night
+// hold a small minimum screen footprint so a lit port survives a room fit.
+// The cap prevents a row of neighbouring lamps turning into a solid strip.
 const plane=new T.PlaneGeometry();
-const glows={
-  round:glowMaterial((u,v,r)=>r<=.3),
-  arrows:glowMaterial((u,v)=>v>=-.3 && 2*Math.abs(u)+v<=.3),
-  squares:glowMaterial((u,v)=>Math.max(Math.abs(u),Math.abs(v))<=.3)
-};
+function glowMaterial(shape) {
+  const span={value:0};
+  const material=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,toneMapped:false,
+    uniforms:{span,shape:{value:shape}},
+    vertexShader:`
+      uniform float span;
+      varying vec2 lens;
+      varying vec3 tint;
+      void main() {
+        vec4 centre=modelViewMatrix*instanceMatrix[3];
+        float width=projectionMatrix[1][1]*length(instanceMatrix[0].xyz);
+        float halo=span>0.?1.55:1.;
+        float scale=clamp(span*(-centre.z)/width,halo,6.);
+        lens=(uv*2.-1.)*halo;
+        tint=vec3(1.);
+        #ifdef USE_INSTANCING_COLOR
+          tint=instanceColor;
+        #endif
+        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position*scale,1.);
+      }
+    `,
+    fragmentShader:`
+      uniform float span;
+      uniform int shape;
+      varying vec2 lens;
+      varying vec3 tint;
+      void main() {
+        float radius=length(lens);
+        float edge=radius;
+        if (shape==1) edge=max(-lens.y,2.*abs(lens.x)+lens.y);
+        if (shape==2) edge=max(abs(lens.x),abs(lens.y));
+        float aa=max(.001,.5*fwidth(edge));
+        float core=1.-smoothstep(.3-aa,.3+aa,edge);
+        float halo=span>0. ? .72*exp(-3.3*radius*radius) : .65*pow(max(0.,1.-radius),3.);
+        gl_FragColor=vec4(tint,mix(halo,1.,core));
+        #include <colorspace_fragment>
+      }
+    `
+  });
+  // Use CSS pixels so high-DPI screens and resized views match. The shader
+  // handles distance for every instance without projecting each LED on CPU.
+  material.onBeforeRender=(renderer,scene)=>{
+    span.value=scene.userData.dark ? 2*7*renderer.getPixelRatio()/renderer.domElement.height : 0;
+  };
+  return material;
+}
+const glows={round:glowMaterial(0),arrows:glowMaterial(1),squares:glowMaterial(2)};
 const blue=new T.Color(0x009dff),green=new T.Color(0x00f573);
 
 // Batch like lenses together. The cached device geometry stays dark so
@@ -101,7 +137,12 @@ function template(g) {
     matrix.scale(new T.Vector3(scale,scale,1)).setPosition(lens.x,lens.y,lens.z+.08);
     counts.set(material,(counts.get(material)??0)+1);
     if (lens.supply) power.push({material,matrix,supply:lens.supply});
-    else ports.get(id).link={material,matrix,colour:lens.colour?new T.Color(lens.colour):green};
+    else {
+      const colour=lens.colour?new T.Color(lens.colour):green;
+      const speedColours=lens.speedColours && new Map(
+        Object.entries(lens.speedColours).map(([speed,tint])=>[Number(speed),new T.Color(tint)]));
+      ports.get(id).link={material,matrix,colour,speedColours};
+    }
   }
   const result={ports,power,counts};
   templates.set(g,result);
@@ -111,9 +152,9 @@ function template(g) {
 // Activity-only samples do not invalidate the steady WebGL image.
 function sameLights(last,{supplies,ports}) {
   return last && supplies.length===last.supplies.length && supplies.every((v,i)=>v===last.supplies[i]) &&
-    ports.length===last.ports.length && ports.every(({bank,port,link},i)=>{
+    ports.length===last.ports.length && ports.every(({bank,port,link,speedMbps},i)=>{
       const p=last.ports[i];
-      return bank===p.bank && port===p.port && link===p.link;
+      return bank===p.bank && port===p.port && link===p.link && speedMbps===p.speedMbps;
     });
 }
 
@@ -140,12 +181,13 @@ function attachIndicators(object,item,traffic) {
       for (const {light} of active) traffic.remove(light);
       active.length=0;
       for (const light of power) if (supplies[light.supply-1]) illuminate(light,blue);
-      if (supplies.some(Boolean)) updates.forEach(({bank,port,link},i)=>{
+      if (supplies.some(Boolean)) updates.forEach(({bank,port,link,speedMbps},i)=>{
         const pair=ports.get(bank+':'+port);
         if (!link || !pair) return;
-        const mesh=illuminate(pair.link,pair.link.colour);
+        const tint=pair.link.speedColours?.get(speedMbps)??pair.link.colour;
+        const mesh=illuminate(pair.link,tint);
         if (!pair.activity) return;
-        const light=traffic.add(mesh,pair.activity);
+        const light=traffic.add(mesh,pair.activity,pair.activity.kind==='combined'?tint:undefined);
         active.push({light,i});
       });
       for (const mesh of batches.values()) {

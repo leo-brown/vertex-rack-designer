@@ -147,3 +147,10 @@ test('rear foot sets the actual clearance and both feet must span the post',()=>
   for (const rearFoot of [null,10,690,300.2,'400']) assert.throws(()=>validate({...rack,rearFoot}),/foot/);
   assert.throws(()=>validate({...rack,style:'four-post'}),/foot/);
 });
+
+test('rack IDs and locations survive a layout round trip without changing its name',()=>{
+  const rack={...newRack('Exchange'),assetId:'CAB-001',location:'Floor 1, suite 2'};
+  assert.deepEqual(readLayout({version:1,rack}),rack);
+  for (const invalid of [{assetId:42},{location:[]},{assetId:'x'.repeat(81)},{location:'x'.repeat(161)}])
+    assert.throws(()=>validate({...rack,...invalid}),/rack ID or location/);
+});

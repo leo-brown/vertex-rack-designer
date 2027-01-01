@@ -1,3 +1,7 @@
+import {sceneLayers} from '../cable-filter.js';
+import {supplyId} from '../core/ports.js';
+import {roomSurfaces} from './room-surfaces.js';
+import {viewLighting} from './lighting.js';
 import {trafficLayer} from './traffic.js';
 import {monitorIndicators} from './indicators.js';
 import {cableFamilies} from '../core/cables.js';
@@ -5,18 +9,19 @@ import {trayAt} from './tray-picking.js';
 import {portPicking} from './port-picking.js';
 import {callouts,labelAnchors} from './callouts.js';
 import {sceneDetail,intersecting} from './detail.js';
-import {filterCables,cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
-import {fibreRunway,disposeRunway} from './runway.js';
+import {filterCables,lightCables,cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
+import {fibreRunway,disposeRunway,streetIntake} from './runway.js';
+import {contactShadows} from './shadows.js';
 import {scheduleRender,tuneNavigation,focusZoom} from './graphics.js';
 import {cameraMemory} from '../navigation.js';
 import * as T from '../../vendor/three.module.js';
 import {OrbitControls} from '../../vendor/OrbitControls.js';
 import {distributionFrame} from './fibre.js';
-import {footprint,managerMounts,projectAt} from '../core/room.js';
+import {footprint,managerMounts,projectAt,floorOpenings} from '../core/room.js';
 import {devices,frameById} from '../core/catalog.js';
 import {baseHeight} from '../core/rack.js';
 import {placeModel,postOffset} from '../core/mounting.js';
-import {cableManager,frame,equipment,disposeFrame,setStatusLight,trayLabels,moduleLabels} from './models.js';
+import {cableManager,frame,equipment,fitBreakout,disposeFrame,setStatusLight,trayLabels,moduleLabels,routerNameplate,disposeEquipmentPart} from './models.js';
 
 // Room selection uses rack footprints. Merge fixed parts per rack instead of
 // cloning a full set of instance buffers and draw calls for every device.
@@ -37,8 +42,10 @@ export function roomEquipment(rack,feeds,indicators) {
       batch.count+=mesh.count;
       batch.sources.push({mesh,transform:obj.matrix});
     }
+    if (item.breakoutEntry) fitBreakout(obj,rack,item);
     indicators?.add(obj,item);
     if (devices[item.type].status) setStatusLight(obj,item.statusLed);
+    routerNameplate(obj,item);
     if (item.modules?.some(Boolean)) moduleLabels(obj,item.modules,devices[item.type].module);
     if (item.trayLabels?.some(Boolean)) trayLabels(obj,item.trayLabels,devices[item.type]);
     tagBatteryLead(obj,rack,item);
@@ -61,7 +68,7 @@ export function roomEquipment(rack,feeds,indicators) {
 
 // All racks share one canvas, so a native double-click can straddle two
 // racks. Only open when both clicks landed on the same linked project.
-export function bindRoomPicking(canvas,pick,onSelect,onOpen) {
+export function bindRoomPicking(canvas,pick,onSelect,onOpen,selection) {
   let start,previous,candidate;
   canvas.addEventListener('pointerdown',e=>{
     start=e.isPrimary && e.button===0 ? e : null;
@@ -75,7 +82,9 @@ export function bindRoomPicking(canvas,pick,onSelect,onOpen) {
       return;
     }
     const hit=pick(e);
-    if (hit && !hit.traced) onSelect(hit.index);
+    // The sidebar or a restored URL can change selection between clicks.
+    // Keep the physical hit intact for the subsequent double-click.
+    if (hit && !hit.traced) onSelect(hit.index===selection()?-1:hit.index);
     if (hit?.id && hit.id===previous?.id &&
         hit.tray?.item===previous.tray?.item && hit.tray?.slot===previous.tray?.slot) candidate=hit;
     previous=hit;
@@ -98,33 +107,35 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   const orbit=new OrbitControls(camera,canvas);
   orbit.maxPolarAngle=Math.PI/2-0.012;
   tuneNavigation(orbit);
-  const labels=callouts(canvas,camera);
-  let anchors=[],cables,names,focus;
+  const {draw:labels,pick:pickLabel}=callouts(canvas,camera);
+  let anchors=[],cables,names,focus,showChannel;
+  const frames=[],managers=[],floorParts=[];
+  const layers=sceneLayers(canvas,applyLayers);
   const leads=[],doors=[],equipmentGroups=[],solids=[],trayBays=[];
   let drawScene;
   const render=scheduleRender(()=>{
     if (room && !playing && canvas.clientWidth) {
       sockets?.sync();
-      drawScene(renderer,scene,camera);
+      drawLit(drawScene,scene,camera);
       overlay?.(camera);
       traffic.project();
-      labels(anchors,names,focus,tags);
+      labels(layers.devices?anchors:[],names,focus,layers.racks?tags:[],scene.userData.dark);
     }
   });
+  const drawLit=contactShadows(renderer,render);
   orbit.addEventListener('change',render);
   const sockets=linker && portPicking(canvas,scene,camera,orbit,linker,render,ray=>intersecting(solids,ray));
   const memory=cameraMemory(camera,orbit,render);
-  scene.add(new T.HemisphereLight(0xffffff,0xbfcde2,2.2));
-  for (const [x,y,z,intensity] of [[-4,6,3,2.1],[4,3,-2,1.6]]) {
-    const lamp=new T.DirectionalLight(0xffffff,intensity);
-    lamp.position.set(x,y,z);
-    scene.add(lamp);
-  }
-
-  const root=new T.Group(), unit=new T.BoxGeometry(), plane=new T.PlaneGeometry();
+  const surfaces=roomSurfaces();
+  const root=new T.Group(),unit=new T.BoxGeometry();
   scene.add(root);
-  let room,grid,runway,groups=[],targets=[],tags=[],cleanup=[],mode='orbit';
-  const subjects=ray=>[...intersecting(solids,ray),cables,runway];
+  let room,runway,groups=[],targets=[],tags=[],cleanup=[],mode='orbit';
+  viewLighting(scene,'room',render,dark=>{
+    lightCables(cables,dark);
+    surfaces.lighting(dark);
+    if (filming) scene.background=dark?new T.Color(0x080e1c):null;
+  });
+  const subjects=ray=>[...intersecting(solids,ray),cables,runway,surfaces.floor];
   focusZoom(orbit,new T.Raycaster(),subjects);
   const traffic=trafficLayer(canvas,camera,subjects);
   const indicators=monitorIndicators(render,traffic);
@@ -142,42 +153,6 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     return box;
   }
 
-  // Create a camera-facing label for a placement.
-  function badge(text,x,y,z,reserved) {
-    const c=document.createElement('canvas');
-    c.width=512; c.height=128;
-    const ctx=c.getContext('2d');
-    ctx.font='bold 68px sans-serif';
-    const width=Math.min(502,ctx.measureText(text).width+86);
-    ctx.fillStyle=reserved?'#fff3cf':'#fcfdff';
-    ctx.beginPath();
-    ctx.roundRect(256-width/2,7,width,114,26);
-    ctx.fill();
-    ctx.strokeStyle=reserved?'#785016':'#223950';
-    ctx.lineWidth=6;
-    ctx.stroke();
-    ctx.fillStyle='#102942';
-    ctx.textAlign='center';
-    ctx.textBaseline='middle';
-    ctx.fillText(text,256,66,430);
-    const map=new T.CanvasTexture(c);
-    map.colorSpace=T.SRGBColorSpace;
-    const mat=new T.SpriteMaterial({map,depthTest:false,depthWrite:false,sizeAttenuation:false});
-    const label=new T.Sprite(mat);
-    label.renderOrder=5;
-    label.position.set(x,y,z);
-    root.add(label);
-    tags.push(label);
-    cleanup.push(()=>{map.dispose();mat.dispose();});
-    return label;
-  }
-
-  // Adjust the label scale for the current view.
-  function scaleTags() {
-    const size=22/Math.max(300,canvas.clientHeight);
-    for (const tag of tags) tag.scale.set(size*4,size,1);
-  }
-
   // Release scene resources before drawing a replacement layout.
   function clear() {
     indicators.clear();
@@ -186,6 +161,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     sockets?.clear();
     root.clear();
     leads.length=doors.length=equipmentGroups.length=solids.length=trayBays.length=0;
+    frames.length=managers.length=floorParts.length=0;
     anchors=[];
     labels(anchors,false);
     cables=null;
@@ -201,40 +177,24 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     room=next;
     frameRoom(false);
     names=showLabels;
-    cables=cableMeshes(links);
+    cables=cableMeshes(links,scene.userData.dark);
     root.add(cables);
     cleanup.push(()=>disposeCables(cables));
+    showChannel=showRunway;
     if (room.runway) {
       runway=fibreRunway(room);
-      runway.visible=showRunway;
       root.add(runway);
       cleanup.push(()=>disposeRunway(runway));
     }
-    const {width:w,depth:d,height:h}=room;
-    block(w/2,-40,d/2,w+36,72,d+36,0x586879);
-    block(w/2,-2,d/2,w,4,d,0xc0cbd4);
-    // Inward-facing walls disappear when the camera moves behind them.
-    const wallMaterial=new T.MeshStandardMaterial({color:0xe2e8f0});
-    cleanup.push(()=>wallMaterial.dispose());
-    for (const [x,z,angle,span] of [[w/2,0,0,w],[0,d/2,Math.PI/2,d],[w,d/2,-Math.PI/2,d]]) {
-      const wall=new T.Mesh(plane,wallMaterial);
-      wall.rotation.y=angle;
-      wall.scale.set(span,h,1);
-      wall.position.set(x,h/2,z);
-      root.add(wall);
-      block(x,30,z,angle?12:span,60,angle?span:12,0x8195a8);
-    }
-    const lines=[];
-    const step=Math.max(w,d)>20000?1000:250;
-    for(let x=0;x<=w;x+=step) lines.push(x,2,0,x,2,d);
-    for(let z=0;z<=d;z+=step) lines.push(0,2,z,w,2,z);
-    const geom=new T.BufferGeometry();
-    geom.setAttribute('position',new T.Float32BufferAttribute(lines,3));
-    const mat=new T.LineBasicMaterial({color:0x70859a,transparent:true,opacity:0.36});
-    grid=new T.LineSegments(geom,mat);
-    grid.visible=showGrid;
-    root.add(grid);
-    cleanup.push(()=>{geom.dispose();mat.dispose();});
+    const {width:w,depth:d}=room;
+    const holes=floorOpenings(room,racks);
+    surfaces.layout(room,holes);
+    surfaces.grid.visible=showGrid;
+    root.add(surfaces.group);
+    // Leave a service void for the buried span below the sleeves.
+    floorParts.push(block(w/2,holes.length?-276:-40,d/2,w+36,72,d+36,holes.length?0x151b24:0x586879));
+    floorParts.push(block(w/2,30,0,w,60,12,0x8195a8));
+    for (const x of [0,w]) floorParts.push(block(x,30,d/2,12,60,d,0x8195a8));
     room.places.forEach((p,i)=>{
       const b=footprint(p,racks),r=b.rack,odf=frameById(p.odf);
       const x=b.x+b.width/2,z=b.z+b.depth/2;
@@ -242,21 +202,39 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
       target.visible=false;
       target.userData.index=i;
       targets.push(target);
-      const highlight=block(x,5,z,b.width+38,8,b.depth+38,0x2070ee);
+      // A perimeter highlight leaves the floor opening visible on selection.
+      let highlight;
+      if (p.floorPort) {
+        highlight=new T.Group();
+        for (const side of [-1,1]) {
+          highlight.add(block(x,5,z+side*(b.depth/2+9),b.width+38,8,20,0x2070ee));
+          highlight.add(block(x+side*(b.width/2+9),5,z,20,8,b.depth,0x2070ee));
+        }
+        root.add(highlight);
+      } else highlight=block(x,5,z,b.width+38,8,b.depth+38,0x2070ee);
       const group={target,highlight};
       groups.push(group);
       if (p.manager) {
         const channel=cableManager(p,managerMounts(room,racks,p));
+        managers.push(channel);
         group.cover=channel.getObjectByName('Manager cover');
         channel.position.set(x,0,z);
         channel.rotation.y=p.turn*Math.PI/2;
         root.add(channel);
         solids.push(channel);
+        if (p.powerId) sockets?.add(p,supplyId(p),channel,null,channel);
         for (const mesh of channel.children) if (mesh.name==='Manager door') {
           mesh.userData.index=i;
           doors.push(mesh);
         }
-        cleanup.push(()=>channel.children.forEach(mesh=>mesh.dispose()));
+        cleanup.push(()=>channel.children.forEach(mesh=>{
+          if (mesh.isInstancedMesh) mesh.dispose();
+          else {
+            mesh.geometry.dispose();
+            mesh.material.map?.dispose();
+            mesh.material.dispose();
+          }
+        }));
         return; // Keep the adjacent rack badges readable.
       }
 
@@ -266,7 +244,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
         g.add(f);
         g.position.set(dx,baseHeight(r),dy);
         parent.add(g);
-        sockets?.add(r,id,g);
+        frames.push(f);
         if (linker && r.items.some(item=>item.cassettes?.some(Boolean))) {
           g.updateWorldMatrix(true,false);
           trayBays.push({frame:g,rack:r,id,index:i});
@@ -275,17 +253,14 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
         cleanup.push(()=>disposeFrame(f));
         const contents=roomEquipment(r,cables.userData.feeds,indicators);
         g.add(contents);
+        sockets?.add(r,id,g,null,contents);
         equipmentGroups.push(contents);
-        contents.traverse(mesh=>{if (mesh.userData.powerLead) leads.push(mesh);});
-        cleanup.push(()=>contents.traverse(mesh=>{
-          if (mesh.isInstancedMesh) mesh.dispose();
-          if (mesh.name==='Module labels') {
-            mesh.material.map.dispose();mesh.material.dispose();mesh.geometry.dispose();
-          }
-        }));
+        contents.traverse(mesh=>{if (mesh.userData.powerLead || mesh.userData.fibreEntry) leads.push(mesh);});
+        cleanup.push(()=>contents.traverse(disposeEquipmentPart));
       }
       if (r || p.odf) {
         const placement=p.odf ? distributionFrame(odf,p.doors) : new T.Group();
+        if (p.odf) frames.push(...placement.children);
         placement.position.set(x,0,z);
         placement.rotation.y=p.turn*Math.PI/2;
         root.add(placement);
@@ -304,17 +279,42 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
       const titles=p.odf?['Incoming','Outgoing']:[r?b.name:b.name+' · '+p.width+' mm'];
       titles.forEach((title,j)=>{
         const dx=p.odf?(j-.5)*(odf.width-odf.bay.width):0,angle=p.turn*Math.PI/2;
-        const label=badge(title,x+dx*Math.cos(angle),b.height+(p.odf?-40:120),z-dx*Math.sin(angle),!r && !p.odf);
-        label.userData.index=i;
-        label.userData.project=p.bays?.[j]??p.id;
-        label.visible=showLabels;
+        const position=new T.Vector3(x+dx*Math.cos(angle),b.height+(p.odf?-40:120),z-dx*Math.sin(angle));
+        tags.push({text:title,position,reserved:!r && !p.odf,index:i,id:p.bays?.[j]??p.id});
       });
     });
+    // Share the plate's actual jacket endpoints, including placement and
+    // mounting offsets. Keep the steel on Runway and jackets on Fibre.
+    const entries=leads.flatMap(mesh=>(mesh.userData.jacketEntries??[]).map(p=>mesh.localToWorld(p.clone())));
+    const intake=streetIntake(room,entries);
+    if (intake) {
+      runway.add(intake.basket);
+      root.add(intake.cables);
+      leads.push(intake.cables);
+      cleanup.unshift(()=>{
+        runway.remove(intake.basket);
+        intake.dispose();
+      });
+    }
     drawScene=sceneDetail(root);
     indicators.start(links);
     filterCables(cables,types,leads,sockets);
-    scaleTags();
-    select(selected);
+    focus=selected;
+    applyLayers();
+  }
+
+  // The ODF frame shares a placement with its bay equipment. Only hide
+  // structural parts so a user can inspect floating devices and leads.
+  function applyLayers() {
+    if (!room) return;
+    for (const frame of frames) frame.visible=layers.racks;
+    for (const model of equipmentGroups) model.visible=layers.devices;
+    for (const manager of managers) manager.visible=layers.managers;
+    for (const part of floorParts) part.visible=layers.floor;
+    surfaces.group.visible=layers.floor;
+    if (runway) runway.visible=showChannel && layers.runway;
+    sockets?.invalidate();
+    select(focus);
   }
 
   // Move the selection highlight without rebuilding the equipment.
@@ -322,7 +322,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     focus=index;
     // A clip-on lid follows selection only. It never changes saved door state.
     groups.forEach(({target,highlight,cover},i)=>{
-      target.visible=highlight.visible=i===index;
+      target.visible=highlight.visible=i===index && (room.places[i].manager?layers.managers:layers.racks);
       if (cover) cover.visible=i!==index;
     });
     render();
@@ -363,17 +363,19 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     renderer.setSize(w,h,false);
     camera.aspect=w/h;
     camera.updateProjectionMatrix();
-    scaleTags();
     frameRoom(!memory.moved);
   }
   new ResizeObserver(resize).observe(canvas);
   resize();
   if (!filming) bindRoomPicking(canvas,e=>{
     const rect=canvas.getBoundingClientRect();
+    // A rack name sits above everything else, including cables behind it.
+    const badge=names && pickLabel(e.clientX-rect.left,e.clientY-rect.top);
+    if (badge) return badge;
     const ray=new T.Raycaster();
     ray.setFromCamera(new T.Vector2(2*(e.clientX-rect.left)/rect.width-1,1-2*(e.clientY-rect.top)/rect.height),camera);
     let trayHit;
-    for (const {frame,rack,id,index} of trayBays) {
+    for (const {frame,rack,id,index} of (layers.devices?trayBays:[])) {
       const tray=trayAt(ray.ray,frame,rack,id);
       if (tray) {
         trayHit={index,id,tray};
@@ -385,10 +387,12 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     // available to the double-click gesture in densely wired frames.
     // A visible cover blocks both direct and near-pixel picks on the
     // cables behind it. Keep exposed leads in front of the cover pickable.
-    const covers=groups.map(g=>g.cover).filter(c=>c?.visible);
+    const covers=layers.managers?[...doors,...groups.map(g=>g.cover).filter(c=>c?.visible)]:[];
+    // Do not trace a buried cable by clicking the floor above it.
+    if (layers.floor) covers.push(surfaces.floor);
     const lid=ray.intersectObjects(covers,false)[0];
     let link=pickCable(ray,cables,camera,rect.height,e.pointerType==='touch'?13:6,lid?.distance);
-    if (!link && leads[0]?.visible) {
+    if (!link && layers.devices && leads.some(m=>m.visible && m.userData.link)) {
       const lead=ray.intersectObjects(leads,false)[0];
       if (lead?.object.userData.link && (!lid || lead.distance<lid.distance) &&
           ray.intersectObjects(equipmentGroups,true)[0]?.object===lead.object)
@@ -398,18 +402,19 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
       linker?.cancel();
       inspectCable(link);
     }
-    const hit=ray.intersectObjects(tags.filter(t=>t.visible),false)[0] ||
-      ray.intersectObjects([...targets,...doors],false)[0];
+    const pickable=targets.filter((_,i)=>room.places[i].manager?layers.managers:layers.racks || layers.devices);
+    if (layers.managers) pickable.push(...doors);
+    const hit=ray.intersectObjects(pickable,false)[0];
     if (!hit) return !link && groups[focus]?.cover?{index:-1}:undefined;
-    const {index,project}=hit.object.userData;
+    const {index}=hit.object.userData;
     const {position,scale}=targets[index];
-    const id=project??projectAt(room.places[index],.5+(hit.point.x-position.x)/scale.x,
+    const id=projectAt(room.places[index],.5+(hit.point.x-position.x)/scale.x,
       .5+(hit.point.z-position.z)/scale.z);
     const place=room.places[index];
-    if (trayHit?.index===index && !project && !place.doors?.[place.bays.indexOf(trayHit.id)*2])
+    if (trayHit?.index===index && !place.doors?.[place.bays.indexOf(trayHit.id)*2])
       return {...trayHit,traced:!!link};
     return {index,id,traced:!!link};
-  },onSelect,onOpen);
+  },onSelect,onOpen,()=>focus);
   return {draw,select,clear,
     get selection(){return focus;},
     pose:()=>({position:camera.position.toArray(),target:orbit.target.toArray()}),
@@ -426,12 +431,18 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
       orbit.target.fromArray(target);
       camera.lookAt(orbit.target);
       if (!playing) { orbit.update();render();return; }
-      drawScene(renderer,scene,camera);
+      drawLit(drawScene,scene,camera);
       overlay?.(camera);
       copy?.(canvas);
     },
+    // A film can look below the raised floor without changing the layer picker.
+    hideFloor() {
+      surfaces.group.visible=false;
+      for (const part of floorParts) part.visible=false;
+      render();
+    },
     // Show the selected path without redrawing the equipment.
-    highlight(link) { highlightCable(cables,link); render(); },
+    highlight(link) { highlightCable(cables,link,render,canvas); render(); },
     // Select the room and restore its saved camera for this preset.
     open(id,preset) {
       mode=preset;
@@ -445,9 +456,9 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     options(showGrid,showLabels,showRunway=true,types=new Set(cableFamilies)) {
       names=showLabels;
       filterCables(cables,types,leads,sockets);
-      grid.visible=showGrid;
-      if (runway) runway.visible=showRunway;
-      for (const tag of tags) tag.visible=showLabels;
+      surfaces.grid.visible=showGrid;
+      showChannel=showRunway;
+      if (runway) runway.visible=showChannel && layers.runway;
       render();
     }
   };

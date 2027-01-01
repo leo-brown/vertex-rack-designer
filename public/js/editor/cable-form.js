@@ -1,5 +1,5 @@
 import {$} from '../ui.js';
-import {defaults,powerLead,powerLeads,pairStart,terminations,portKey} from '../core/cables.js';
+import {defaults,assemblyBanks,isDac,powerLead,powerLeads,pairStart,terminations,portKey} from '../core/cables.js';
 import {cableDraft} from '../core/cable-draft.js';
 import {displayName} from '../core/rack.js';
 
@@ -18,8 +18,9 @@ const fibreColours={
   'Black · Outdoor':colours.Black
 };
 const palettes={
+  aoc:{'Light blue':defaults.aoc.jacket,...fibreColours},
   fibre:fibreColours, bundle:fibreColours,
-  ethernet:colours,
+  ethernet:colours, dac10:colours, dac:colours, breakout:colours,
   power:{Black:colours.Black,White:colours.White,Blue:colours.Blue,Orange:colours.Orange,
     Red:colours.Red,Green:colours.Green,Grey:colours.Grey,Yellow:colours.Yellow}
 };
@@ -64,8 +65,14 @@ export function editCable(context,original,estimate,picks) {
   const type=$('cable-type'),mode=$('cable-mode'),length=$('cable-length');
   const lead=$('power-lead'),colour=$('cable-colour');
   lead.replaceChildren(...powerLeads.map((l,i)=>new Option(l.name,String(i))));
+  for (const [i,profile] of powerLeads.entries())
+    lead.options[i].disabled=profile.outlet==='32A' && !room?.places.some(p=>p.powerId);
   if (initial?.type==='power') lead.value=String(powerLeads.indexOf(powerLead(initial.ends)));
   let stockColour=initial?.type==='power'?initial.jacket.toLowerCase():defaults.power.jacket;
+  const tabs=$('aoc-tabs');
+  tabs.value=initial?.pullTabs===false?'no':'yes';
+  const powerRoute=$('power-route');
+  powerRoute.value=initial?.powerRoute??'';
   const manager=$('cable-manager');
   manager.value=initial?.managerSide??'';
   const diameter=$('cable-diameter');
@@ -91,12 +98,13 @@ export function editCable(context,original,estimate,picks) {
     const power=type.value==='power';
     mode.parentElement.hidden=type.value!=='fibre';
     lead.parentElement.hidden=!power;
+    tabs.parentElement.hidden=type.value!=='aoc';
     const control=jacketControl(type.value,power?stockColour:current,
       power?powerLeads[lead.value].jacket:null,true,'Jacket colour');
     colour.replaceChildren('Jacket colour',control);
     jacket=control.querySelector('input');
     for (const [i,legend] of form.querySelectorAll('legend').entries())
-      legend.textContent=power?(i?'End B · Device input':'End A · Power outlet'):(i?'End B':'End A');
+      legend.textContent=type.value==='breakout'?(i?'End B · Four consecutive SFP ports':'End A · QSFP+'):power?(i?'End B · Device input':'End A · Power outlet'):(i?'End B':'End A');
   }
 
   // Keep a selection across field changes only while it remains compatible.
@@ -117,7 +125,7 @@ export function editCable(context,original,estimate,picks) {
     f.device.replaceChildren(new Option(devices.size?prompt:'No compatible free ports',''));
     const groups=new Map();
     for (const [value,p] of devices) {
-      const name=displayName(racks.get(p.rackId));
+      const name=p.rackName??displayName(racks.get(p.rackId));
       if (!groups.has(p.rackId)) {
         const group=document.createElement('optgroup');
         group.label=name;
@@ -150,17 +158,22 @@ export function editCable(context,original,estimate,picks) {
       const {outlet,inlet}=powerLeads[lead.value];
       throw Error('Choose a free '+outlet+' outlet and a '+inlet+' input on another device.');
     }
+    if (type.value==='aoc' && chosen.some(p=>!p)) throw Error('Choose a free SFP28 port on each device.');
+    if (isDac(type.value) && chosen.some(p=>!p)) throw Error(type.value==='breakout'?
+      'Choose a QSFP+ port and four free consecutive SFP+ or SFP28 ports.':'Choose two free '+assemblyBanks[type.value][0][0]+' ports.');
     if (chosen.some(p=>!p)) throw Error(type.value==='bundle'?
       'Choose a fitted Outgoing tray and a rack module. Both ends are bare splices.':
       type.value==='fibre'?'Choose two free fibre ports.':
       'Choose two free Ethernet ports.');
     // Use the rack length for a local patch picked from the room.
-    if (room && !customLength && (type.value==='fibre' || type.value==='ethernet'))
+    if (room && !customLength && ['fibre','ethernet','aoc'].includes(type.value))
       length.value=chosen[0].rackId===chosen[1].rackId?1:7;
     const cable={type:type.value,length:Math.round(length.valueAsNumber*1000),
       jacket:jacket.value,diameter:diameter.valueAsNumber};
+    if (!powerRoute.parentElement.hidden && powerRoute.value) cable.powerRoute=powerRoute.value;
     if (!manager.parentElement.hidden && manager.value) cable.managerSide=manager.value;
     if (cable.type==='fibre') cable.mode=mode.value;
+    if (cable.type==='aoc' && tabs.value==='no') cable.pullTabs=false;
     return draft.preview(chosen,cable,fields.map(f=>f.end.value));
   }
 
@@ -171,8 +184,12 @@ export function editCable(context,original,estimate,picks) {
     for (const [i,profile] of powerLeads.entries())
       lead.options[i].text=captive && lead.selectedIndex===i?profile.inlet+' · captive lead':profile.name;
     const [a,b]=fields.map(f=>f.choice);
-    const patch=type.value==='fibre' && (!room || (a && b && a.rackId===b.rackId));
-    manager.parentElement.hidden=!patch && type.value!=='bundle';
+    const interRack=room && type.value==='power' && a && b && a.rackId!==b.rackId && a.end.bank!=='32A';
+    powerRoute.parentElement.hidden=!interRack;
+    powerRoute.querySelector('[value="underfloor"]').disabled=powerLeads[lead.value].outlet!=='C19';
+    if (powerRoute.selectedOptions[0]?.disabled) powerRoute.value='';
+    const patch=['fibre','ethernet','aoc','dac10'].includes(type.value) && (!room || (a && b && a.rackId===b.rackId));
+    manager.parentElement.hidden=!patch && !['aoc','bundle'].includes(type.value);
     manager.options[0].text=patch?'Direct':'Automatic';
     if (manager.parentElement.hidden) manager.value='';
     try {
@@ -206,7 +223,7 @@ export function editCable(context,original,estimate,picks) {
     for (const [i,f] of fields.entries()) {
       if (field!==f.port && field!==f.device) continue;
       populate(i,false,true);
-      if (!i || type.value==='power') populate(1-i);
+      if (!i || type.value==='power' || Object.hasOwn(assemblyBanks,type.value)) populate(1-i);
     }
     preview();
   };
