@@ -11,7 +11,7 @@ import {setupRunway} from './runway-editor.js';
 import {fragment} from '../navigation.js';
 import {graphics} from '../render/graphics.js';
 import {newBay,isBay,displayName,rackDetails} from '../core/rack.js';
-import {unplace,linkedIds,rackRow,fitManagers,managerSize,checkRoom,newRoom,footprint,readRoom,roomFile,firstFree,projectionWarnings,faces} from '../core/room.js';
+import {unplace,linkedIds,rackRow,fitManagers,managerSize,checkRoom,newRoom,roomColours,footprint,readRoom,roomFile,firstFree,projectionWarnings,faces} from '../core/room.js';
 
 // Count standalone racks separately from distribution frames.
 const count=room=>room.places.filter(p=>p.id).length;
@@ -548,6 +548,25 @@ export function setupRooms({rooms,rackMap,labelProfile,save,openRack,changed,add
     $('room-save').textContent=reserve?'Reserve space':'Save room';
     $('room-error').textContent='';
     $('ceiling').hidden=f.height.disabled=reserve;
+    $('room-colours').hidden=reserve;
+    const colours=defaults.finishes??roomColours;
+    const finish=()=>({...defaults.finishes,tiles:f.tiles.value,walls:f.walls.value});
+    // Preview only material changes. Cancel and Escape restore the saved room.
+    const preview=kind==='edit' && !isPlan() && view;
+    for (const key of ['tiles','walls']) {
+      const picker=f[key];
+      picker.disabled=reserve;
+      picker.value=colours[key];
+      const display=()=>picker.nextElementSibling.textContent=picker.value;
+      display();
+      picker.oninput=()=>{
+        display();
+        if (preview) preview.previewFinish(finish());
+      };
+    }
+    $('room-dialog').onclose=()=>{
+      if (preview && room()===defaults) preview.previewFinish(defaults.finishes);
+    };
     for (const key of ['name','width','depth','height']) f[key].value=defaults[key]??'';
     // Apply the submitted dimensions to the selected kind of space.
     $('room-settings').onsubmit=e=>{
@@ -558,8 +577,13 @@ export function setupRooms({rooms,rackMap,labelProfile,save,openRack,changed,add
         if (reserve) add({...dims,space:name});
         else {
           const r={...defaults,...dims,name,height:f.height.valueAsNumber};
+          if (f.tiles.value!==colours.tiles.toLowerCase() || f.walls.value!==colours.walls.toLowerCase())
+            r.finishes=finish();
           if (create) addRoom(r);
-          else { commit(r,selected); if (!isPlan()) view?.fit(); }
+          else {
+            commit(r,selected);
+            if (!isPlan() && ['width','height','depth'].some(k=>r[k]!==defaults[k])) view?.fit();
+          }
         }
         $('room-dialog').close();
       } catch(err) { $('room-error').textContent=err.message; }

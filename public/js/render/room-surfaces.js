@@ -1,4 +1,5 @@
 import * as T from '../../vendor/three.module.js';
+import {roomColours} from '../core/room.js';
 import {nightTint} from './lighting.js';
 
 // All distances are world millimetres. The finish stays fixed to the room
@@ -35,7 +36,7 @@ const floorShader=`
     vec2 glow=1.-smoothstep(vec2(.015,.09),vec2(.32,.44),edge);
     float sheen=glow.x*glow.y*smoothstep(.08,.32,eye.y)
       *(1.-smoothstep(.04,.3,length(fwidth(light))));
-    vec3 base=vec3(.62,.713,.795)+.024*finish+.045*fleck;
+    vec3 base=tileColour*(1.+.034*finish+.06*fleck);
     vec3 rgb=base+(.135+.04*finish)*sheen+.065*(1.-eye.y);
     if (dark) {
       float x=world.x/size.x;
@@ -44,6 +45,7 @@ const floorShader=`
       float tile=.023*(1.+.13*finish+.19*fleck);
       float reflection=(.008+.041*side+.043*sheen)*(.45+.55*glancing);
       rgb=nightTint*(tile+reflection);
+      if (tileSize==0.) rgb*=.4+.85*tileColour;
     }
     if (tileSize>0.) {
       // Satin plastic reflects the overhead strips most at grazing angles.
@@ -71,11 +73,11 @@ const floorShader=`
 // from the wall. Distance from the ceiling is independent of the room height.
 const wallShader=`
   varying vec3 world;
-  uniform vec3 size, nightTint;
+  uniform vec3 size, nightTint, wallColour;
   void main() {
     float down=max(0.,size.y-world.y);
     float halo=.48*exp(-down/270.)+.09*exp(-down/980.);
-    vec3 rgb=nightTint*(.016+.21*halo);
+    vec3 rgb=nightTint*(.016+.21*halo)*(.45+.68*wallColour);
     gl_FragColor=vec4(rgb,1.);
     #include <colorspace_fragment>
   }
@@ -130,7 +132,9 @@ export function roomSurfaces() {
   uniforms.tileSize={value:0};
   uniforms.tileColour={value:new T.Color()};
   const finish=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader:floorShader});
-  const day=new T.MeshStandardMaterial({color:0xe2e8f0});
+  const day=new T.MeshStandardMaterial({color:roomColours.walls});
+  uniforms.wallColour={value:day.color};
+  const skirting=new T.MeshStandardMaterial({roughness:.85});
   const night=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader:wallShader});
   const floor=new T.Mesh(new T.BoxGeometry(),finish);
   const sleeves=new T.Group(),profiles=new Map();
@@ -154,11 +158,15 @@ export function roomSurfaces() {
   const group=new T.Group();
   group.add(floor,...walls,grid,sleeves);
   let previous;
-  function layout({width:w,height:h,depth:d,finishes},holes=[]) {
+  function setFinish(finishes) {
     uniforms.tileSize.value=finishes?.tileSize??0;
-    uniforms.tileColour.value.set(finishes?.tiles??0xffffff);
-    day.color.set(finishes?.walls??0xe2e8f0);
+    uniforms.tileColour.value.set(finishes?.tiles??roomColours.tiles);
+    day.color.set(finishes?.walls??roomColours.walls);
+    skirting.color.set(finishes?.walls??0x8195a8);
     lighting(uniforms.dark.value);
+  }
+  function layout({width:w,height:h,depth:d,finishes},holes=[]) {
+    setFinish(finishes);
     const key=JSON.stringify(holes);
     if (size.x!==w || size.z!==d || previous!==key) {
       previous=key;
@@ -191,5 +199,5 @@ export function roomSurfaces() {
     grid.material.opacity=uniforms.tileSize.value ? (dark ? .07 : .10) : (dark ? .22 : .36);
     for (const wall of walls) wall.material=dark?night:day;
   }
-  return {group,grid,layout,lighting,floor};
+  return {group,grid,layout,lighting,floor,setFinish,skirting};
 }

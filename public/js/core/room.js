@@ -6,6 +6,8 @@ import {frameSpec,managerFor,frameById,bayModel} from './catalog.js';
 import {isBay,frameHeight,isComms,commsWidth,mountingPlane} from './rack.js';
 
 export const faces = ['Towards entrance','Right','Towards far wall','Left'];
+// Untiled rooms keep the original light finish until a colour is edited.
+export const roomColours = {tiles:'#cedce6',walls:'#e2e8f0'};
 // Create an empty room with dimensions in millimetres.
 export const newRoom = name=>({name,width:5000,depth:4000,height:2700,places:[]});
 
@@ -86,8 +88,8 @@ export function checkRoom(room,racks) {
   if (room.finishes!==undefined) {
     const {tileSize,tiles,walls}=room.finishes??{};
     const colour=value=>typeof value==='string' && /^#[0-9a-f]{6}$/i.test(value);
-    if (!valid(tileSize,1,100000) || !colour(tiles) || !colour(walls))
-      throw Error('Room finishes need a tile size in millimetres and two hex colours.');
+    if ((tileSize!==undefined && !valid(tileSize,1,100000)) || !colour(tiles) || !colour(walls))
+      throw Error('Room finishes need two hex colours and any tile size must be in whole millimetres.');
   }
   const boxes = [];
   const ids = new Set(),feeds=new Set();
@@ -225,7 +227,8 @@ export function readRoom(data,racks,stored=false) {
   const room={name,width,depth,height,places};
   if (data.room.finishes!==undefined) {
     const {tileSize,tiles,walls}=data.room.finishes??{};
-    room.finishes={tileSize,tiles,walls};
+    room.finishes={tiles,walls};
+    if (tileSize!==undefined) room.finishes.tileSize=tileSize;
   }
   if (data.room.cables!==undefined) room.cables=readCables(data.room.cables,stored?id=>id:byName);
   if (data.room.runway!==undefined) room.runway=readRunway(data.room.runway);

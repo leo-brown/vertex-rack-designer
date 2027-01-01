@@ -312,7 +312,7 @@
     </div>
     <aside class="right">
       <details name="room-tools">
-        <summary><span id="room-name"></span><small>Room size and fibre runway</small></summary>
+        <summary><span id="room-name"></span><small>Size, colours and fibre runway</small></summary>
         <button class="link" id="edit-room">Edit room</button>
         <p id="room-size"></p>
         <p id="room-count"></p>
@@ -626,6 +626,10 @@
         <label>Depth (mm)<input name="depth" type="number" required></label>
       </div>
       <label id="ceiling">Ceiling height (mm)<input name="height" type="number" required></label>
+      <div class="fields" id="room-colours">
+        <label>Floor colour<span><input type="color" name="tiles" aria-label="Floor colour"><code></code></span></label>
+        <label>Wall colour<span><input type="color" name="walls" aria-label="Wall colour"><code></code></span></label>
+      </div>
       <p id="room-error" role="alert"></p>
       <div class="actions"><button type="button" id="room-cancel">Cancel</button><button class="primary" id="room-save">Save room</button></div>
     </form>

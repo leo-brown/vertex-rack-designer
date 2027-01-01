@@ -342,7 +342,7 @@ test('room picking works without drawing a box over the rack faces',()=>{
 });
 
 test('tile shading survives grid and lighting changes and resets on switching rooms',()=>{
-  const {group,layout,floor,grid,lighting}=roomSurfaces();
+  const {group,layout,floor,grid,lighting,setFinish,skirting}=roomSurfaces();
   const room={width:4000,height:2700,depth:3000};
   const holes=[{x:1500,z:1500,radius:75}];
   const finishes={tileSize:500,tiles:'#252629',walls:'#38393b'};
@@ -359,7 +359,16 @@ test('tile shading survives grid and lighting changes and resets on switching ro
   const hits=x=>new Raycaster(new Vector3(x,100,1500),new Vector3(0,-1,0)).intersectObject(floor).length;
   assert.equal(hits(1500),0);
   assert.ok(hits(1600)>0);
+  setFinish({...finishes,tiles:'#7a8188',walls:'#8d9196'});
+  assert.equal(floor.geometry,geometry);
+  assert.equal(tileColour.value.getHex(),0x7a8188);
+  assert.equal(wall.material.uniforms.wallColour.value.getHex(),0x8d9196);
+  assert.equal(skirting.color.getHex(),0x8d9196);
+  assert.equal(tileSize.value,500);
+  lighting(false);
+  assert.equal(wall.material.color.getHex(),0x8d9196);
   layout(room,holes);
+  assert.equal(tileColour.value.getHex(),0xcedce6);
   lighting(false);
   assert.equal(floor.geometry,geometry);
   assert.equal(tileSize.value,0);

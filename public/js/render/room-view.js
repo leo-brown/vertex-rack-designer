@@ -215,8 +215,9 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   const materials=new Map();
   // Place a rectangular part in room coordinates.
   function block(x,y,z,w,h,d,color) {
-    if (!materials.has(color)) materials.set(color,new T.MeshStandardMaterial({color,roughness:.85}));
-    const box=new T.Mesh(unit,materials.get(color));
+    if (!color.isMaterial && !materials.has(color))
+      materials.set(color,new T.MeshStandardMaterial({color,roughness:.85}));
+    const box=new T.Mesh(unit,color.isMaterial?color:materials.get(color));
     box.scale.set(w,h,d);
     box.position.set(x,y,z);
     root.add(box);
@@ -270,12 +271,12 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     const {width:w,depth:d}=room;
     const holes=floorOpenings(room,racks);
     surfaces.layout(room,holes);
-    surfaces.grid.visible=showGrid && !(filming && room.finishes);
+    surfaces.grid.visible=showGrid && !(filming && room.finishes?.tileSize);
     root.add(surfaces.group);
     // Leave a service void for the buried span below the sleeves.
-    const slab=room.finishes ? 0x08090a : holes.length?0x151b24:0x586879;
+    const slab=room.finishes?.tileSize ? 0x08090a : holes.length?0x151b24:0x586879;
     floorParts.push(block(w/2,holes.length?-276:-40,d/2,w+36,72,d+36,slab));
-    const skirting=room.finishes?.walls??0x8195a8;
+    const {skirting}=surfaces;
     floorParts.push(block(w/2,30,0,w,60,12,skirting));
     for (const x of [0,w]) floorParts.push(block(x,30,d/2,12,60,d,skirting));
     room.places.forEach((p,i)=>{
@@ -517,6 +518,10 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     return {index,id,traced:!!link};
   },onSelect,onOpen,()=>focus);
   return {draw,select,clear,
+    previewFinish(finishes) {
+      surfaces.setFinish(finishes);
+      render();
+    },
     get selection(){return focus;},
     pose:()=>({position:camera.position.toArray(),target:orbit.target.toArray()}),
     // Render and copy synchronously while WebGL's drawing buffer is valid.
@@ -586,7 +591,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
       fade.begin();
       names=showLabels;
       filterCables(cables,types,leads,sockets);
-      surfaces.grid.visible=showGrid && !(filming && room.finishes);
+      surfaces.grid.visible=showGrid && !(filming && room.finishes?.tileSize);
       showChannel=showRunway;
       if (runway) runway.visible=showChannel && layers.runway;
       render();

@@ -173,6 +173,8 @@ test('tile dimensions and wall colours belong to a room and survive a portable e
   const file=roomFile({...layout,finishes},racks);
   assert.deepEqual(readRoom(file,racks).finishes,finishes);
   assert.equal(readRoom(roomFile(layout,racks),racks).finishes,undefined);
+  const smooth={tiles:'#768190',walls:'#8d9196'};
+  assert.deepEqual(readRoom(roomFile({...layout,finishes:smooth},racks),racks).finishes,smooth);
   for (const change of [{tileSize:0},{tileSize:1.5},{tiles:'black'},{walls:null}])
     assert.throws(()=>readRoom({version:1,room:{...layout,finishes:{...finishes,...change}}},racks),/finishes/);
 });
