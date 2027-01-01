@@ -636,14 +636,11 @@
         <h1 id="label-heading">Settings</h1>
         <button type="button" id="label-close">Close</button>
       </div>
-      <details id="view-settings">
-        <summary>Advanced 3D settings</summary>
-        <label class="label-check"><input id="rack-shadows" type="checkbox" data-icon="shadows" checked> Contact shadows</label>
-        <small>Applies immediately to all rooms and racks in this browser. Turn off to reduce graphics load.</small>
-      </details>
-      <div class="label-layout">
+      <div class="label-options-row">
+      <details id="label-format">
+        <summary>Label format and printer stock</summary>
         <div class="label-options">
-          <h2>Cable labels</h2>
+          <h2>Automatic text</h2>
           <div class="label-fields">
             <label>Origin name · A
               <select name="origin">
@@ -676,26 +673,56 @@
             <label>Width (mm)<input name="width" type="number" step="0.01" min="10" max="150" required></label>
             <label>Print height (mm)<input name="printable" type="number" step="0.01" min="6" max="100" required></label>
             <label>Total height (mm)<input name="height" type="number" step="0.01" min="6" max="300" required></label>
-            <label>Copies per cable<input name="copies" type="number" min="1" max="20" required></label>
+            <label>Copies per end<input name="copiesPerEnd" type="number" min="1" max="20" required></label>
           </div>
           <small>Total height includes the clear tail. Match the paper size in your printer and use 100% scale.</small>
         </div>
-        <div class="label-output">
-          <h2>Preview</h2>
+      </details>
+      <details id="view-settings">
+        <summary>Advanced 3D settings</summary>
+        <label class="label-check"><input id="rack-shadows" type="checkbox" data-icon="shadows" checked> Contact shadows</label>
+        <small>Applies immediately to all rooms and racks in this browser. Turn off to reduce graphics load.</small>
+      </details>
+      </div>
+      <div class="label-layout">
+        <section id="label-selection">
+          <div class="heading">
+            <h2>Label inventory</h2>
+            <button type="button" class="link" id="label-all">Select all</button>
+          </div>
+          <input type="search" id="label-search" aria-label="Search label inventory" placeholder="Find rack, port or printed text…">
+          <select id="label-holder" aria-label="Filter by holder size"></select>
+          <small id="label-count"></small>
+          <div id="label-list"></div>
+          <small>Select A or B to print that end. Both holders show both lines. Internal ODF patches are excluded.</small>
+        </section>
+        <section class="label-output">
+          <div class="heading">
+            <h2>Printed label</h2>
+            <button type="button" class="link" id="label-auto">Use defaults</button>
+          </div>
           <div id="label-preview"></div>
-          <p role="status" id="label-status"></p>
-          <section id="label-selection">
-            <div class="heading">
-              <h2>Connections</h2>
-              <button type="button" class="link" id="label-all">Select all</button>
+          <div id="label-editor">
+            <small id="label-connection"></small>
+            <small id="label-design"></small>
+            <label>Line A<input id="label-lineA" maxlength="120" autocomplete="off"></label>
+            <label>Line B<input id="label-lineB" maxlength="120" autocomplete="off"></label>
+            <small>Leave a field blank to use its automatic value.</small>
+            <div class="label-dimensions">
+              <label>From A (cm)<input id="label-offsetA" type="number" min="5" max="30" step="0.1"></label>
+              <label>Holder (mm)<input id="label-holderLength" type="number" min="1" step="1"></label>
+              <label>From B (cm)<input id="label-offsetB" type="number" min="5" max="30" step="0.1"></label>
             </div>
-            <div id="label-list"></div>
-          </section>
-        </div>
+            <small>Measure from each connector to the nearest edge of the holder.</small>
+            <label class="label-check"><input id="label-enabled" type="checkbox"> Fit labels to this cable</label>
+            <small role="alert" id="label-error"></small>
+          </div>
+          <p role="status" id="label-status"></p>
+        </section>
       </div>
       <div class="actions">
-        <button type="button" id="label-reset">Restore defaults</button>
-        <button type="submit" id="label-save">Save settings</button>
+        <button type="button" id="label-reset">Reset format</button>
+        <button type="submit" id="label-save">Save changes</button>
         <button type="button" class="primary" id="label-print">Print labels</button>
       </div>
     </form>

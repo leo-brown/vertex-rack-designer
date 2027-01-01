@@ -122,6 +122,7 @@ export function cableDraft({room,id,racks,rooms=[],placementRoom},original,picks
       return end;
     });
     const cable={...properties,ends};
+    if (original?.printLabel) cable.printLabel=original.printLabel;
     if (original?.guid) cable.guid=original.guid;
     const current=layout.cables??[];
     const cables=original?current.map(c=>c===original?cable:c):[...current,cable];

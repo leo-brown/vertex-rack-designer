@@ -1,6 +1,6 @@
 export const labelDefaults={
   origin:'full',destination:'full',prefixA:'A',prefixB:'B',rack:false,port:'compact',
-  width:19.05,height:50.8,printable:9.53,copies:2
+  width:19.05,height:50.8,printable:9.53,copiesPerEnd:1
 };
 
 // Store only recognised fields. Older workspaces can omit the entire profile.
@@ -13,12 +13,14 @@ export function labelSettings(source={}) {
       settings[field]=source[field].trim();
   if (typeof source?.rack==='boolean') settings.rack=source.rack;
   if (['full','compact','none'].includes(source?.port)) settings.port=source.port;
-  for (const [key,min,max] of [['width',10,150],['height',6,300],['printable',6,100],['copies',1,20]]) {
+  for (const [key,min,max] of [['width',10,150],['height',6,300],['printable',6,100]]) {
     const value=source?.[key];
     if (Number.isFinite(value) && value>=min && value<=max) settings[key]=value;
   }
   if (settings.printable>settings.height) settings.printable=settings.height;
-  if (!Number.isInteger(settings.copies)) settings.copies=labelDefaults.copies;
+  // Earlier versions counted both ends together.
+  const copies=source?.copiesPerEnd??(Number.isInteger(source?.copies)?Math.ceil(source.copies/2):1);
+  if (Number.isInteger(copies) && copies>=1 && copies<=20) settings.copiesPerEnd=copies;
   return settings;
 }
 
@@ -29,11 +31,15 @@ export function initialise(name) {
     ?part:[...part][0]).join('-');
 }
 
-function portName(label,format) {
+function portName({label,routeLabel,number,end},format) {
   if (format==='none') return '';
   if (format==='full') return label;
-  return label.replace(/\bBay (?=\d)/g,'B').replace(/\bOutlet (?=\d)/g,'Out')
-    .replace(/ · /g,'/').replace(/ (?=\d)/g,'');
+  // Avoid repeating circuit descriptions and fibre counts on a short wrap.
+  if (routeLabel && end?.bank==='trunk') label=routeLabel;
+  if (routeLabel && end?.bank==='panel' && number)
+    label=routeLabel+' · F'+(label.match(/\d+(?:–\d+)?$/)?.[0]??number);
+  return label.replace(/ · RJ45 module$/, '').replace(/Cassette /g,'C').replace(/Tray /g,'').replace(/\bBay (?=\d)/g,'B').replace(/\bOutlet (?=\d)/g,'Out')
+    .replace(/ · /g,'/').replace(/(\d) (?=\d)/g,'$1/').replace(/ (?=\d)/g,'');
 }
 
 // The physical cable order defines A and B, including in a cropped rack view.
@@ -44,7 +50,63 @@ export function cableLabel(link,settings) {
     const format=i?settings.destination:settings.origin;
     const name=format==='initials'?initialise(port.deviceName):port.deviceName;
     const rack=settings.rack?(link.localName??port.rackName):'';
-    const endpoint=[rack,name,portName(port.label,settings.port)].filter(Boolean).join(' ');
+    const endpoint=[rack,name,portName(port,settings.port)].filter(Boolean).join(' ');
     return [prefix,endpoint].filter(Boolean).join(' ');
   });
+}
+
+// Distances run from each connector to the near edge of its holder, in mm.
+// Keep the common case implicit so existing leads follow the workspace format.
+export function placement(length,{holderLength=30,offsetA,offsetB}={}) {
+  const free=length-2*holderLength;
+  const available=offsetA==null && offsetB==null?free/2:free-(offsetA??offsetB);
+  const auto=Math.max(50,Math.min(100,Math.floor(available)));
+  return {holderLength,offsetA:offsetA??auto,offsetB:offsetB??auto};
+}
+
+export function placementFits(length,profile) {
+  const {holderLength,offsetA,offsetB}=placement(length,profile);
+  return offsetA+offsetB+2*holderLength<=length;
+}
+
+// Only overrides travel with the cable. Clearing a field restores inheritance.
+export function readPrintLabel(value,length) {
+  if (!value || typeof value!=='object' || Array.isArray(value)) throw Error('Invalid cable label.');
+  const result={};
+  for (const key of ['lineA','lineB']) {
+    const text=value[key];
+    if (text===undefined) continue;
+    if (typeof text!=='string' || text.length>120 || /[\r\n\t]/.test(text))
+      throw Error('Use up to 120 characters on each printed line.');
+    if (text.trim()) result[key]=text.trim();
+  }
+  for (const key of ['holderLength','offsetA','offsetB']) {
+    const n=value[key];
+    if (n===undefined) continue;
+    if (!Number.isSafeInteger(n) || (key==='holderLength'?n<1:n<50 || n>300))
+      throw Error('Use a positive holder length and distances of 5–30 cm.');
+    result[key]=n;
+  }
+  if (value.enabled===false) result.enabled=false;
+  if (!placementFits(length,result) && result.enabled!==false &&
+      ['offsetA','offsetB','holderLength'].some(key=>key in result))
+    throw Error('Both holders and their offsets must fit on the cable.');
+  return Object.keys(result).length?result:undefined;
+}
+
+export function labelEligible(link) {
+  if (!link.cable || link.ports.length!==2 || !link.ports.every(Boolean)) return false;
+  // A trunk leaving the ODF for a rack still gets labels. Use the underlying
+  // bays, so this is independent of rack names and of the current camera.
+  return !link.ports.every(p=>p.frame?.rack?.style==='odf');
+}
+
+export function printedLabel(link,settings,profile=link.cable?.printLabel) {
+  const generated=cableLabel(link,settings);
+  const length=link.cable.length;
+  return {
+    generated,lines:[profile?.lineA || generated[0],profile?.lineB || generated[1]],
+    ...placement(length,profile),
+    enabled:profile?.enabled!==false && placementFits(length,profile)
+  };
 }

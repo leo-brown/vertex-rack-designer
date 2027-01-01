@@ -89,9 +89,20 @@ function identifyWorkspace(object $workspace): void {
     }
 }
 
+// Printed field instructions and overrides are private to the inventory.
+function sharedLayout(object $layout): object {
+    $copy = clone $layout;
+    foreach ($copy->cables ?? [] as $i=>$cable) {
+        if (!isset($cable->printLabel)) continue;
+        $copy->cables[$i]=clone $cable;
+        unset($copy->cables[$i]->printLabel);
+    }
+    return $copy;
+}
+
 // Physical cabinet identifiers and site coordinates belong to the editor.
 function sharedRack(object $rack): object {
-    $copy = clone $rack;
+    $copy = sharedLayout($rack);
     unset($copy->assetId, $copy->location);
     // Field evidence can include private conversations. Never publish it.
     foreach ($copy->items as $i=>$item) {
@@ -112,7 +123,7 @@ function sharedProject(?object $workspace, string $project): ?array {
     }
     foreach ($workspace->rooms as $room) {
         if (($room->guid ?? null)!==$project) continue;
-        $result = ['rooms'=>[$room], 'racks'=>[], 'rackIds'=>[]];
+        $result = ['rooms'=>[sharedLayout($room)], 'racks'=>[], 'rackIds'=>[]];
         $placed = [];
         foreach ($room->places as $p) {
             if (isset($p->odf)) {

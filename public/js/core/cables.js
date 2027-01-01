@@ -1,3 +1,4 @@
+import {readPrintLabel} from './label-settings.js';
 import {frameSpec,terminations} from './catalog.js';
 import {ethernetBanks,opticalBanks,powerBanks} from './ports.js';
 
@@ -67,6 +68,20 @@ export function cableSpec(cable) {
     cable.ends.map(end=>({...end,termination:'LC/UPC'})):cable.ends};
 }
 
+// Sizes refer to each jacket. A duplex lead has two bonded jackets, while
+// a multi-fibre trunk has one round outer sheath. Never scale the 2 mm STLs.
+const holders=[
+  {jackets:1,diameter:2,length:30,project:'simple-cable-label-genki'},
+  {jackets:2,diameter:2,length:30,project:'lc-duplex-cable-label-2mm'}
+];
+export function cableHolder(cable,length) {
+  const {diameter,type,mode}=cableSpec(cable);
+  const jackets=type==='fibre' && mode==='duplex'?2:1;
+  const design=holders.find(h=>h.jackets===jackets && h.diameter===diameter && h.length===length);
+  const size=(jackets===2?'Duplex · 2 × ':'Round · Ø ')+diameter+' mm';
+  return {size,jackets,diameter,length,project:design?.project};
+}
+
 // Cosmetic and connector changes must never change socket identity.
 export const portKey=end=>JSON.stringify([end.rack,end.device,end.bank,end.port]);
 
@@ -113,6 +128,10 @@ export function readCables(input,resolve) {
       throw Error(legacy?'Invalid duplex fibre.':'Invalid cable.');
     const optical=legacy || c.type==='fibre';
     const result={type:c.type,length:c.length};
+    if (c.printLabel!==undefined) {
+      const profile=readPrintLabel(c.printLabel,c.length);
+      if (profile) result.printLabel=profile;
+    }
     if (c.powerRoute!==undefined) {
       if (!resolve || c.type!=='power' || !['between','overhead','underfloor'].includes(c.powerRoute) ||
           c.ends[0]?.bank==='32A' || (c.powerRoute==='underfloor' && c.ends[0]?.bank!=='C19'))

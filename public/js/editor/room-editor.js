@@ -31,7 +31,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
   canvas.setAttribute('aria-label',canvas.getAttribute('aria-label')+' Click a fibre, RJ45 or power port to link.');
   const trace=cableInspector($('room-stage'),link=>{
     if (!isPlan()) view?.highlight(link);
-  },editTracedCable);
+  },editTracedCable,openLabels);
   const linker=portLinker($('room-stage'),trace);
   // Show room feedback without replacing the current selection.
   const status=message=>$('room-status').textContent=message;

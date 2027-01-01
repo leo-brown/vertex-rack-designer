@@ -44,6 +44,7 @@ export function bindTable(context,edit,description) {
     body.replaceChildren();
     $('table-add').onclick=()=>edit();
     const labels=$('table-labels');
+    actions.push(labels);
     labels.onclick=()=>openLabels(rows.filter(entry=>!entry.row.hidden).map(entry=>entry.link));
     close.onclick=()=>{
       changes.clear();
@@ -75,7 +76,7 @@ export function bindTable(context,edit,description) {
       }
       $('table-count').textContent=count+' of '+quantity(rows.length,'cable');
       $('table-empty').hidden=count!==0;
-      labels.disabled=!count;
+      labels.disabled=!count || !!changes.size;
     }
 
     for (const link of links) {
@@ -97,7 +98,7 @@ export function bindTable(context,edit,description) {
         cell.append(p?.label??'');
       }
       const kind=row.insertCell();
-      kind.textContent=description(cable,link.ports);
+      kind.textContent=description(link);
       if (link.feed) {
         const note=document.createElement('small');
         note.textContent=link.feed.name;

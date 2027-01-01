@@ -50,7 +50,7 @@ function start(storage,initial) {
   const trace=cableInspector(workspace,link=>{
     if (link) closeSlot();
     view?.highlight(link);
-  },editTracedCable);
+  },editTracedCable,links=>openLabels(links));
   const linker=portLinker(workspace,trace,closeSlot);
   // Honour older links on the first visit, then use the browser's choice.
   if (initial.labels===false || initial.roomLabels===false) setPressed($('rack-labels'),false);
@@ -991,9 +991,24 @@ function start(storage,initial) {
     trace.close();
     trayView.open({...target,id:target.id??rackIds[index]});
   }
-  const openLabels=setupLabels(labelSettings,settings=>{
+  const openLabels=setupLabels(labelSettings,(settings,changes)=>{
     labelSettings=settings;
-    save();
+    if (!changes.size) return save();
+    // A filtered batch may span room leads and several racks. Snapshot each
+    // owner once, retaining object identity for further edits in this dialog.
+    function applyLabels(owner,id) {
+      const affected=owner.cables?.filter(cable=>changes.has(cable));
+      if (!affected?.length) return;
+      remember(null,id);
+      for (const cable of affected) {
+        const profile=changes.get(cable);
+        if (Object.keys(profile).length) cable.printLabel=profile;
+        else delete cable.printLabel;
+      }
+    }
+    racks.forEach((rack,i)=>applyLabels(rack,rackIds[i]));
+    rooms.forEach(applyLabels);
+    refreshEdit();
   },()=>designer.active()?designer.links:$('gallery').hidden?links:[]);
   designer=setupRooms({rooms,rackMap,save,openRack,remember,historyButtons,changed:pages.changed,canShare:!!storage.share,demo:storage.demo,
     commitRack,editTracedCable,openLabels,openTray,

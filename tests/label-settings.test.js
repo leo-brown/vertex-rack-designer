@@ -1,6 +1,7 @@
+import {cableHolder,readCables} from '../public/js/core/cables.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {labelDefaults,labelSettings,cableLabel,initialise} from '../public/js/core/label-settings.js';
+import {labelDefaults,labelSettings,cableLabel,initialise,printedLabel,labelEligible,readPrintLabel,placement,placementFits} from '../public/js/core/label-settings.js';
 import {validateWorkspace} from '../public/js/workspace.js';
 import {newRack} from '../public/js/core/rack.js';
 
@@ -25,10 +26,65 @@ test('the two ends can use different formats without changing the underlying nam
 
 test('label settings survive workspace validation and invalid dimensions are bounded',()=>{
   const workspace={racks:[newRack()],rackIds:['a'],rooms:[],labelSettings:{
-    ...labelDefaults,origin:'initials',prefixB:'To',width:25.4,printable:12.7,copies:1
+    ...labelDefaults,origin:'initials',prefixB:'To',width:25.4,printable:12.7,copiesPerEnd:1
   }};
   assert.deepEqual(validateWorkspace(workspace),workspace);
   assert.equal(validateWorkspace(workspace,true).labelSettings,undefined);
   assert.equal(labelSettings({width:'bad',copies:-1}).width,labelDefaults.width);
   assert.equal(labelSettings({height:10,printable:12.7}).printable,10);
+});
+
+test('print text stays live per line and legacy copies count both ends',()=>{
+  const link={cable:{length:500,printLabel:{lineA:'Custom A'}},ports:[
+    {deviceName:'edge',label:'RJ45 11'}, {deviceName:'core',label:'SFP28 10 · RJ45 module'}
+  ]};
+  assert.deepEqual(printedLabel(link,labelDefaults).lines,['Custom A','B core SFP28/10']);
+  link.ports[1].deviceName='switch';
+  assert.deepEqual(printedLabel(link,labelDefaults).lines,['Custom A','B switch SFP28/10']);
+  delete link.cable.printLabel;
+  assert.equal(printedLabel(link,labelDefaults).lines[0],'A edge RJ45/11');
+  assert.equal(labelSettings({copies:2}).copiesPerEnd,1);
+  assert.equal(labelSettings({copies:4}).copiesPerEnd,2);
+});
+
+test('internal ODF patches and missing ports are omitted while rack trunks remain',()=>{
+  const bay={frame:{rack:{style:'odf'}}},rack={frame:{rack:{style:'two-post'}}};
+  const eligible=(a,b)=>labelEligible({ports:[a,b],cable:{}});
+  assert.equal(eligible(bay,bay),false);
+  assert.equal(eligible(bay,rack),true);
+  assert.equal(eligible(rack,rack),true);
+  assert.equal(eligible(null,rack),false);
+  assert.equal(labelEligible({ports:[rack,rack]}),false);
+});
+
+test('holder designs match the actual jacket count, diameter and length',()=>{
+  const fibre={type:'fibre',diameter:2,mode:'simplex'};
+  assert.equal(cableHolder(fibre,30).project,'simple-cable-label-genki');
+  fibre.mode='duplex';
+  assert.equal(cableHolder(fibre,30).project,'lc-duplex-cable-label-2mm');
+  assert.equal(cableHolder(fibre,35).project,undefined);
+  fibre.diameter=3.2;
+  assert.equal(cableHolder(fibre,30).size,'Duplex · 2 × 3.2 mm');
+  assert.equal(cableHolder(fibre,30).project,undefined);
+  assert.equal(cableHolder({type:'power',diameter:10},30).size,'Round · Ø 10 mm');
+});
+
+test('offsets adapt to short leads, validating both holders and explicit distances',()=>{
+  assert.deepEqual(placement(250),{holderLength:30,offsetA:95,offsetB:95});
+  assert.equal(placement(250,{offsetA:120}).offsetB,70);
+  assert.equal(placementFits(159),false);
+  assert.equal(placementFits(160),true);
+  assert.equal(readPrintLabel({lineA:'  '},1000),undefined);
+  for (const value of [{offsetA:49},{offsetB:301},{holderLength:0},{lineA:'A\nB'},{offsetA:120,offsetB:71}])
+    assert.throws(()=>readPrintLabel(value,250));
+});
+
+test('cable label properties survive rack and inter-rack validation',()=>{
+  const printLabel={lineB:'MANAGEMENT',offsetA:125,offsetB:90,holderLength:40};
+  const cable={type:'ethernet',diameter:6,length:500,jacket:'#112233',printLabel,
+    ends:['a','b'].map(device=>({device,bank:'RJ45',port:1}))};
+  assert.deepEqual(readCables([cable])[0].printLabel,printLabel);
+  cable.ends.forEach(e=>e.rack=e.device);
+  assert.deepEqual(readCables([cable],id=>id)[0].printLabel,printLabel);
+  assert.throws(()=>readCables([{...cable,length:200}],id=>id));
 });

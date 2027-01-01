@@ -1,3 +1,4 @@
+import {labelEligible} from '../core/label-settings.js';
 import {incomingService,servedStreets,servicePort} from '../core/fibre-map.js';
 import {trayFibreNumber} from '../core/cassettes.js';
 import {linkedIds} from '../core/room.js';
@@ -66,7 +67,7 @@ function jacketInfo(cable) {
 
 // Keep the selection inside the viewport, including full screen and mobile.
 // All labels originate in project data, so insert them as text only.
-export function cableInspector(workspace,highlight,edit) {
+export function cableInspector(workspace,highlight,edit,openLabels) {
   let selected;
   const panel=document.createElement('div');
   panel.className='trace';
@@ -131,6 +132,11 @@ export function cableInspector(workspace,highlight,edit) {
     if (link.error || link.spare<0) meta.className='short';
     if (link.cable) panel.append(jacketInfo(link.cable));
     panel.append(meta);
+    if (openLabels && labelEligible(link)) {
+      const labels=button('Cable labels',()=>openLabels([link]));
+      labels.className='link';
+      panel.append(labels);
+    }
     if (link.room && !link.error) {
       const via=document.createElement('small');
       via.textContent=link.room.name+' · '+link.via;
