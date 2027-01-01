@@ -200,6 +200,8 @@ function validDemo(mixed $demo): bool {
             if (!is_array($v) || count($v)!==3) return false;
             foreach ($v as $n) if (!$number($n) || abs($n)>=1e7) return false;
         }
+        if (property_exists($shot,'dark') && !is_bool($shot->dark)) return false;
+        if (property_exists($shot,'trace') && !isGuid($shot->trace)) return false;
         $marks=$shot->highlights ?? [];
         if (!is_array($marks) || count($marks)>4) return false;
         foreach ($marks as $mark) {

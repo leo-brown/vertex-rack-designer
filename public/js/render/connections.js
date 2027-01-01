@@ -600,6 +600,11 @@ function clearTrace({userData:data}) {
   data.highlighted.length=0;
 }
 
+export function pulseTrace(trace,elapsedMs) {
+  const phase=elapsedMs*2*Math.PI/pulseMs;
+  trace.color.lerpColors(pink,lightPink,(1-Math.cos(phase))/2);
+}
+
 // One shared unlit finish pulses from the selected patch to the street.
 // Geometry, socket traversal and pick data are independent of the timer.
 export function highlightCable(group,link,render,canvas) {
@@ -643,8 +648,7 @@ export function highlightCable(group,link,render,canvas) {
       trace.color.copy(pink);
     } else {
       if (document.hidden || !canvas.clientWidth || !group.visible || !highlighted.some(visible)) return;
-      const phase=(performance.now()-start)*2*Math.PI/pulseMs;
-      trace.color.lerpColors(pink,lightPink,(1-Math.cos(phase))/2);
+      pulseTrace(trace,performance.now()-start);
     }
     render();
   },66);

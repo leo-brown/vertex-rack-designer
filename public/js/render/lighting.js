@@ -34,9 +34,15 @@ export function lightScene(scene,kind) {
 // The gallery uses the same rig without subscribing its short-lived previews.
 export function viewLighting(scene,kind,render,update) {
   const change=lightScene(scene,kind);
-  watchToggle('lights',on=>{
-    change(!on);
-    update(!on);
+  let preferred,override;
+  function apply() {
+    const dark=override??preferred;
+    if (scene.userData.dark===dark) return;
+    change(dark);
+    update(dark);
     render();
-  });
+  }
+  watchToggle('lights',on=>{preferred=!on;apply();});
+  // A demo has its own scene. Never change the room's saved preference.
+  return dark=>{override=dark;apply();};
 }

@@ -93,7 +93,9 @@ Open **Demos** in the room sidebar to **Play** or **Edit** a saved demo. Play sh
 
 In **3D** or **Aisle**, choose **Create demo** to capture the opening camera position. The editor shows the 16:9 frame viewers will see. Drag to orbit, right-drag to pan and scroll to zoom. Use **+ Capture view** for each destination. Select a shot to change its caption, sound or timing, or choose **Replace view** to adjust the framing.
 
-Open **Cable highlights** to trace up to four connections on a shot. Choose the end to label and edit its text. Leave the text blank for a line alone. Highlight the same cable on consecutive shots to keep the trace visible during the pan.
+Use **Lights off for this shot** to dim the demo scene on arrival. In **Cable highlights**, choose an **End-to-end fibre trace** to pulse the connected path through the patch panel, ODF and street cable. Select the same fibre on successive shots to keep following it. The demo leaves your room lighting preference alone.
+
+Use **Cable highlights** to trace up to four connections on a shot. Choose the end to label and edit its text. Leave the text blank for a line alone. Highlight the same cable on consecutive shots to keep the trace visible during the pan.
 
 For a reveal at 8 seconds, set **Arrive at** to 8 and **Pan for** to 1. The camera holds until 7 seconds, then eases into position. A pan of 0 makes a cut. **Voiceover** accepts an audio file or a microphone recording up to 4 MB. Narration starts at the beginning and extends the final hold if needed. Demos support up to 120 shots and 10 minutes.
 

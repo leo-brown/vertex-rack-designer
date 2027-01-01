@@ -51,6 +51,21 @@ test('Only shared traces persist during a pan, with endpoint text on arrival',()
   assert.throws(()=>checkDemo(demo));
 });
 
+test('a fibre trace and lighting follow shot arrivals when panning and seeking back',()=>{
+  const demo=tour();
+  Object.assign(demo.shots[0],{dark:true,trace:'pon'});
+  demo.shots[1].dark=false;
+  const {shots}=checkDemo(demo);
+  for (const t of [0,3,3.99,4,5,2.5]) {
+    const frame=sample(shots,t);
+    assert.equal(frame.dark,t<4);
+    assert.equal(frame.trace,t<4?'pon':undefined);
+  }
+  for (const field of [{trace:1},{trace:''},{trace:'a'.repeat(1025)},{dark:'true'}]) {
+    assert.throws(()=>checkDemo({...demo,shots:[{...shots[0],...field}]}));
+  }
+});
+
 test('the room demo list ignores slow responses and does not load drafts to list titles',async()=>{
   const calls=[],lists=[];
   const server=data=>new Promise(resolve=>calls.push({data,resolve}));

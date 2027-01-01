@@ -50,10 +50,13 @@ const template=`
         <label>Pan for (s)<input type="number" step=".1" min="0" max="600" id="film-pan"></label>
       </div>
       <label>Caption<input id="film-text" maxlength="100" placeholder="Optional on-screen text"></label>
+      <label class="switch"><input type="checkbox" id="film-dark"> Lights off for this shot</label>
       <label class="switch"><input type="checkbox" id="film-sound"> Reveal sound on arrival</label>
       <div class="film-row"><button id="film-replace">Replace view</button><button id="film-remove" class="danger">Remove shot</button></div>
       <label class="film-row">Final hold (s)<input id="film-hold" min=".1" max="600" step=".1" type="number"></label>
       <details id="film-traces"><summary>Cable highlights <span id="film-count"></span></summary>
+        <label>End-to-end fibre trace<select id="film-trace"></select></label>
+        <p>Trace a connected fibre through its splices. Keep it selected across shots to follow the pulse.</p>
         <p>Choose up to four cables. Pick an end for its label, or leave the label blank to trace just the route.</p>
         <div id="film-marks"></div>
         <select aria-label="Highlight a cable" id="film-cable"></select>
@@ -237,6 +240,10 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
   // Keep annotations on the shot, independent of editable cable properties.
   const routes=new Map(links.filter(l=>l.points).map(l=>[cableId(l),l]));
   const picker=$('film-cable');
+  const trace=$('film-trace');
+  trace.replaceChildren(new Option('No fibre trace',''));
+  for (const [id,link] of routes) if (link.cable.type==='fibre')
+    trace.add(new Option(link.ports.map(endName).join(' ↔ '),id));
   transport.bind(links);
   function marks() {
     const items=current().highlights??[];
@@ -289,6 +296,9 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
     $('film-pan').value=s.pan;
     $('film-text').value=s.caption;
     $('film-sound').checked=s.sound;
+    $('film-dark').checked=!!s.dark;
+    trace.value=s.trace??'';
+    if (s.trace && !trace.value) trace.add(new Option('Cable missing',s.trace,false,true));
     $('film-hold').value=demo.hold;
     for (const key of ['at','pan','sound','remove']) $('film-'+key).disabled=!i;
     jump(s.at);
@@ -350,7 +360,7 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
   });
   $('film-share').onclick=task(async()=>{
     if (!confirm('Publish this demo? Anyone with the link can access the narration and a snapshot of this room, its racks and cables.')) return;
-    if (demo.shots.some(s=>s.highlights?.some(h=>!routes.has(h.id))))
+    if (demo.shots.some(s=>(s.trace && !routes.has(s.trace)) || s.highlights?.some(h=>!routes.has(h.id))))
       throw Error('A highlighted cable is missing. Choose another cable or remove that highlight before publishing.');
     await save();
     Object.assign(meta,await ask('demoPublish'));
@@ -385,6 +395,12 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
   $('film-replace').onclick=()=>{Object.assign(current(),view.pose());changed();choose(chosen);message('View replaced.');};
   $('film-remove').onclick=()=>{demo.shots.splice(chosen,1);changed();choose(chosen-1);};
   $('film-text').oninput=e=>{current().caption=e.target.value;changed();transport.write(current());rows();};
+  $('film-dark').onchange=e=>{current().dark=e.target.checked;changed();transport.write(current());};
+  trace.onchange=()=>{
+    if (trace.value) current().trace=trace.value;
+    else delete current().trace;
+    changed();transport.write(current());
+  };
   $('film-sound').onchange=e=>{current().sound=e.target.checked;changed();};
   for (const field of ['at','pan','hold']) $('film-'+field).onchange=e=>{
     const object=field==='hold'?demo:current(),before=object[field];

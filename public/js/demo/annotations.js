@@ -1,3 +1,4 @@
+import {connectionPorts} from '../core/ports.js';
 import {Vector3} from '../../vendor/three.module.js';
 
 // Standalone layouts may predate a server identity. Use both physical ends
@@ -7,11 +8,28 @@ export const endName=p=>p.title || [p.rackName,p.device,p.label].filter(Boolean)
 const colours=['#31ebff','#ff81c6','#9aff77','#ffb546'];
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 
+// Dashes bridge the known faces of a splice. They show continuity
+// without implying that the hidden fibre runs straight through a tray.
+function traceSplices(link) {
+  const spans=[];
+  for (const {index,trunk,other,socket,patch} of link?.splices??[]) {
+    const near=trunk.ports.find(p=>p!==other);
+    spans.push([near.point,link.ports[index].point]);
+    if (!patch) continue;
+    if (socket) spans.push([other.point,socket.point]);
+    const {frame,item,end,point,boot}=patch.incoming;
+    const inlet=connectionPorts({...frame.rack,items:[item]}).find(p=>
+      p.end.bank==='trunk' && p.end.port===Math.ceil(end.port/24));
+    if (inlet) spans.push([frame.world(inlet.point),point,boot]);
+  }
+  return spans;
+}
+
 // Draw over the rendered scene, including the path hidden inside a runway.
 // The same 720p canvas feeds the editor, guest player and video encoder.
 export function annotations(canvas,view) {
   const ctx=canvas.getContext('2d'),point=new Vector3();
-  let routes,frame;
+  let routes,frame,traceColour,traced,spans=[];
   function draw(camera) {
     ctx.clearRect(0,0,1280,720);
     if (!frame) return;
@@ -22,11 +40,27 @@ export function annotations(canvas,view) {
       return [640*(1+point.x),360*(1-point.y)];
     }
     ctx.lineCap=ctx.lineJoin='round';
+    if (spans.length) {
+      ctx.setLineDash([6,8]);
+      ctx.lineWidth=3;
+      ctx.strokeStyle=traceColour;
+      ctx.beginPath();
+      for (const [a,b,boot] of spans) {
+        const from=project(a),to=project(b);
+        if (!from || !to) continue;
+        ctx.moveTo(...from);
+        ctx.lineTo(...to);
+        const tip=boot && project(boot);
+        if (tip) ctx.lineTo(...tip);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     ctx.font='600 21px system-ui';
     for (const [i,mark] of (frame.highlights??[]).entries()) {
       const link=routes?.get(mark.id);
       if (!link?.points) continue;
-      const colour=colours[i];
+      const colour=traceColour??colours[i];
       // Separate coincident runs by a few screen pixels but meet the
       // actual connectors at both ends.
       const lane=(i-(frame.highlights.length-1)/2)*6;
@@ -83,7 +117,20 @@ export function annotations(canvas,view) {
     ctx.fillText(frame.caption,640,663,width-44);
   }
   return {
-    bind(links) { routes=new Map(links.map(link=>[cableId(link),link])); },
-    write(next) { frame=next;view.overlay(draw); }
+    bind(links) {
+      routes=new Map(links.map(link=>[cableId(link),link]));
+      traced=frame=undefined;
+      spans=[];
+    },
+    write(next,time=next.at) {
+      frame=next;
+      const link=routes?.get(next.trace);
+      if (link!==traced) {
+        traced=link;
+        spans=traceSplices(link);
+      }
+      traceColour=view.shotEffects(next.dark,link,time);
+      view.overlay(draw);
+    }
   };
 }

@@ -401,6 +401,32 @@ test('jacket picking matches the full triangle test across bends and rack transf
   disposeCables(group);
 });
 
+test('OLT uplinks prefer the right open manager without changing the switch end',()=>{
+  const {room,racks,cable}=sample();
+  const rack=racks.get('alpha');
+  rack.items[0].type='olt';
+  const ends=cable.ends.map((e,i)=>({...e,port:1,bank:i?'SFP28':'SFP+',termination:'LC/UPC'}));
+  Object.assign(cable,{type:'fibre',mode:'duplex',diameter:3.2,jacket:'#ffd324',ends});
+  const left={manager:true,x:680,z:600,width:120,height:2134,depth:300,turn:0};
+  const right={...left,x:1400,width:200};
+  room.places.push(left,right);
+  room.runway.crossDrops=[740,1500,3500];
+  for (const type of ['olt','olt4']) {
+    rack.items[0].type=type;
+    for (const order of [ends,[...ends].reverse()]) {
+      cable.ends=order;
+      const [link]=roomRoutes(room,racks);
+      assert.ok(link.points.some(([x,y])=>x===1500 && y===2300));
+      assert.ok(link.points.some(([x,y])=>x===3500 && y===2300));
+      assert.equal(link.ports.find(p=>p.end.rack==='beta').managerSide,undefined);
+    }
+  }
+  room.places.pop();
+  const [fallback]=roomRoutes(room,racks);
+  assert.ok(fallback.points.some(([x,y])=>x===740 && y===2300));
+  assert.equal(cable.managerSide,undefined);
+});
+
 test('a waterfall directly above a manager takes priority over a shorter diagonal',()=>{
   const {room,racks,cable}=sample();
   room.places.push({manager:true,x:1400,z:600,width:200,height:2134,depth:300,turn:0});

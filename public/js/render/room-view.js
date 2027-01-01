@@ -9,7 +9,7 @@ import {trayAt} from './tray-picking.js';
 import {portPicking} from './port-picking.js';
 import {callouts,labelAnchors} from './callouts.js';
 import {sceneDetail,intersecting} from './detail.js';
-import {filterCables,lightCables,cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
+import {filterCables,lightCables,cableMeshes,disposeCables,highlightCable,pulseTrace,pickCable,tagBatteryLead} from './connections.js';
 import {fibreRunway,disposeRunway,streetIntake} from './runway.js';
 import {contactShadows} from './shadows.js';
 import {scheduleRender,tuneNavigation,focusZoom} from './graphics.js';
@@ -130,7 +130,9 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   const root=new T.Group(),unit=new T.BoxGeometry();
   scene.add(root);
   let room,runway,groups=[],targets=[],tags=[],cleanup=[],mode='orbit';
-  viewLighting(scene,'room',render,dark=>{
+  let traced;
+  const motion=filming && window.matchMedia('(prefers-reduced-motion: reduce)');
+  const lighting=viewLighting(scene,'room',render,dark=>{
     lightCables(cables,dark);
     surfaces.lighting(dark);
     if (filming) scene.background=dark?new T.Color(0x080e1c):null;
@@ -165,6 +167,8 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     anchors=[];
     labels(anchors,false);
     cables=null;
+    traced=undefined;
+    if (filming) lighting(undefined);
     runway=null;
     room=null;
     drawScene=null;
@@ -421,6 +425,25 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     // Render and copy synchronously while WebGL's drawing buffer is valid.
     // The timeline owns the camera during playback, never camera memory.
     overlay(draw) { overlay=draw;if (!playing) render(); },
+    // Reuse the interactive splice walk once per route. The player
+    // supplies the clock, so a paused film never leaves a timer running.
+    shotEffects(dark,link,time) {
+      lighting(dark);
+      if (link!==traced) {
+        highlightCable(cables,link);
+        traced=link;
+      }
+      if (!traced) return;
+      // Keep a thin sleeve legible through the other tubes and the
+      // closed runway. Only the film's own trace uses this overlay.
+      const {trace}=cables.userData;
+      if (!trace.transparent) {
+        trace.transparent=true;
+        trace.depthTest=trace.depthWrite=false;
+      }
+      pulseTrace(trace,motion.matches?0:time*1000);
+      return '#'+trace.color.getHexString();
+    },
     film(active) {
       playing=active;
       orbit.enabled=!active;

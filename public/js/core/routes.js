@@ -1,7 +1,7 @@
 import {trayFibreNumber} from './cassettes.js';
 import {fibre,lcHalfPitch,cableSpec,portKey,socketKeys,socketNumbers,isDac,dacExit} from './cables.js';
 import {connectionPorts,supplyPorts,supplyId,forMode,withModule} from './ports.js';
-import {frameById,managerFor} from './catalog.js';
+import {deviceFor,frameById,managerFor} from './catalog.js';
 import {chassis,postOffset,centreY,mountZ,facing,sideOf} from './mounting.js';
 import {pitch,baseHeight,frameHeight,displayName} from './rack.js';
 import {outletRadius,profile,radius} from './runway.js';
@@ -78,11 +78,20 @@ function runwayPath(r) {
 function assignGuides(cables,lookup) {
   const bays=new Map(),feeds=new Map();
   for (const cable of cables) {
-    if (cable.type!=='bundle' && cable.type!=='aoc') continue;
+    if (!['bundle','aoc','fibre'].includes(cable.type)) continue;
     for (const end of cable.ends) {
       const {port,frame}=lookup.get(portKey(end))??{};
-      if (cable.managerSide && port && (cable.type==='aoc' || port.role==='modular')) {
-        const key=end.rack+'/'+cable.managerSide;
+      // OLT uplinks leave beside the SFP cages. Prefer the right-hand
+      // open manager on this end only, leaving the switch drop automatic.
+      if (cable.type==='fibre') {
+        if (end.bank!=='SFP+' || !port?.item || port.sign<0 ||
+            !deviceFor(port.item).geometry.ports?.some(bank=>bank.interface==='PON') ||
+            !frame.channels?.some(m=>m.x>0 && !m.covered)) continue;
+        port.managerSide='right';
+      }
+      const side=port?.managerSide ?? cable.managerSide;
+      if (side && port && (cable.type!=='bundle' || port.role==='modular')) {
+        const key=end.rack+'/'+side;
         if (!feeds.has(key)) feeds.set(key,[]);
         feeds.get(key).push(port);
       }
@@ -95,7 +104,13 @@ function assignGuides(cables,lookup) {
   // with the same module number on different chassis.
   for (const group of feeds.values()) {
     group.sort((a,b)=>a.point[1]-b.point[1] || a.point[0]-b.point[0]);
-    group.forEach((p,i)=>{p.track=(i-(group.length-1)/2)/Math.max(1,group.length-1);});
+    group.forEach((p,i)=>{
+      // Spread paired uplinks over several depths so the two jackets
+      // do not merge into a single ribbon at the manager entrance.
+      const lanes=p.managerSide?Math.min(6,group.length):group.length;
+      p.track=(i%lanes-(lanes-1)/2)/Math.max(1,lanes-1);
+      if (p.managerSide) p.trackDepth=Math.floor(i/lanes)*8;
+    });
   }
   for (const [frame,rows] of bays) {
     const g=frame.model.bundleGuide;
@@ -188,7 +203,7 @@ function managedRise(port,mouth) {
   const spread=port.track!=null && (!rear || m.covered)
     ? port.track*usable : rear?((port.end.port-1)%6-2.5)*6:0;
   const x=m.x-column+spread,front=m.z+m.depth/2-42;
-  const lane=front-(port.end.port%3)*8;
+  const lane=front-(port.trackDepth??(port.end.port%3)*8);
   const top=m.height-frame.base-65;
   const parts=[];
   if (rear && m.covered) {

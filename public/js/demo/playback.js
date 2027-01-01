@@ -109,10 +109,12 @@ export function player(view,caption,update,failed) {
   let current;
   function seek(demo,time,copy) {
     const frame=sample(demo.shots,time);
-    // A stationary shot needs no more WebGL submissions during preview.
-    if (current && !copy && frame===current.frame) return;
-    if (current) current.frame=frame;
-    write(frame);
+    // Hold still shots cheaply, but keep a traced fibre pulsing on the
+    // audio clock. Seeking and replay must land on the same pulse phase.
+    if (current && !copy && frame===current.frame &&
+        (!frame.trace || time-current.painted<1/15)) return;
+    if (current) {current.painted=time;current.frame=frame;}
+    write(frame,time);
     view.showPose(frame,copy);
   }
   function stop(save=false) {

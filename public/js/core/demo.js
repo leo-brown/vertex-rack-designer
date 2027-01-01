@@ -8,10 +8,13 @@ export function checkDemo(demo) {
   if (typeof demo?.title!=='string' || !demo.title.trim() || demo.title.length>100) throw Error('Enter a demo title.');
   if (!Array.isArray(demo.shots) || !demo.shots.length || demo.shots.length>120)
     throw Error('Use between 1 and 120 camera shots.');
-  demo.shots.forEach(({position,target,caption,sound,at,pan,highlights=[]},i)=>{
+  demo.shots.forEach(({position,target,caption,sound,at,pan,dark,trace,highlights=[]},i)=>{
     if (!vector(position) || !vector(target) || Math.hypot(...position.map((p,j)=>p-target[j]))<1 ||
         typeof caption!=='string' || caption.length>100 || typeof sound!=='boolean')
       throw Error('Invalid camera shot.');
+    if (dark!==undefined && typeof dark!=='boolean') throw Error('Invalid shot lighting.');
+    if (trace!==undefined && (typeof trace!=='string' || !trace || trace.length>1024))
+      throw Error('Invalid fibre trace.');
     if (!Array.isArray(highlights) || highlights.length>4 || highlights.some(mark=>
       typeof mark?.id!=='string' || !mark.id || mark.id.length>1024 || ![0,1].includes(mark.end) ||
       typeof mark.label!=='string' || mark.label.length>80)) throw Error('Invalid cable highlight.');
@@ -48,5 +51,7 @@ export function sample(shots,time) {
   const pitch=mix(el,el2),radius=mix(r,r2),flat=radius*Math.cos(pitch);
   return {target,position:[target[0]+flat*Math.sin(angle),target[1]+radius*Math.sin(pitch),
     target[2]+flat*Math.cos(angle)],caption:'',
+    // Lighting and the physical trace change on arrival, including cuts.
+    dark:a.dark,trace:a.trace,
     highlights:a.highlights?.filter(m=>b.highlights?.some(n=>m.id===n.id)).map(m=>({...m,label:''}))};
 }
