@@ -32,10 +32,11 @@ function reveal(ctx,bus,at,span) {
   }
 }
 
-// Embedded audio is never inserted into markup or fetched as an external URL.
-async function decode(ctx,base64,name='voiceover') {
-  const bytes=Uint8Array.fromBase64?Uint8Array.fromBase64(base64):Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
-  try { return await ctx.decodeAudioData(bytes.buffer); }
+// decodeAudioData detaches its input, so give it a copy of cached bytes.
+async function decode(ctx,track,name='voiceover') {
+  const bytes=typeof track==='function' ? (await track()).slice(0) :
+    (Uint8Array.fromBase64?Uint8Array.fromBase64(track):Uint8Array.from(atob(track),c=>c.charCodeAt(0))).buffer;
+  try { return await ctx.decodeAudioData(bytes); }
   catch { throw Error('Cannot play this '+name+'. Try an MP3 or WAV file.'); }
 }
 
@@ -104,8 +105,26 @@ function recording(ctx,bus,caption,title,failed) {
 
 // Seek, preview and export all sample the same absolute timeline. A slow
 // frame skips ahead to the audio clock instead of accumulating drift.
-export function player(view,caption,update,failed) {
-  const {write,bind}=annotations(caption,view);
+export function player(view,caption,update,message) {
+  const overlay=annotations(caption,view);
+  // Resuming playback should only need a new clock. Release the larger
+  // PCM buffers when the scene closes or a different track replaces them.
+  const decoded=new Map();
+  function bind(links) {
+    decoded.clear();
+    overlay.bind(links);
+  }
+  function buffer(ctx,track,name) {
+    if (!track) {decoded.delete(name);return null;}
+    const cached=decoded.get(name);
+    if (cached?.track===track) return cached.audio;
+    const audio=decode(ctx,track,name).catch(error=>{
+      if (decoded.get(name)?.audio===audio) decoded.delete(name);
+      throw error;
+    });
+    decoded.set(name,{track,audio});
+    return audio;
+  }
   let current;
   function seek(demo,time,copy) {
     const frame=sample(demo.shots,time);
@@ -114,7 +133,7 @@ export function player(view,caption,update,failed) {
     if (current && !copy && frame===current.frame &&
         (!frame.trace || time-current.painted<1/15)) return;
     if (current) {current.painted=time;current.frame=frame;}
-    write(frame,time);
+    overlay.write(frame,time);
     view.showPose(frame,copy);
   }
   function stop(save=false) {
@@ -135,18 +154,22 @@ export function player(view,caption,update,failed) {
     view.film(true);
     update(from,true,exporting);
     try {
-      await ctx.resume();
+      const ready=ctx.resume();
+      const musicTrack=demo.backingDb> -60 && demo.backing;
+      if (demo.voice || musicTrack) message('Preparing audio…');
+      // Show the opening frame while the audio is in flight. This also
+      // warms the renderer before the first beat starts the shared clock.
+      const audio=Promise.all([buffer(ctx,demo.voice,'voiceover'),buffer(ctx,musicTrack,'backing track'),ready]);
+      seek(demo,from);
       // Decode before starting the shared clock. Music follows the camera
       // timeline without extending the final hold or changing voice levels.
-      const [voice,music]=await Promise.all([
-        demo.voice && decode(ctx,demo.voice),
-        demo.backing && demo.backingDb> -60 && decode(ctx,demo.backing,'backing track')
-      ]);
+      const [voice,music]=await audio;
       if (current!==session) return;
+      message(exporting?'Recording in real time. Keep this tab visible.':'');
       const bus=ctx.createGain();
       bus.gain.value=.85;
       bus.connect(ctx.destination);
-      if (exporting) session.video=recording(ctx,bus,caption,demo.title,message=>{stop();failed(message);});
+      if (exporting) session.video=recording(ctx,bus,caption,demo.title,error=>{stop();message(error);});
       const start=ctx.currentTime+.06,end=duration(demo);
       function track(buffer,output) {
         if (!buffer || from>=buffer.duration) return;
@@ -181,8 +204,8 @@ export function player(view,caption,update,failed) {
       }
       tick();
     } catch (error) {
-      if (current===session) { stop();failed(error.message); }
+      if (current===session) { stop();message(error.message); }
     }
   }
-  return {play,seek,stop,write,bind,get active(){return !!current;}};
+  return {play,seek,stop,write:overlay.write,bind,get active(){return !!current;}};
 }

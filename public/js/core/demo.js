@@ -11,6 +11,11 @@ export const allLayers=Object.keys(demoLayers);
 export const duration=demo=>Math.max(demo.shots.at(-1).at+demo.hold,demo.voice?demo.seconds:0);
 export const shot=(camera,at)=>({...camera,at,pan:at?1.2:0,caption:'',sound:at>0});
 
+// Private drafts resolve tracks on demand. Local and published demos
+// still embed their original base64 recordings.
+const validTrack=track=>typeof track==='function' ||
+  (typeof track==='string' && track.length>0 && track.length<=5592408);
+
 export function checkDemo(demo) {
   const vector=v=>Array.isArray(v) && v.length===3 && v.every(n=>Number.isFinite(n) && Math.abs(n)<1e7);
   if (typeof demo?.title!=='string' || !demo.title.trim() || demo.title.length>100) throw Error('Enter a demo title.');
@@ -36,10 +41,10 @@ export function checkDemo(demo) {
   });
   if (!Number.isFinite(demo.hold) || demo.hold<.1 || duration(demo)>600)
     throw Error('Hold the last shot for at least 0.1 s. Maximum demo length is 10 minutes.');
-  if (demo.voice!=null && (typeof demo.voice!=='string' || !Number.isFinite(demo.seconds) ||
-      demo.seconds<=0 || demo.seconds>600 || demo.voice.length>5592408))
+  if (demo.voice!=null && (!validTrack(demo.voice) || !Number.isFinite(demo.seconds) ||
+      demo.seconds<=0 || demo.seconds>600))
     throw Error('Invalid voiceover.');
-  if (demo.backing!=null && (typeof demo.backing!=='string' || !demo.backing || demo.backing.length>5592408 ||
+  if (demo.backing!=null && (!validTrack(demo.backing) ||
       !Number.isFinite(demo.backingDb) || demo.backingDb>0 || demo.backingDb< -60))
     throw Error('Invalid backing track.');
   return demo;

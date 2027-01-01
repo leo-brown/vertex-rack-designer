@@ -262,16 +262,23 @@ function editDemo(PDO $db, object $data): array {
     $id=$data->id ?? null;
     $version=$data->version ?? null;
     if ($action==='demoSave') {
-        // Reuse audio only from this exact private version. This keeps
-        // replacement voiceovers within the existing request size limit.
-        if (($data->keepBacking ?? false)===true) {
+        // Timeline edits only send changed audio. Restore retained tracks
+        // from the exact revision, never from another room or a newer cut.
+        $keep=[];
+        if (($data->keepBacking ?? false)===true) $keep[]='backing';
+        if (($data->keepVoice ?? false)===true) $keep[]='voice';
+        if ($keep) {
             if (!isGuid($id) || !is_int($version) || !is_object($data->demo ?? null)) return [400];
             $original=query($db,'SELECT draft FROM demos WHERE guid=? AND room=? AND version=?',
                 [$id,$room,$version])->fetchColumn();
             if (!$original) return [409];
-            $data->demo->backing=json_decode($original,false,64,JSON_THROW_ON_ERROR)->backing ?? null;
+            $saved=json_decode($original,false,64,JSON_THROW_ON_ERROR);
             unset($original);
-            if (!$data->demo->backing) return [400];
+            foreach ($keep as $track) {
+                if (!isset($saved->$track)) return [400];
+                $data->demo->$track=$saved->$track;
+            }
+            unset($saved);
         }
         if (!validDemo($data->demo ?? null)) return [400];
         $draft=json_encode($data->demo,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES);
@@ -284,11 +291,28 @@ function editDemo(PDO $db, object $data): array {
         }
     }
     if (!isGuid($id)) return [400];
-    if ($action==='demoLoad') {
+    if ($action==='demoLoad' || $action==='demoAudio') {
         $row=query($db,'SELECT draft,version,link FROM demos WHERE guid=? AND room=?',[$id,$room])->fetch();
         if (!$row) return [404];
-        return [200,['id'=>$id,'demo'=>json_decode($row['draft'],false,64,JSON_THROW_ON_ERROR),
-            'version'=>(int)$row['version'],'link'=>$row['link']]];
+        $draft=json_decode($row['draft'],false,64,JSON_THROW_ON_ERROR);
+        unset($row['draft']);
+        // Track identifiers survive caption edits but change with the audio.
+        // They are only validators, never credentials or public links.
+        if ($action==='demoAudio') {
+            $track=$data->track ?? null;
+            if (!in_array($track,['voice','backing'],true)) return [400];
+            if (!isset($draft->$track) || ($data->digest ?? null)!==hash('sha256',$draft->$track)) return [409];
+            return [200,base64_decode($draft->$track,true)];
+        }
+        $result=['id'=>$id,'demo'=>$draft,'version'=>(int)$row['version'],'link'=>$row['link']];
+        if (($data->timelineOnly ?? false)===true) {
+            foreach (['voice','backing'] as $track) {
+                if (!isset($draft->$track)) continue;
+                $result['tracks'][$track]=hash('sha256',$draft->$track);
+                unset($draft->$track);
+            }
+        }
+        return [200,$result];
     }
     if (!is_int($version) || $version<1) return [400];
     $where=' WHERE guid=? AND room=? AND version=?';
@@ -391,6 +415,15 @@ function handleRequest(): never {
             reply(200,['revision'=>(int)query($db,'SELECT MAX(revision) FROM revisions')->fetchColumn()]);
         }
         reply(200,latest($db)+['browser'=>$browser['id']]);
+    }
+    if ($action==='demoAudio') {
+        [$status,$bytes]=editDemo($db,$data)+[1=>null];
+        if ($status!==200) reply($status);
+        header('Content-Type: application/octet-stream');
+        header('X-Content-Type-Options: nosniff');
+        header('Content-Length: '.strlen($bytes));
+        echo $bytes;
+        exit;
     }
     if (is_string($action) && str_starts_with($action,'demo')) reply(...editDemo($db,$data));
     if (in_array($action,['linkStatus','createLink','revokeLink'],true)) manageLink($db,$data);

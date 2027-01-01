@@ -53,12 +53,17 @@ function localWorkspace() {
 
 // Use the same authenticated endpoint for full documents and revision checks.
 async function api(data,revisionOnly=false) {
+  const audio=data?.action==='demoAudio';
   const response=await fetch(revisionOnly?'workspace.php?revision':'workspace.php',{
     method:data?'POST':'GET',cache:'no-store',credentials:'same-origin',
     headers:{'X-Vertex-Workspace':'1','Content-Type':'application/json'},
-    body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(15000)
+    body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(audio?60000:15000)
   });
   if (!response.ok) throw Object.assign(Error('Server request failed.'),{status:response.status});
+  if (audio) {
+    if (response.headers.get('Content-Type')!=='application/octet-stream') throw Error('Audio unavailable.');
+    return response.arrayBuffer();
+  }
   return response.json();
 }
 

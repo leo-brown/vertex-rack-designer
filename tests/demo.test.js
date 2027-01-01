@@ -137,3 +137,54 @@ test('backing is independent of narration and cannot extend the camera timeline'
   for (const backing of [5,'','a'.repeat(5592409)])
     assert.throws(()=>checkDemo({...demo,backing}),/backing/);
 });
+
+test('private timelines defer audio, share downloads and retain only unmodified tracks',async()=>{
+  const requests=[];
+  let digest='v1';
+  const send=async data=>{
+    requests.push(data);
+    if (data.action==='demoLoad') return {id:data.id,version:1,tracks:{voice:digest,backing:'b1'},
+      demo:{...tour(),seconds:10,backingDb:-25}};
+    if (data.action==='demoAudio') return new ArrayBuffer(4);
+  };
+  const load=demoLibrary(send,0,{guid:'room'},()=>{});
+  const open=async()=>(await load({action:'demoLoad',id:'draft'})).demo;
+  const demo=checkDemo(await open());
+  assert.equal(duration(demo),10);
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].timelineOnly,true);
+  const save=()=>load({action:'demoSave',demo,id:'draft',version:1});
+  await save();
+  assert.equal(requests.at(-1).keepVoice,true);
+  assert.equal(requests.at(-1).keepBacking,true);
+  assert.equal(requests.at(-1).demo.voice,undefined);
+  assert.equal(requests.at(-1).demo.backing,undefined);
+  const [a,b]=await Promise.all([demo.voice(),demo.voice()]);
+  assert.equal(a,b);
+  assert.equal(await (await open()).voice(),a);
+  assert.deepEqual(requests.filter(r=>r.action==='demoAudio'),[
+    {action:'demoAudio',id:'draft',room:'room',track:'voice',digest:'v1'}
+  ]);
+  digest='v2';
+  assert.notEqual(await (await open()).voice(),a);
+  demo.voice='YQ==';
+  await save();
+  assert.equal(requests.at(-1).keepVoice,undefined);
+  assert.equal(requests.at(-1).demo.voice,'YQ==');
+  delete demo.voice;
+  await save();
+  assert.equal(requests.at(-1).keepVoice,undefined);
+  assert.equal(requests.at(-1).demo.voice,undefined);
+});
+
+test('a failed audio request can be retried without reloading the timeline',async()=>{
+  let attempts=0;
+  const request=demoLibrary(async data=>{
+    if (data.action==='demoLoad') return {demo:tour(),tracks:{voice:'v1'}};
+    if (++attempts===1) throw Object.assign(Error('Conflict'),{status:409});
+    return new ArrayBuffer(8);
+  },0,{guid:'room'},()=>{});
+  const {demo}=await request({action:'demoLoad',id:'demo'});
+  await assert.rejects(demo.voice(),/audio changed/);
+  assert.equal((await demo.voice()).byteLength,8);
+});

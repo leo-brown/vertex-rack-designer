@@ -108,12 +108,15 @@ function surface(guest) {
   const seek=$('film-seek'),play=$('film-play'),screen=root.querySelector('.screen');
   const panel=root.querySelector('.film-panel');
   let demo,exporting=false,resume=false;
+  const clockLabel=$('film-clock');
   // Disable changes to the timeline during playback and real-time recording.
   function update(time,active=false,saving=false) {
     if (time!==null) {
-      seek.max=duration(demo);
+      const end=duration(demo);
+      if (Number(seek.max)!==end) seek.max=end;
       seek.value=time;
-      $('film-clock').textContent=clock(time)+' / '+clock(duration(demo));
+      const text=clock(time)+' / '+clock(end);
+      if (text!==clockLabel.textContent) clockLabel.textContent=text;
     }
     if (active===root.classList.contains('running')) return;
     exporting=saving;
@@ -122,8 +125,7 @@ function surface(guest) {
     seek.disabled=saving;
     if (!root.classList.contains('cinema'))
       for (const el of root.querySelectorAll('.film-panel,.film-heading,.film-edit')) el.inert=active;
-    if (saving) message('Recording in real time. Keep this tab visible.');
-    else if (!active) message('');
+    if (!active) message('');
   }
   const transport=player(view,$('film-caption'),update,message);
   function jump(seconds,scrub=false) {
@@ -153,7 +155,7 @@ function surface(guest) {
     }
   });
   studio={root,view,panel,message,jump,transport,update,fullscreen,start,
-    load(next) {demo=checkDemo(next);jump(0);}
+    load(next) {demo=checkDemo(next);resume=false;}
   };
   return studio;
 }
@@ -175,6 +177,7 @@ export async function openDemo() {
     ui.transport.bind(links);
     ui.view.draw(rooms[0],map,-1,true,false,true,links);
     ui.load(demo);
+    ui.jump(0);
     $('film-title').textContent=document.title=demo.title;
   } catch (error) {
     const text=$('connect-message') || $('film-message');
@@ -217,6 +220,8 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
   const {root,view,panel,message,jump,transport,update}=ui;
   if (root.open) return;
   const list=$('film-list'),name=$('film-name'),shots=$('film-shots');
+  // Reused row callbacks belong to this editor session only.
+  shots.replaceChildren();
   let demo,chosen,dirty=false,busy=false,meta,recorder;
   const ask=(action,params={})=>request({...meta,action,...params});
   const current=()=>demo.shots[chosen];
@@ -243,33 +248,43 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
   }
   function rows() {
     $('film-total').textContent=clock(duration(demo));
-    shots.replaceChildren(...demo.shots.map((s,i)=>{
-      const row=button('',()=>choose(i));
-      const stamp=document.createElement('strong');
-      stamp.textContent=clock(s.at);
-      row.append(stamp,s.caption || (i?'Shot '+(i+1):'Opening view'));
-      row.setAttribute('aria-pressed',i===chosen);
-      return row;
-    }));
+    // Keep row buttons and keyboard focus stable while typing or scrubbing.
+    while (shots.children.length>demo.shots.length) shots.lastElementChild.remove();
+    demo.shots.forEach((s,i)=>{
+      let row=shots.children[i];
+      if (!row) {
+        row=button('',()=>choose(i));
+        row.replaceChildren(document.createElement('strong'),document.createTextNode(''));
+        shots.append(row);
+      }
+      const stamp=clock(s.at),text=s.caption || (i?'Shot '+(i+1):'Opening view');
+      if (row.firstChild.textContent!==stamp) row.firstChild.textContent=stamp;
+      if (row.lastChild.data!==text) row.lastChild.data=text;
+      if (row.getAttribute('aria-pressed')!==String(i===chosen)) row.setAttribute('aria-pressed',i===chosen);
+    });
   }
   // Keep annotations on the shot, independent of editable cable properties.
   const routes=new Map(links.filter(l=>l.points).map(l=>[cableId(l),l]));
   const picker=$('film-cable');
   const trace=$('film-trace');
-  trace.replaceChildren(new Option('No fibre trace',''));
-  for (const [id,link] of routes) if (link.cable.type==='fibre')
-    trace.add(new Option(link.ports.map(endName).join(' ↔ '),id));
+  // The room's routes are fixed for an editing session, even when
+  // the selected shot or one of its highlight labels changes.
+  const cables=[new Option('Highlight a cable…','')],fibres=[new Option('No fibre trace','')];
+  for (const [id,link] of routes) {
+    const text=link.ports.map(endName).join(' ↔ ');
+    const option=new Option(text,id);
+    option.title=text;
+    cables.push(option);
+    if (link.cable.type==='fibre') fibres.push(new Option(text,id));
+  }
+  picker.replaceChildren(...cables);
+  trace.replaceChildren(...fibres);
   transport.bind(links);
   function marks() {
     const items=current().highlights??[];
     $('film-count').textContent=items.length?' · '+items.length:'';
     picker.hidden=items.length>=4;
-    picker.replaceChildren(new Option('Highlight a cable…',''));
-    for (const [id,link] of routes) {
-      const option=new Option(link.ports.map(endName).join(' ↔ '),id);
-      option.title=option.text;
-      picker.add(option);
-    }
+    picker.selectedIndex=0;
     $('film-marks').replaceChildren(...items.map((item,i)=>{
       const link=routes.get(item.id);
       const box=document.createElement('div'),end=document.createElement('select');
@@ -354,10 +369,7 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
   }
   async function save() {
     if (meta.id && !dirty) return;
-    const {backing,...draft}=checkDemo(demo);
-    // Keep the saved music server-side during ordinary narration edits.
-    const retain=!!(server && meta.id && backing);
-    Object.assign(meta,await ask('demoSave',retain?{demo:draft,keepBacking:true}:{demo}));
+    Object.assign(meta,await ask('demoSave',{demo:checkDemo(demo)}));
     dirty=false;
     $('film-save').textContent='Saved';
     publication();
