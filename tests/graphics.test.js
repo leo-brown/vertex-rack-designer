@@ -269,7 +269,8 @@ test('router tape belongs to the named chassis and respects each clear faceplate
   }};
   const group=new Group();
   routerNameplate(group,{type:'router'});
-  routerNameplate(group,{type:'olt',label:'other'});
+  routerNameplate(group,{type:'olt',label:'  '});
+  routerNameplate(group,{type:'olt4'});
   assert.equal(group.children.length,0);
   for (const [type,label,left,right] of [
     ['router','border-X',27,159],['router','bng-X1',27,159],['ccr2004','mgmt-Y',45,178],
@@ -284,6 +285,14 @@ test('router tape belongs to the named chassis and respects each clear faceplate
     assert.equal(plate.material.map.image.lines.join('').replaceAll(' ',''),label.replaceAll(' ',''));
   }
   assert.equal(group.children.length,8);
+  for (const [type,x] of [['olt',-169],['olt4',-105]]) {
+    routerNameplate(group,{type,label:'OLT Y3-16'});
+    const plate=group.children.at(-1);
+    assert.equal(plate.position.x,x);
+    assert.ok(plate.position.z>.25);
+    assert.equal(plate.geometry.parameters.width,46);
+    assert.deepEqual(plate.material.map.image.lines,['OLT Y3-16']);
+  }
   assert.deepEqual(group.children[0].material.map.image.lines,['border-X']);
   let released=0;
   const first=group.children[0];

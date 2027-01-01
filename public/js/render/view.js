@@ -8,7 +8,7 @@ import {trayAt} from './tray-picking.js';
 import {portPicking} from './port-picking.js';
 import {callouts,labelAnchors} from './callouts.js';
 import {sceneDetail,intersecting} from './detail.js';
-import {filterCables,lightCables,cableMeshes,disposeCables,highlightCable,pickCable,tagBatteryLead} from './connections.js';
+import {filterCables,lightCables,cableMeshes,disposeCables,highlightCable,pickCable,intakeHit,tagBatteryLead} from './connections.js';
 import {contactShadows} from './shadows.js';
 import {scheduleRender,tuneNavigation,focusZoom} from './graphics.js';
 import {cameraMemory} from '../navigation.js';
@@ -176,6 +176,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
           mesh.visible=mode==='colour';
           continue;
         }
+        if (mesh.userData.fibreEntry) continue;
         if (mesh.material.map) {
           mesh.visible = object === structure || mode !== 'wireframe';
           continue;
@@ -495,7 +496,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
     const ray=pointerRay(event,rect);
     if (sockets?.pick(ray)) return;
     const hit=ray.intersectObjects(intersecting(objects,ray.ray).filter(obj=>obj.visible),true).find(hit=>hit.object.visible);
-    const link=hit?.object.userData.link || (!isolated() &&
+    const link=hit?.object.userData.link || intakeHit(hit) || (!isolated() &&
       pickCable(ray,cables,camera,rect.height,event.pointerType==='touch'?13:6,hit?.distance));
     if (link) {
       linker?.cancel();

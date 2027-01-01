@@ -883,6 +883,7 @@ function start(storage,initial) {
   // Resolve the actual saved lead by identity. A traced splice may highlight
   // several other leads, but only the one the user picked is removed.
   function removeCable(link) {
+    if (link.input) throw Error('This incoming cable follows the fitted ODF trays.');
     const {cable,batteryItem}=link;
     const roomIndex=rooms.findIndex(r=>r.cables?.includes(cable));
     if (roomIndex!==-1) {

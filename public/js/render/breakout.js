@@ -244,14 +244,24 @@ export function fitBreakout(model,rack,item) {
   }
   const colours12=[0x2473ba,0xe87428,0x368955,0x854938,0x969da3,0xf5ebdc,
     0xc64248,0x222327,0xf4cd21,0x864da6,0xe49dad,0x40adb8];
-  const entries=[];
-  for (const {tubes,x,yellow} of jackets) {
+  const entries=[],ranges=[];
+  for (const {name,print,tubes,x,yellow} of jackets) {
     const z=face+14;
     const entry=new T.Vector3(x-8,146,-169);
-    entries.push(entry);
+    // Record index spans as we sweep. Picking and highlighting reuse
+    // the same triangles, with one draw call while nothing is selected.
+    const input={name,print,plate:item.u,tubes:[]};
+    const startIndex=indices.length;
     tube([entry.toArray(),[x,122,-65],[x,98,z],[x,88,z],[x,36,z]],6.6,0xffce12);
+    entries.push({point:entry,input});
+    ranges.push({start:startIndex,end:indices.length,input});
     for (const y of [43,72]) tube([[x-8,y,face],[x-7,y,z+3],[x,y,z+7],[x+7,y,z+3],[x+8,y,face]],1.45,0xe1dbbd,14);
     for (const [n,run] of tubes.entries()) {
+      const first=(run.port.end.port-1)*24+1+12*run.half;
+      const sleeve={item:run.port.item,first,element:run.element,name,print,
+        plate:item.u,row:run.port.routeLabel};
+      input.tubes.push(sleeve);
+      const begin=indices.length;
       const dx=n-(tubes.length-1)/2;
       // The exposed buffer ends inside the black protective sleeve.
       const {start}=run;
@@ -260,6 +270,7 @@ export function fitBreakout(model,rack,item) {
       sweep(run.path,run.radius,0x404147,true);
       sweep(run.path.slice(-3),1.84,0x18191f);
       sweep([start,run.path[3]],1.93,0x141519);
+      ranges.push({start:begin,end:indices.length,input:sleeve});
     }
   }
   for (const band of straps) {
@@ -284,6 +295,8 @@ export function fitBreakout(model,rack,item) {
   const mesh=new T.Mesh(geometry,new T.MeshStandardMaterial({vertexColors:true,roughness:.68,map:sleeveFinish()}));
   mesh.userData.fibreEntry=true;
   mesh.userData.jacketEntries=entries;
+  mesh.userData.intakeRanges=ranges;
+  geometry.computeBoundingBox();
   if (typeof document!=='undefined') jacketPrint(mesh,jackets);
   model.add(mesh);
 }

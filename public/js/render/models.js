@@ -57,15 +57,18 @@ const nameplateSpace=new Map(Object.entries({
   ccr2004:[45,178,-5],
   ccr2004Fibre:[98,170,-2],
   rb3011:[66,147,-4],
-  udmPro:[-181,-77,-11]
+  udmPro:[-181,-77,-11],
+  // On UFiber units tape covers the wordmark up to the first PON light.
+  olt:[-192,-146,0,1],
+  olt4:[-128,-82,0,1]
 }));
 
 // Attach to the mounted instance, never the cached chassis or floating callouts.
 export function routerNameplate(model,{type,label}) {
   const space=nameplateSpace.get(type);
   if (!space || !label?.trim()) return;
-  const [left,right,y]=space;
-  const width=(right-left)*.4,height=12;
+  const [left,right,y,fraction=.4]=space;
+  const width=(right-left)*fraction,height=12;
   const canvas=document.createElement('canvas');
   canvas.width=Math.round(width*10);
   canvas.height=height*10;
@@ -103,9 +106,11 @@ export function routerNameplate(model,{type,label}) {
 export function disposeEquipmentPart(mesh) {
   if (mesh.isInstancedMesh) mesh.dispose();
   if (mesh.userData.fibreEntry) {
-    mesh.material.map.dispose();
+    // During tracing the second finish belongs to the cable layer.
+    const base=Array.isArray(mesh.material)?mesh.material[0]:mesh.material;
+    base.map.dispose();
     mesh.geometry.dispose();
-    mesh.material.dispose();
+    base.dispose();
     for (const print of mesh.children) {
       print.material.map.dispose();
       print.material.dispose();

@@ -6,15 +6,16 @@ import {trayRows,fibreLabel,trayIdentity} from '../public/js/core/tray.js';
 import {cableDraft} from '../public/js/core/cable-draft.js';
 import {breakoutPlan,sleevePath,fitBreakout} from '../public/js/render/breakout.js';
 import {centreY,mountZ} from '../public/js/core/mounting.js';
-import {equipment} from '../public/js/render/models.js';
-import {filterCables} from '../public/js/render/connections.js';
+import {equipment,disposeEquipmentPart} from '../public/js/render/models.js';
+import {cableMeshes,filterCables,disposeCables,pickCable,highlightCable,intakeHit} from '../public/js/render/connections.js';
 import {connectionPorts} from '../public/js/core/ports.js';
 import {rackRoutes,roomRoutes} from '../public/js/core/routes.js';
 import {streetIntake} from '../public/js/render/runway.js';
 import {newRoom} from '../public/js/core/room.js';
 import {labelDefaults} from '../public/js/core/label-settings.js';
 import {trayAt} from '../public/js/render/tray-picking.js';
-import {Group,Ray,Vector3} from '../public/vendor/three.module.js';
+import {fibreTraces} from '../public/js/core/fibre-map.js';
+import {Group,Ray,Raycaster,Vector3} from '../public/vendor/three.module.js';
 
 const odf=frameById('cdr1500');
 const bay=(name,type)=>({...newBay(name,odf),items:[{type,u:1,deviceId:name,
@@ -165,14 +166,15 @@ test('incoming jacket order follows fitted trays across chassis and lands at eac
 
 test('street cables clear the back of the runway and meet their jacket ends',()=>{
   const room={width:5514,height:2700,runway:{base:2300,width:240,back:490}};
-  const ends=Array.from({length:8},(_,i)=>new Vector3(2015+42*i,2220,485));
+  const ends=Array.from({length:8},(_,i)=>({point:new Vector3(2015+42*i,2220,485),input:{i}}));
   const intake=streetIntake(room,ends);
   const {basket,cables}=intake;
   assert.equal(cables.children.length,ends.length);
   for (const [i,cable] of cables.children.entries()) {
+    assert.equal(cable.userData.input,ends[i].input);
     const {path,radius}=cable.geometry.parameters;
     assert.ok(path.getPoint(0).x<0 && path.getPoint(0).y>room.runway.base+90);
-    assert.ok(path.getPoint(1).distanceTo(ends[i])<1e-6);
+    assert.ok(path.getPoint(1).distanceTo(ends[i].point)<1e-6);
     for (const p of path.getSpacedPoints(350))
       assert.ok(p.z+radius<365 || p.y+radius<2293);
   }
@@ -181,4 +183,77 @@ test('street cables clear the back of the runway and meet their jacket ends',()=
   intake.dispose();
   assert.equal(streetIntake(room,[]),null);
   assert.equal(streetIntake({...room,runway:null},ends),null);
+});
+
+test('street and bundle traces fan out only at the selected cable',()=>{
+  // Two services share a 24F trunk. One more shares only the incoming
+  // jacket. An unrelated service has the same slot in another chassis.
+  const bay={},other={},odf={},rack={};
+  const end=(item,port,bank='panel')=>({item,end:{port,bank}});
+  const patch=(a,b,mode='simplex')=>({ports:[a,b],cable:{type:'fibre',mode}});
+  const trunk=n=>({ports:[end(odf,n,'trunk'),end(rack,n,'trunk')],cable:{type:'bundle'}});
+  const local=n=>patch(end(rack,n),end({},1,'PON'));
+  const first=trunk(1),second=trunk(2),a=local(1),b=local(2),c=local(25),d=local(26);
+  const ab=patch(end(odf,1),end(bay,1),'duplex');
+  const feed=patch(end(bay,13),end(odf,25));
+  const neighbour=patch(end(odf,26),end(other,1));
+  const broken={...patch(end(bay,14),end(odf,26)),error:'missing'};
+  const tubes=Array.from({length:12},(_,i)=>({item:bay,first:1+12*i}));
+  const street={tubes},unrelated={tubes:[{item:other,first:1}]};
+  const walk=fibreTraces([a,b,c,d,ab,feed,first,second,neighbour,broken],[street,unrelated]);
+  const expect=(link,links,parts)=>{
+    const got=walk(link);
+    assert.equal(got.cables.size,links.length);
+    for (const l of links) assert.ok(got.cables.has(l.cable));
+    assert.equal(got.parts.size,parts.length);
+    for (const part of parts) assert.ok(got.parts.has(part));
+  };
+  expect(a,[a,first,ab],[street,tubes[0]]);
+  assert.equal(walk(a).cables.get(ab.cable),1);
+  assert.equal(walk(b).cables.get(ab.cable),2);
+  expect(ab,[a,b,ab,first],[street,tubes[0]]);
+  expect(first,[a,b,ab,first],[street,tubes[0]]);
+  expect(second,[c,d,second,feed,neighbour],[street,tubes[1],unrelated,unrelated.tubes[0]]);
+  expect({input:tubes[1]},[c,feed,second],[street,tubes[1]]);
+  expect({input:street},[a,b,c,ab,first,second,feed],[street,...tubes]);
+});
+
+test('cage and breakout picks share a pulse and restore the batched mesh on clear',()=>{
+  const rack=bay('Incoming','lisaLeft');
+  rack.items[0].trayLabels=[{code:'F 1 - 48',service:'Spine'}];
+  const plate={type:'cdrBreakout',u:44,breakoutEntry:true};
+  rack.items.push(plate);
+  const model=new Group();
+  fitBreakout(model,rack,plate);
+  const loom=model.children[0],base=loom.material;
+  const [{input}]=loom.userData.jacketEntries;
+  const intake=streetIntake({width:5500,height:2700,runway:{base:2300,width:240,back:490}},
+    [{point:new Vector3(2015,2220,485),input}]);
+  const cable=intake.cables.children[0],finish=cable.material;
+  const render=cableMeshes([]),leads=[loom,intake.cables];
+  const ray=new Raycaster(new Vector3(900,2600,102),new Vector3(0,-1,0));
+  const pick=()=>pickCable(ray,render,{fov:40,near:1},800,6);
+  filterCables(render,new Set(['Power']),leads);
+  assert.equal(pick(),undefined);
+  filterCables(render,new Set(['Fibre']),leads);
+  assert.equal(pick().input,input);
+  highlightCable(render,pick());
+  assert.equal(loom.material[1],cable.material);
+  assert.equal(cable.material,render.userData.trace);
+  const range=loom.userData.intakeRanges[4];
+  const hit=intakeHit({object:loom,faceIndex:range.start/3});
+  assert.equal(hit.input.element,4);
+  highlightCable(render,hit);
+  assert.equal(loom.material[1],cable.material);
+  const selected=loom.geometry.groups.filter(g=>g.materialIndex===1);
+  assert.equal(selected.length,2);
+  assert.equal(selected[1].start,range.start);
+  assert.equal(selected[1].count,range.end-range.start);
+  highlightCable(render,null);
+  assert.equal(loom.material,base);
+  assert.equal(cable.material,finish);
+  assert.equal(loom.geometry.groups.length,0);
+  disposeCables(render);
+  intake.dispose();
+  model.traverse(disposeEquipmentPart);
 });

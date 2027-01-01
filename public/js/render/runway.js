@@ -242,19 +242,19 @@ export function streetIntake(room,entries) {
   if (!room.runway || !entries.length || entries.length>10) return null;
   const floor=room.height-180,run=room.runway;
   const drop=run.back-run.width/2-48;
-  const ends=[...entries].sort((a,b)=>a.x-b.x);
-  const left=ends[0].x-45,right=ends.at(-1).x+45;
+  const ends=[...entries].sort((a,b)=>a.point.x-b.point.x);
+  const left=ends[0].point.x-45,right=ends.at(-1).point.x+45;
   // Only fit this wall detail when the channel leaves a clear vertical
   // descent behind it and the bay faces the aisle on the back row.
   if (drop<front+70 || floor<run.base+height+45 || left<140 || right>room.width-50 ||
-      ends.some(p=>p.y>run.base-64 || p.z<drop+45 || p.z>run.back+run.width/2)) return null;
+      ends.some(({point:p})=>p.y>run.base-64 || p.z<drop+45 || p.z>run.back+run.width/2)) return null;
   const basket=wireBasket(room.width,floor,left,right);
   basket.name='Street cable basket';
   const cables=new T.Group();
   cables.name='Street cables';
   cables.userData.fibreEntry=true;
   const jacket=new T.MeshStandardMaterial({color:0xffce12,roughness:.62});
-  for (const [i,end] of ends.entries()) {
+  for (const [i,{point:end,input}] of ends.entries()) {
     const x=end.x,y=floor+9,z=102+((ends.length-1)/2-i)*16;
     const pt=(a,b,c)=>new T.Vector3(a,b,c);
     const path=new T.CurvePath();
@@ -268,7 +268,14 @@ export function streetIntake(room,entries) {
     bend(pt(x,y,front+6+r*.552),pt(x,y-r*.448,drop),pt(x,y-r,drop));
     line(pt(x,run.base+22,drop));
     bend(pt(x,run.base-44,drop),pt(x-4,end.y+26,end.z-64),end);
-    cables.add(new T.Mesh(new T.TubeGeometry(path,Math.ceil(x/14)+64,6.6,12,false),jacket));
+    const mesh=new T.Mesh(new T.TubeGeometry(path,Math.ceil(x/14)+64,6.6,12,false),jacket);
+    mesh.userData.input=input;
+    // Short samples give the same near-click tolerance as patch cords
+    // without revisiting every triangle when the pointer just misses.
+    mesh.userData.pickLine=path.getSpacedPoints(64);
+    mesh.userData.finish=jacket;
+    mesh.geometry.computeBoundingBox();
+    cables.add(mesh);
   }
   return {basket,cables,dispose(){
     disposeRunway(basket);

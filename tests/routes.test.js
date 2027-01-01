@@ -324,7 +324,7 @@ test('same-colour cables share finishes but only the traced strands and their sp
   let disposed=0;
   finish.addEventListener('dispose',()=>disposed++);
   highlightCable(group,link);
-  assert.equal(meshes[0].material.color.getHex(),0xff1782);
+  assert.equal(meshes[0].material.color.getHex(),0xff246f);
   lightCables(group,true);
   assert.ok(finish.emissiveIntensity<day);
   for (const mesh of meshes) assert.equal(mesh.material===finish,mesh.userData.link===other);

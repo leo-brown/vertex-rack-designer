@@ -142,3 +142,68 @@ export function fibreMap(room,racks,links) {
   }
   return [...groups.values()];
 }
+
+// Build once per scene. A physical panel socket joins one front patch to
+// one rear splice. Parallel fibres share a jacket, never a connection.
+// Mounted item identity keeps repeated cassette numbers in different racks
+// separate and also works for unnumbered equipment in a rack preview.
+export function fibreTraces(links,inputs) {
+  const panels=new Map(),seeds=new Map();
+  function socket(item,number) {
+    if (!panels.has(item)) panels.set(item,new Map());
+    const row=panels.get(item);
+    if (!row.has(number)) row.set(number,[]);
+    return row.get(number);
+  }
+  for (const {cable,ports,error} of links) {
+    if (error || !['bundle','fibre'].includes(cable.type)) continue;
+    const bundle=cable.type==='bundle';
+    const count=bundle?24:cable.mode==='duplex'?2:1;
+    const fibres=[];
+    for (let i=0;i<count;i++) {
+      const strand={cable,index:bundle?0:i,nodes:[]};
+      fibres.push(strand);
+      for (const p of ports) {
+        if (!p || (!bundle && p.end.bank!=='panel')) continue;
+        const first=bundle?(p.end.port-1)*24+1:p.end.port;
+        const node=socket(p.item,first+i);
+        node.push(strand);
+        strand.nodes.push(node);
+      }
+    }
+    seeds.set(cable,fibres);
+  }
+  for (const jacket of inputs) {
+    const all=[];
+    for (const tube of jacket.tubes) {
+      const fibres=[];
+      for (let i=0;i<12;i++) {
+        const node=socket(tube.item,tube.first+i);
+        const strand={jacket,tube,nodes:[node]};
+        node.push(strand);
+        fibres.push(strand);
+        all.push(strand);
+      }
+      seeds.set(tube,fibres);
+    }
+    seeds.set(jacket,all);
+  }
+
+  // Fan out only at the clicked object. A selected strand can light a
+  // shared sleeve without selecting its other eleven services.
+  return function trace(link) {
+    const cables=new Map(),parts=new Set(),visited=new Set();
+    const queue=[...(seeds.get(link.input??link.cable)??[])];
+    while (queue.length) {
+      const strand=queue.pop();
+      if (visited.has(strand)) continue;
+      visited.add(strand);
+      const {cable,index,jacket,tube,nodes}=strand;
+      if (cable) cables.set(cable,(cables.get(cable)??0) | (1<<index));
+      else {parts.add(tube);parts.add(jacket);}
+      for (const node of nodes) for (const next of node)
+        if (!visited.has(next)) queue.push(next);
+    }
+    return {cables,parts};
+  };
+}

@@ -285,7 +285,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     });
     // Share the plate's actual jacket endpoints, including placement and
     // mounting offsets. Keep the steel on Runway and jackets on Fibre.
-    const entries=leads.flatMap(mesh=>(mesh.userData.jacketEntries??[]).map(p=>mesh.localToWorld(p.clone())));
+    const entries=leads.flatMap(mesh=>(mesh.userData.jacketEntries??[]).map(({point,input})=>({point:mesh.localToWorld(point.clone()),input})));
     const intake=streetIntake(room,entries);
     if (intake) {
       runway.add(intake.basket);

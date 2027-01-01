@@ -1,3 +1,4 @@
+import {fibreTraces} from '../core/fibre-map.js';
 import * as T from '../../vendor/three.module.js';
 import {withOverview} from './detail.js';
 import {batteryPair} from '../core/mounting.js';
@@ -9,7 +10,7 @@ const commando=new T.CylinderGeometry(1,1,1,32);
 const plugTail=new T.CylinderGeometry(1,1,1,8);
 const plugMaterial=new T.MeshStandardMaterial();
 // Keep selection independent of the room lights and the jacket palette.
-const pink=new T.Color(0xff1782),lightPink=new T.Color(0xffa1d3);
+const pink=new T.Color(0xff246f),lightPink=new T.Color(0xffacb6),pulseMs=2500;
 const up=new T.Vector3(0,1,0);
 
 // Shared LC profiles in millimetres. The clip is extruded sideways so the
@@ -416,6 +417,7 @@ export function cableMeshes(routes,dark=false) {
   const palette=group.userData.palette=new Map();
   const strands=group.userData.strands=new Map();
   group.userData.highlighted=[];
+  group.userData.entries=[];
   // Track the installed items, never the catalogue type. Another copy of
   // the same PDU in this room may still have its loose plug.
   const feeds=group.userData.feeds=new Set();
@@ -452,6 +454,13 @@ export function cableMeshes(routes,dark=false) {
 // the installed feed inventory. Raycasters also need an explicit filter.
 export function filterCables(group,types,leads=[],sockets) {
   if (group) {
+    // A rack rebuild can replace its plate while keeping the route list.
+    const entries=leads.filter(m=>m.userData?.fibreEntry).flatMap(m=>m.isGroup?m.children:[m]);
+    const data=group.userData;
+    if (entries.length!==data.entries.length || entries.some((m,i)=>m!==data.entries[i])) {
+      data.entries=entries;
+      data.walk=null;
+    }
     group.visible=types.size>0;
     const visible=group.userData.visibleLinks=new Set(
       group.userData.links.filter(link=>types.has(cableFamily(link))));
@@ -464,7 +473,7 @@ export function filterCables(group,types,leads=[],sockets) {
 
 // The unit block stays shared across the room and rack renderers.
 export function disposeCables(group) {
-  clearInterval(group.userData.pulse);
+  clearTrace(group);
   group.userData.trace?.dispose();
   group.traverse(mesh=>{
     if (!mesh.isMesh) return;
@@ -493,11 +502,38 @@ export function tagBatteryLead(object,rack,item) {
   }
 }
 
+// Three's raycaster also reports children of hidden groups.
+function visible(mesh) {
+  for (let m=mesh;m;m=m.parent) if (!m.visible) return false;
+  return true;
+}
+
+// Match a triangle to the jacket or the 12F sleeve it came from. The
+// plate and its straps have no cable identity. Fitted leads are read-only.
+export function intakeHit(hit) {
+  if (!hit) return;
+  const {input,intakeRanges}=hit.object.userData;
+  const index=hit.faceIndex*3;
+  const part=input??intakeRanges?.find(r=>r.start<=index && index<r.end)?.input;
+  if (!part) return;
+  const plate='ODF Incoming · U'+part.plate+' · Breakout plate';
+  const ends=part.tubes?['Street · South wall',plate]:
+    [plate,'U'+part.item.u+' · '+part.row+' · '+(part.first%24===1?'F1–12':'F13–24')];
+  return {input:part,ports:ends.map(title=>({title}))};
+}
+
 // Select actual boots and jackets first. The extra screen-space tolerance
 // keeps a millimetre-scale strand tappable even at whole-room zoom.
 export function pickCable(ray,group,camera,height,pixels,limit=Infinity) {
   if (!group?.visible) return;
   const direct=ray.intersectObjects(group.children.filter(part=>part.visible),true)[0];
+  if (group.userData.entries.length) {
+    const entry=ray.intersectObjects(group.userData.entries.filter(visible),false)[0];
+    if (entry && entry.distance<=limit && (!direct || entry.distance<direct.distance)) {
+      const link=intakeHit(entry);
+      if (link) return link;
+    }
+  }
   if (direct && direct.distance<=limit) {
     const {owners,link}=direct.object.userData;
     return owners?owners[direct.instanceId]:link;
@@ -505,64 +541,109 @@ export function pickCable(ray,group,camera,height,pixels,limit=Infinity) {
   const scale=2*Math.tan(camera.fov*Math.PI/360)/height;
   const a=new T.Vector3(),b=new T.Vector3(),closest=new T.Vector3();
   let best=pixels,found;
-  for (const link of group.userData.visibleLinks ?? group.userData.links) {
-    if (!link.points?.length) continue;
-    for (const line of link.paths??[link.points]) {
-      a.fromArray(line[0]);
-      for (let i=1;i<line.length;i++) {
-        b.fromArray(line[i]);
-        const gap=Math.sqrt(ray.ray.distanceSqToSegment(a,b,closest));
-        const depth=closest.distanceTo(ray.ray.origin);
-        const offset=gap/(scale*depth);
-        if (depth>camera.near && depth<=limit && offset<best) {
-          found=link;
-          best=offset;
-        }
-        a.copy(b);
+  function consider(line,link,world=false) {
+    if (world) a.copy(line[0]);
+    else a.fromArray(line[0]);
+    for (let i=1;i<line.length;i++) {
+      if (world) b.copy(line[i]);
+      else b.fromArray(line[i]);
+      const gap=Math.sqrt(ray.ray.distanceSqToSegment(a,b,closest));
+      const depth=closest.distanceTo(ray.ray.origin);
+      const offset=gap/(scale*depth);
+      if (depth>camera.near && depth<=limit && offset<best) {
+        found=link;
+        best=offset;
       }
+      a.copy(b);
     }
   }
+  for (const mesh of group.userData.entries) {
+    if (mesh.userData.pickLine && visible(mesh))
+      consider(mesh.userData.pickLine,mesh,true);
+  }
+  for (const link of group.userData.visibleLinks ?? group.userData.links) {
+    if (!link.points?.length) continue;
+    for (const line of link.paths??[link.points]) consider(line,link);
+  }
+  if (found?.isMesh) return intakeHit({object:found});
   return found;
 }
 
-// Swap only the selected jackets. The cable index covers duplex pairs,
-// breakout legs and splice continuations without walking the whole room.
+// Only split the loom into material groups for an active trace. Adjacent
+// sleeves in a large selection share one range. Ties retain their finish.
+function traceLoom(mesh,parts,trace) {
+  const {geometry}=mesh;
+  let offset=0;
+  for (const {start,end,input} of mesh.userData.intakeRanges) {
+    if (!parts.has(input)) continue;
+    if (start>offset) geometry.addGroup(offset,start-offset,0);
+    const last=geometry.groups.at(-1);
+    if (last?.materialIndex===1) last.count+=end-start;
+    else geometry.addGroup(start,end-start,1);
+    offset=end;
+  }
+  if (!offset) return false;
+  if (offset<geometry.index.count) geometry.addGroup(offset,geometry.index.count-offset,0);
+  mesh.material=[mesh.material,trace];
+  return true;
+}
+
+function clearTrace({userData:data}) {
+  clearInterval(data.pulse);
+  delete data.pulse;
+  for (const mesh of data.highlighted) {
+    if (mesh.userData.intakeRanges) {
+      mesh.geometry.clearGroups();
+      mesh.material=mesh.material[0];
+    } else mesh.material=mesh.userData.finish;
+  }
+  data.highlighted.length=0;
+}
+
+// One shared unlit finish pulses from the selected patch to the street.
+// Geometry, socket traversal and pick data are independent of the timer.
 export function highlightCable(group,link,render,canvas) {
   if (!group) return;
-  const {strands,highlighted}=group.userData;
-  clearInterval(group.userData.pulse);
-  delete group.userData.pulse;
-  for (const mesh of highlighted) mesh.material=mesh.userData.finish;
-  highlighted.length=0;
+  clearTrace(group);
   if (!link) return;
-  const trace=group.userData.trace??=new T.MeshBasicMaterial({color:pink});
+  const data=group.userData,{strands,highlighted,entries}=data;
+  const trace=data.trace??=new T.MeshBasicMaterial({color:pink});
   trace.color.copy(pink);
-  function select(cable) {
-    const meshes=strands.get(cable);
-    if (!meshes) return;
-    for (const mesh of meshes) {
-      if (mesh.material===trace) continue;
-      mesh.material=trace;
-      highlighted.push(mesh);
-    }
+  function mark(mesh) {
+    if (mesh.material===trace) return;
+    mesh.material=trace;
+    highlighted.push(mesh);
+  }
+  function select(cable,mask=-1) {
+    strands.get(cable)?.forEach((mesh,i)=>{if (mask & (1<<i)) mark(mesh);});
   }
   select(link.cable);
+  if (link.input || link.cable?.type==='fibre' || link.cable?.type==='bundle') {
+    data.walk??=fibreTraces(data.links,entries.flatMap(m=>m.userData.jacketEntries?.map(e=>e.input)??[]));
+    const {cables,parts}=data.walk(link);
+    for (const [cable,mask] of cables) select(cable,mask);
+    if (parts.size) for (const mesh of entries) {
+      if (mesh.userData.intakeRanges) {
+        if (traceLoom(mesh,parts,trace)) highlighted.push(mesh);
+      } else if (parts.has(mesh.userData.input)) mark(mesh);
+    }
+  }
+  // Cropped views can also receive a trace from the parent room.
   for (const splice of link.splices??[]) {
     select(splice.cable);
-    if (splice.patch) select(splice.patch.route.cable);
+    if (splice.patch && !strands.has(link.cable)) select(splice.patch.route.cable);
   }
   if (!render || !highlighted.length) return;
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
   if (motion.matches) return;
-  // A three-second cycle needs only a modest redraw rate in a static scene.
   const start=performance.now();
-  group.userData.pulse=setInterval(()=>{
+  data.pulse=setInterval(()=>{
     if (motion.matches) {
-      clearInterval(group.userData.pulse);
+      clearInterval(data.pulse);
       trace.color.copy(pink);
     } else {
-      if (document.hidden || !canvas.clientWidth || !group.visible) return;
-      const phase=(performance.now()-start)*Math.PI/1500;
+      if (document.hidden || !canvas.clientWidth || !group.visible || !highlighted.some(visible)) return;
+      const phase=(performance.now()-start)*2*Math.PI/pulseMs;
       trace.color.lerpColors(pink,lightPink,(1-Math.cos(phase))/2);
     }
     render();

@@ -93,7 +93,9 @@ export function cableInspector(workspace,highlight,edit) {
     selected=link;
     panel.replaceChildren();
     const heading=document.createElement('strong');
-    heading.textContent=link.cable?.type==='bundle'?'Fibre bundle':link.battery?.name || description(link.cable,link.ports);
+    const input=link.input;
+    heading.textContent=input ? input.name :
+      link.cable?.type==='bundle'?'24F fibre bundle':link.battery?.name || description(link.cable,link.ports);
     const dismiss=button('×',close);
     dismiss.setAttribute('aria-label','Close cable details');
     panel.append(dismiss);
@@ -117,10 +119,14 @@ export function cableInspector(workspace,highlight,edit) {
       panel.append(row);
     }
     const meta=document.createElement('small');
-    meta.textContent=link.battery?'Rear power · '+link.battery.projection+' mm projection':
+    if (input) {
+      const element=input.element?' · Element '+input.element:'';
+      meta.textContent=input.tubes?input.print+' · '+input.tubes.length+' × 12F':
+        '12F sleeve'+element;
+    } else meta.textContent=link.battery?'Rear power · '+link.battery.projection+' mm projection':
       metres(link.cable.length)+' lead · '+estimate(link);
     if (link.error || link.spare<0) meta.className='short';
-    if (!link.battery) panel.append(jacketInfo(link.cable));
+    if (link.cable) panel.append(jacketInfo(link.cable));
     panel.append(meta);
     if (link.room && !link.error) {
       const via=document.createElement('small');
