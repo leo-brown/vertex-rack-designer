@@ -79,6 +79,7 @@ export function trafficLayer(canvas,camera,subjects) {
 
   return {
     project,
+    get reduced() {return motion.matches;},
     visible:()=>visible && !motion.matches && !document.hidden && canvas.clientWidth>0,
     add(mesh,lens,tint) {
       const node=flash(lens.shape);

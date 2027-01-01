@@ -3,14 +3,14 @@ import * as T from '../../vendor/three.module.js';
 import {withOverview} from './detail.js';
 import {batteryPair} from '../core/mounting.js';
 import {devices} from '../core/catalog.js';
-import {cableSpec,fibre,lcHalfPitch,cableFamily,assemblyBanks,dacOffset} from '../core/cables.js';
+import {cableSpec,fibre,lcHalfPitch,cableFamily,assemblyBanks,dacOffset,isDac} from '../core/cables.js';
 
 const plugBlock=new T.BoxGeometry();
 const commando=new T.CylinderGeometry(1,1,1,32);
 const plugTail=new T.CylinderGeometry(1,1,1,8);
 const plugMaterial=new T.MeshStandardMaterial();
 // Keep selection independent of the room lights and the jacket palette.
-const pink=new T.Color(0xff246f),lightPink=new T.Color(0xffacb6),pulseMs=2500;
+const pink=new T.Color(0xff246f),lightPink=new T.Color(0xffacb6),pulseMs=2100;
 const up=new T.Vector3(0,1,0);
 
 // Shared LC profiles in millimetres. The clip is extruded sideways so the
@@ -306,9 +306,9 @@ class RouteRings extends T.Curve {
 // A distant cable is at most two pixels across. Connect alternate vertices
 // around each ring, keeping every bend and both ends. Both levels share the
 // same vertex buffers, so switching views never resamples the route.
-function jacketGeometry(path,segments,radius,sampled) {
+function jacketGeometry(path,segments,radius,sampled,radialSegments) {
   const curve=sampled?new RouteRings(path.points):path;
-  const tube=new T.TubeGeometry(curve,segments,radius,8,false);
+  const tube=new T.TubeGeometry(curve,segments,radius,radialSegments,false);
   // Keep the distance-parameterised path for measurements and inspection.
   tube.parameters.path=path;
   const overview=new T.BufferGeometry();
@@ -392,7 +392,7 @@ export function lightCables(group,dark) {
 // One selectable assembly can carry several independent copper jackets.
 function addJacket(group,link,spec,points,material) {
   const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)));
-  const sampled=link.passthrough || link.via==='Underfloor' || link.via==='ODF spools' || spec.type==='bundle' || (spec.managerSide && spec.mode==='simplex');
+  const sampled=spec.type==='breakout' || link.passthrough || link.via==='Underfloor' || link.via==='ODF spools' || spec.type==='bundle' || (spec.managerSide && spec.mode==='simplex');
   if (spec.type==='bundle') path.arcLengthDivisions=4*(points.length-1);
   const segments=sampled?points.length-1:Math.max(32,Math.min(600,points.length*2));
   // TubeGeometry already computes its own frames. Only paired strands
@@ -402,7 +402,7 @@ function addJacket(group,link,spec,points,material) {
   const radius=spec.diameter/2;
   for (const sign of spec.mode==='duplex'?[-1,1]:[0]) {
     const strand=sign===0?path:new T.CatmullRomCurve3(normals.map((n,i)=>spine.getPointAt(i/segments).addScaledVector(n,sign*radius)));
-    const mesh=new Jacket(jacketGeometry(strand,segments,radius,sampled),material);
+    const mesh=new Jacket(jacketGeometry(strand,segments,radius,sampled,isDac(spec.type)?16:8),material);
     mesh.userData.link=link;
     mesh.userData.finish=material;
     group.userData.strands.get(link.cable).push(mesh);
@@ -602,7 +602,9 @@ function clearTrace({userData:data}) {
 
 export function pulseTrace(trace,elapsedMs) {
   const phase=elapsedMs*2*Math.PI/pulseMs;
-  trace.color.lerpColors(pink,lightPink,(1-Math.cos(phase))/2);
+  // Keep the pale crest brief while easing smoothly back to saturated pink.
+  const wave=(1-Math.cos(phase))/2;
+  trace.color.lerpColors(pink,lightPink,wave**3);
 }
 
 // One shared unlit finish pulses from the selected patch to the street.

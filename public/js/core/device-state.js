@@ -28,13 +28,17 @@ export const trafficHz=12;
 // of cable filters. A polling adapter can publish to the same store and
 // return a close function to cancel its requests when the view changes.
 export function simulatedDevices(store,items,links,random=Math.random) {
-  const snapshots=new Map(),steady=new Map();
+  const snapshots=new Map(),profiles=new Map();
   for (const item of items) {
     const device=deviceFor(item);
     if (device.geometry.kind!=='network') continue;
-    const fixed=new Set(device.geometry.indicators?.filter(row=>row.activity===false).map(row=>row.bank));
-    for (const row of device.geometry.ports) if (row.linkLight) fixed.add(row.interface??'RJ45');
-    if (fixed.size) steady.set(deviceKey(item),fixed);
+    const modes=new Map();
+    for (const row of device.geometry.indicators??[]) if (row.activity===false) modes.set(row.bank,'fixed');
+    for (const row of device.geometry.ports) {
+      if (row.linkLight) modes.set(row.interface??'RJ45',row.linkLight.activityDx==null?'fixed':'intermittent');
+      if (row.pairedActivity) modes.set(row.interface,'paired');
+    }
+    profiles.set(deviceKey(item),modes);
     snapshots.set(deviceKey(item),{supplies:device.sockets.map(()=>true),ports:[]});
   }
   for (const link of links) {
@@ -61,18 +65,24 @@ export function simulatedDevices(store,items,links,random=Math.random) {
   for (const [key,state] of snapshots) {
     store.ingest(key,state);
     // Link-only banks have no traffic source, even on mixed devices.
-    const fixed=steady.get(key);
-    if (state.ports.some(p=>!fixed?.has(p.bank))) active.push({key,fixed});
+    const modes=profiles.get(key);
+    if (state.ports.some(p=>modes.get(p.bank)!=='fixed')) active.push({key,modes});
   }
 
   // A flash lasts one sample. Stagger traffic independently per port
   // and avoid notifying the renderer when all ports stay quiet.
   function tick() {
-    for (const {key,fixed} of active) {
+    for (const {key,modes} of active) {
       const state=store.read(key);
       const ports=state.ports.map(p=>{
-        if (fixed?.has(p.bank)) return p;
-        const activity=p.link && !p.activity && random()<.9;
+        const mode=modes.get(p.bank);
+        if (mode==='fixed') return p;
+        const activity=p.link && !p.activity && random()<(mode==='intermittent' ? .13 : .9);
+        if (mode==='paired') {
+          // Independent missed beats let each arrow drift out of phase.
+          const reverseActivity=p.link && !p.reverseActivity && random()<.85;
+          if (reverseActivity!==!!p.reverseActivity) return {...p,activity,reverseActivity};
+        }
         return activity===p.activity?p:{...p,activity};
       });
       if (ports.some((p,i)=>p!==state.ports[i])) store.ingest(key,{...state,ports});

@@ -19,8 +19,9 @@ export function indicatorLayout(g) {
     // Copper banks can put link lamps beside each jack or in a status strip.
     if (row.linkLight) {
       const light=row.linkLight;
-      lenses.push({bank,port,kind:'link',colour:light.colour,x:light.x??x+light.dx,
-        y:light.y??y+Math.sign(y)*light.dy,z:light.z??1,r:light.z?1:1.25});
+      const lens={bank,port,y:light.y??y+Math.sign(y)*light.dy,z:light.z??1,r:light.z?1:1.25};
+      lenses.push({...lens,kind:'link',colour:light.colour,x:light.x??x+light.dx});
+      if (light.activityDx!=null) lenses.push({...lens,kind:'activity',x:x+light.activityDx});
       return;
     }
     if (!opticalBanks.includes(bank)) return;
@@ -47,7 +48,7 @@ export function indicatorLayout(g) {
     const r=stacked?1:labelled?row.indicatorSize/2:1.4;
     for (const side of [-1,1]) {
       const kind=side===(labelled?1:-1)?'link':'activity';
-      lenses.push({bank,port,kind,shape,direction,x:centre+side*spacing,y:0,z:stacked?4.2:1.2,r});
+      lenses.push({bank,port,kind,shape,direction,paired:row.pairedActivity,x:centre+side*spacing,y:0,z:stacked?4.2:1.2,r});
     }
   });
   layouts.set(g,lenses);
@@ -93,6 +94,8 @@ function glowMaterial(shape) {
         float aa=max(.001,.5*fwidth(edge));
         float core=1.-smoothstep(.3-aa,.3+aa,edge);
         float halo=span>0. ? .72*exp(-3.3*radius*radius) : .65*pow(max(0.,1.-radius),3.);
+        // White OLT lamps keep a crisp centre without flooding the dark panel.
+        if (span>0.) halo*=1.-.5*min(tint.r,min(tint.g,tint.b));
         gl_FragColor=vec4(tint,mix(halo,1.,core));
         #include <colorspace_fragment>
       }
@@ -120,6 +123,58 @@ function batch(object,material,count) {
   return mesh;
 }
 
+function lensMatrix({r,direction,x,y,z}) {
+  const matrix=new T.Matrix4().makeRotationZ(direction<0?Math.PI:0);
+  return matrix.scale(new T.Vector3(7*r,7*r,1)).setPosition(x,y,z+.08);
+}
+
+// The film and export share a clock. Batch flashes in WebGL so the actual
+// cables occlude them and scrubbing back to a frame repeats the same blink.
+export function filmTraffic(motion) {
+  const groups=new Map(),orange=new T.Color(0xffad16);
+  const point=new T.Vector3();
+  let seed=0,visible=false;
+  return {
+    add(host,lens,tint=orange) {
+      if (!groups.has(host)) groups.set(host,{lamps:new Set()});
+      const group=groups.get(host);
+      const light={group,matrix:lensMatrix(lens),tint,seed:++seed,quiet:lens.bank==='RJ45'};
+      group.lamps.add(light);
+      return light;
+    },
+    remove(light) {light.group.lamps.delete(light);},
+    clear() {groups.clear();seed=0;visible=false;},
+    set() {},project() {},
+    get reduced() {return motion.matches;},
+    get animated() {return visible;},
+    sample(camera,time) {
+      visible=false;
+      camera.updateMatrixWorld();
+      for (const [host,group] of groups) {
+        if (group.mesh) group.mesh.count=0;
+        if (time==null || !host.visible) continue;
+        for (const lamp of group.lamps) {
+          point.setFromMatrixPosition(lamp.matrix).applyMatrix4(host.matrixWorld);
+          if (point.distanceToSquared(camera.position)>750**2) continue;
+          point.project(camera);
+          if (Math.max(Math.abs(point.x),Math.abs(point.y),Math.abs(point.z))>1) continue;
+          visible=true;
+          const beat=Math.floor(time*8+lamp.seed*.618);
+          const draw=Math.sin(beat*12.9898+lamp.seed*78.233)*43758.5453;
+          if (draw-Math.floor(draw)>(lamp.quiet ? .14 : .48)) continue;
+          const mesh=group.mesh??=batch(host,host.material,host.instanceMatrix.count*2);
+          mesh.setMatrixAt(mesh.count,lamp.matrix);
+          mesh.setColorAt(mesh.count++,lamp.tint);
+        }
+        if (group.mesh?.count) {
+          group.mesh.instanceMatrix.needsUpdate=true;
+          group.mesh.instanceColor.needsUpdate=true;
+        }
+      }
+    }
+  };
+}
+
 // Compile each catalogue layout once. Mounted devices share lens matrices
 // and port addresses, but keep separate instance buffers and live states.
 const templates=new WeakMap();
@@ -132,16 +187,19 @@ function template(g) {
     if (!lens.supply && !ports.has(id)) ports.set(id,{});
     if (lens.kind==='combined' || lens.kind==='activity') ports.get(id).activity=lens;
     if (lens.kind==='activity') continue;
-    const scale=7*lens.r;
-    const matrix=new T.Matrix4().makeRotationZ(lens.direction<0?Math.PI:0);
-    matrix.scale(new T.Vector3(scale,scale,1)).setPosition(lens.x,lens.y,lens.z+.08);
+    const matrix=lensMatrix(lens);
     counts.set(material,(counts.get(material)??0)+1);
     if (lens.supply) power.push({material,matrix,supply:lens.supply});
     else {
       const colour=lens.colour?new T.Color(lens.colour):green;
       const speedColours=lens.speedColours && new Map(
         Object.entries(lens.speedColours).map(([speed,tint])=>[Number(speed),new T.Color(tint)]));
-      ports.get(id).link={material,matrix,colour,speedColours};
+      const pair=ports.get(id);
+      pair.link={material,matrix,colour,speedColours};
+      if (lens.paired) {
+        pair.reverse=lens;
+        pair.dim=colour.clone().multiplyScalar(.07);
+      }
     }
   }
   const result={ports,power,counts};
@@ -185,18 +243,21 @@ function attachIndicators(object,item,traffic) {
         const pair=ports.get(bank+':'+port);
         if (!link || !pair) return;
         const tint=pair.link.speedColours?.get(speedMbps)??pair.link.colour;
-        const mesh=illuminate(pair.link,tint);
+        // Paired arrows share a tint, with a low link glow between flashes.
+        const mesh=illuminate(pair.link,traffic.reduced?tint:pair.dim??tint);
         if (!pair.activity) return;
-        const light=traffic.add(mesh,pair.activity,pair.activity.kind==='combined'?tint:undefined);
-        active.push({light,i});
+        const shared=pair.reverse || pair.activity.kind==='combined';
+        const light=traffic.add(mesh,pair.activity,shared?tint:undefined);
+        active.push({light,i,field:'activity'});
+        if (pair.reverse) active.push({light:traffic.add(mesh,pair.reverse,tint),i,field:'reverseActivity'});
       });
       for (const mesh of batches.values()) {
         mesh.instanceMatrix.needsUpdate=true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate=true;
       }
     }
-    for (const {light,i} of active) {
-      if (changed || updates[i].activity!==last.ports[i].activity) traffic.set(light,updates[i].activity);
+    for (const {light,i,field} of active) {
+      if (changed || updates[i][field]!==last.ports[i][field]) traffic.set(light,!!updates[i][field]);
     }
     last=state;
     return changed && object.visible;
@@ -220,7 +281,7 @@ export function monitorIndicators(render,traffic,source=simulatedDevices) {
         if (lamps.get(key)?.paint(state)) render();
       });
       const feed=source(store,Array.from(lamps.values(),lamp=>lamp.item),links);
-      const timer=feed.tick && setInterval(()=>{
+      const timer=feed.tick && traffic.visible && setInterval(()=>{
         if (traffic.visible()) feed.tick();
       },feed.interval);
       stop=()=>{

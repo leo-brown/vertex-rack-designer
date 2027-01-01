@@ -130,8 +130,10 @@ export function player(view,caption,update,message) {
     const frame=sample(demo.shots,time);
     // Hold still shots cheaply, but keep a traced fibre pulsing on the
     // audio clock. Seeking and replay must land on the same pulse phase.
-    if (current && !copy && frame===current.frame &&
-        (!frame.trace || time-current.painted<1/15)) return;
+    if (current && !copy && frame===current.frame) {
+      const rate=frame.trace?15:view.animatedLights?8:0;
+      if (!rate || time-current.painted<1/rate) return;
+    }
     if (current) {current.painted=time;current.frame=frame;}
     overlay.write(frame,time);
     view.showPose(frame,copy);

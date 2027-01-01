@@ -191,3 +191,32 @@ test('RJ45 targets pair only with Ethernet, skip console jacks and trace occupie
   assert.ok(samePort(picks[0],last) && samePort(picks[1],router));
   picking.clear();
 });
+
+test('printed IANOS tags leave both LC halves clickable while solid clips still block picks',async t=>{
+  const {moduleLabels,equipment}=await import('../public/js/render/models.js');
+  const {devices}=await import('../public/js/core/catalog.js');
+  const {placeModel}=await import('../public/js/core/mounting.js');
+  const old=globalThis.document;
+  t.after(()=>{if (old) globalThis.document=old;else delete globalThis.document;});
+  globalThis.document={createElement:()=>({getContext:()=>({scale(){},clearRect(){},fillText(){}})})};
+  const item={type:'ianos',u:1,modules:['Y2',null,null,null,null,null]};
+  const rack={...newRack(),items:[item]};
+  const model=placeModel(equipment(item.type,item).clone(),rack,item);
+  moduleLabels(model,item.modules,devices.ianos.module);
+  model.updateMatrixWorld(true);
+  const canvas={after(){},focus(){},addEventListener(){}};
+  const picked=[];
+  const picking=portPicking(canvas,new Group(),null,canvas,{pick:p=>picked.push(p.end.port)},()=>{},()=>[model]);
+  picking.add(rack);
+  const ports=connectionPorts(rack).filter(p=>p.end.bank==='panel');
+  for (const {point} of ports) {
+    const ray=new Raycaster(new Vector3(...point).add(new Vector3(0,0,80)),new Vector3(0,0,-1));
+    assert.ok(picking.pick(ray));
+  }
+  assert.deepEqual(picked,Array.from({length:24},(_,i)=>i+1));
+  const origin=new Vector3(...ports[0].point).add(new Vector3(0,0,80));
+  const clip=new Vector3(...origin);
+  clip.x=devices.ianos.module.bays[0].x;
+  clip.z-=57;
+  assert.equal(picking.pick(new Raycaster(origin,clip.sub(origin).normalize())),false);
+});

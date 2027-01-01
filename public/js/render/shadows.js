@@ -6,7 +6,7 @@ import {watchToggle} from '../ui.js';
 const fragmentShader=`
   uniform sampler2D colour, depths;
   uniform vec2 pixel;
-  uniform float nearPlane, farPlane, focalPixels;
+  uniform float nearPlane, farPlane, focalPixels, night;
   varying vec2 coord;
 
   float distanceAt(vec2 uv) {
@@ -44,6 +44,9 @@ const fragmentShader=`
     vec4 base=texture2D(colour,coord);
     float z=distanceAt(coord);
     float shade=z<farPlane*.99 ? contact(z) : 1.0;
+    // Dark rooms need less contact shading. Fade it out over self-lit LEDs.
+    float bright=max(base.r,max(base.g,base.b));
+    shade=mix(shade,1.,night*(.65+.35*smoothstep(.25,.85,bright)));
     // Convert resolved edges back to premultiplied canvas colour.
     gl_FragColor=vec4(base.rgb*shade/max(base.a,.0001),base.a);
     #include <colorspace_fragment>
@@ -58,7 +61,7 @@ function createPass(renderer) {
   });
   const uniforms={
     colour:{value:target.texture},depths:{value:target.depthTexture},
-    pixel:{value:new T.Vector2()},nearPlane:{value:0},farPlane:{value:0},focalPixels:{value:0}
+    night:{value:0},pixel:{value:new T.Vector2()},nearPlane:{value:0},farPlane:{value:0},focalPixels:{value:0}
   };
   const material=new T.ShaderMaterial({
     uniforms,fragmentShader,depthTest:false,depthWrite:false,blending:T.NoBlending,
@@ -77,6 +80,7 @@ function createPass(renderer) {
     draw(drawScene,scene,camera) {
       const {width,height}=renderer.domElement;
       target.setSize(width,height);
+      uniforms.night.value=scene.userData.dark?1:0;
       uniforms.pixel.value.set(1/width,1/height);
       uniforms.nearPlane.value=camera.near;
       uniforms.farPlane.value=camera.far;

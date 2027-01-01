@@ -3,7 +3,7 @@ import {supplyId} from '../core/ports.js';
 import {roomSurfaces} from './room-surfaces.js';
 import {viewLighting} from './lighting.js';
 import {trafficLayer} from './traffic.js';
-import {monitorIndicators} from './indicators.js';
+import {monitorIndicators,filmTraffic} from './indicators.js';
 import {cableFamilies} from '../core/cables.js';
 import {trayAt} from './tray-picking.js';
 import {portPicking} from './port-picking.js';
@@ -160,7 +160,8 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   });
   const subjects=ray=>[...intersecting(solids,ray),cables,runway,surfaces.floor];
   focusZoom(orbit,new T.Raycaster(),subjects);
-  const traffic=trafficLayer(canvas,camera,subjects);
+  const traffic=filming?filmTraffic(motion):trafficLayer(canvas,camera,subjects);
+  let shotTime;
   const indicators=monitorIndicators(render,traffic);
   const materials=new Map();
   // Place a rectangular part in room coordinates.
@@ -470,7 +471,10 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     // Reuse the interactive splice walk once per route. The player
     // supplies the clock, so a paused film never leaves a timer running.
     shotEffects(dark,link,time,visible,powerOff=false) {
-      if (filming) showIndicators(powerOff);
+      if (filming) {
+        showIndicators(powerOff);
+        shotTime=powerOff || motion.matches ? null : time;
+      }
       // The film canvas owns its layers. Reuse the installed scene and
       // only refilter on a change, never once per frame during a pan.
       if (filming && shotLayers!==visible) {
@@ -502,10 +506,12 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
       orbit.enabled=!active;
       if (!active) { orbit.update();render(); }
     },
+    get animatedLights() {return traffic.animated;},
     showPose({position,target},copy) {
       camera.position.fromArray(position);
       orbit.target.fromArray(target);
       camera.lookAt(orbit.target);
+      if (filming) traffic.sample(camera,layers.devices?shotTime:null);
       if (!playing) { orbit.update();render();return; }
       paintScene();
       copy?.(canvas);

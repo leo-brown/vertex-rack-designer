@@ -702,12 +702,19 @@ function directAttach(result,spec,lookup) {
       return throughBrushes(a,tail,start,passage,(i-(tails.length-1)/2)*spacing,shift);
     }
     const span=distance(start,tail.boot);
-    const reach=Math.min(165,50+span*.16);
-    const sag=Math.min(185,30+span*.17)+(i%2?-3:3);
     if (distance(a.normal,tail.normal)>0 && a.frame===tail.frame)
       return aroundSide({...a,boot:start},tail);
-    return curve(start,offset(start,a.normal,reach,-sag),
-      offset(tail.boot,tail.normal,reach+i*4,-sag),tail.boot,48);
+    // Twinax leaves both strain reliefs axially. For close stacked cages
+    // use a broad U with a depth of half the pitch between the two exits.
+    const reach=Math.min(180,2*span/3);
+    const path=curve(start,offset(start,a.normal,reach),offset(tail.boot,tail.normal,reach),tail.boot,64);
+    // Longer runs can droop, but the slope must stay zero at both boots.
+    const sag=Math.min(140,Math.max(0,span-180)*.18);
+    if (sag) path.forEach((point,j)=>{
+      const t=j/(path.length-1);
+      point[1]-=sag*(4*t*(1-t))**2;
+    });
+    return path;
   });
   // Each leg must reach its own cage. Adding the four runs would quadruple the order length.
   const used=Math.ceil(Math.max(...paths.map((path,i)=>pathLength(path)+a.bootLength+tails[i].bootLength)));

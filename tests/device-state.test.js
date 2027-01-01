@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Group,Color,Matrix4} from '../public/vendor/three.module.js';
+import {Group,Color,Matrix4,PerspectiveCamera} from '../public/vendor/three.module.js';
 import {devices,frameById} from '../public/js/core/catalog.js';
 import {deviceKey,deviceStore,simulatedDevices} from '../public/js/core/device-state.js';
 import {connectionPorts,networkPorts} from '../public/js/core/ports.js';
 import {newBay,newRack} from '../public/js/core/rack.js';
 import {newRoom} from '../public/js/core/room.js';
 import {rackRoutes,roomRoutes} from '../public/js/core/routes.js';
-import {indicatorLayout,monitorIndicators} from '../public/js/render/indicators.js';
+import {indicatorLayout,monitorIndicators,filmTraffic} from '../public/js/render/indicators.js';
 
 // Two identical models in different racks can reuse the same rack-local ID.
 test('room and cropped rack links drive only the connected fibre ports',()=>{
@@ -51,7 +51,8 @@ test('optical ports and equipped copper banks have the right lamps and supply co
     const ports=connectionPorts({...newRack('Lab'),items:[item]});
     for (const {type:medium,linkLight,end:{bank='QSFP28',port}} of ports) {
       const kinds=lenses.filter(l=>l.bank===bank && l.port===port).map(l=>l.kind).sort();
-      if (medium!=='fibre') assert.deepEqual(kinds,linkLight?['link']:[]);
+      if (medium!=='fibre') assert.deepEqual(kinds,
+        linkLight?.activityDx!=null?['activity','link']:linkLight?['link']:[]);
       else {
         const strip=g.indicators?.find(i=>i.bank===bank);
         const expected=strip?[strip.activity===false?'link':'combined']:['activity','link'];
@@ -154,14 +155,18 @@ test('a replacement source updates a single PSU and activity without rebuilding 
   mesh.getColorAt(0,tint);
   assert.equal(tint.getHex(),0x009dff);
   links.getColorAt(0,tint);
-  assert.equal(tint.getHex(),0x00f573);
+  assert.ok(tint.g>0 && tint.g<.1);
+  assert.equal(flashes.size,2);
+  const reverse=[...flashes.keys()].find(l=>l.kind==='link');
+  assert.equal(flashes.get(reverse),false);
   const lens=flashes.keys().next().value;
   assert.equal(lens.port,2);
   assert.equal(lens.kind,'activity');
   assert.equal(flashes.get(lens),true);
   const version=links.instanceMatrix.version;
-  store.ingest('a',{supplies:[false,true],ports:[{...port,activity:false}]});
+  store.ingest('a',{supplies:[false,true],ports:[{...port,activity:false,reverseActivity:true}]});
   assert.equal(flashes.get(lens),false);
+  assert.equal(flashes.get(reverse),true);
   assert.equal(links.instanceMatrix.version,version);
   assert.equal(renders,1);
   store.ingest('a',{supplies:[true,false],ports:[]});
@@ -192,7 +197,8 @@ test('MikroTik arrows point to their own socket and CCR2004 SFP+ lamps are squar
     networkPorts(g,(bank,port,title,x,y)=>{
       for (const lens of lenses.filter(l=>l.bank===bank && l.port===port)) {
         if (bank==='RJ45') {
-          assert.equal(lens.kind,'link');
+          if (model.startsWith('CCR2004')) assert.equal(lens.kind,lens.x<x?'activity':'link');
+          else assert.equal(lens.kind,'link');
           assert.equal(Math.sign(lens.y),Math.sign(y));
           continue;
         }
@@ -328,4 +334,46 @@ test('UFiber uplinks show speed without flashing or lighting spare ports',()=>{
     monitor.clear();
     mesh.dispose();
   }
+});
+
+test('paired arrows skip independently and copper flashes only on linked jacks',()=>{
+  const store=deviceStore(),router={type:'router'},mgmt={type:'ccr2004'};
+  const port=(item,bank,number)=>({item,type:bank==='RJ45'?'ethernet':'fibre',linkLight:bank==='RJ45',end:{bank,port:number}});
+  const draws=[.2,.97,.2,.01, .2,.04];
+  const feed=simulatedDevices(store,[router,mgmt],[
+    {ports:[port(router,'SFP28',1)]},
+    {ports:[port(mgmt,'RJ45',1)]},{ports:[port(mgmt,'RJ45',4)]},
+    {ports:[port(mgmt,'RJ45',5),{end:{bank:'front'}}]}
+  ],()=>draws.shift());
+  feed.tick();
+  const arrows=()=>store.read(router).ports.map(p=>[p.activity,!!p.reverseActivity]);
+  const copper=()=>store.read(mgmt).ports.map(p=>[p.port,p.activity]);
+  assert.deepEqual(arrows(),[[true,false]]);
+  assert.deepEqual(copper(),[[1,false],[4,true]]);
+  feed.tick();
+  assert.deepEqual(arrows(),[[false,true]]);
+  assert.deepEqual(copper(),[[1,true],[4,false]]);
+});
+
+test('film activity repeats on seek and stops when equipment loses power',()=>{
+  const camera=new PerspectiveCamera(41,16/9,5,5000);
+  camera.position.set(-144,0,90);
+  const item={type:'router'},object=new Group();
+  const traffic=filmTraffic({matches:false});
+  const monitor=monitorIndicators(()=>{},traffic);
+  monitor.add(object,item);
+  monitor.start([{ports:[{type:'fibre',item,end:{bank:'SFP28',port:1}}]}]);
+  object.updateMatrixWorld();
+  const host=object.children.at(-1);
+  const sample=t=>{
+    traffic.sample(camera,t);
+    return host.children[0]?.count??0;
+  };
+  const sequence=Array.from({length:24},(_,i)=>sample(i/8));
+  assert.ok(sequence.includes(2) && sequence.includes(0));
+  assert.deepEqual(sequence.map((_,i)=>sample(i/8)),sequence);
+  host.visible=false;
+  assert.equal(sample(sequence.indexOf(2)/8),0);
+  assert.equal(traffic.animated,false);
+  monitor.clear();
 });

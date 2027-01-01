@@ -74,6 +74,15 @@ test('straight QSFP DAC between two switches uses one jacket and round-trips in 
   assert.equal(link.paths.length,1);
   assert.equal(link.sockets.length,2);
   assert.equal(link.error,undefined);
+  for (const line of [link.points,link.points.slice().reverse()]) {
+    const [boot,next]=line;
+    assert.ok(next[2]>boot[2]);
+    assert.ok(Math.abs(next[1]-boot[1])<.04*(next[2]-boot[2]));
+  }
+  const [first,last]=link.ports.map(p=>p.boot);
+  const mid=link.points[(link.points.length-1)/2];
+  assert.ok(Math.abs(mid[1]-(first[1]+last[1])/2)<.01);
+  assert.ok(Math.abs(mid[2]-first[2]-Math.abs(first[1]-last[1])/2)<.01);
 });
 
 test('adjacent DAC tails enter matched front brushes, behind the channel, in both orientations',()=>{

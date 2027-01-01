@@ -219,6 +219,8 @@ export function moduleLabels(model,modules,{bays,tagDepth,labelLimit}) {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(440,44),
     new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false}));
   mesh.position.z = tagDepth+0.8;
+  // Only the tag clips are solid. The transparent ink plane spans every LC socket.
+  mesh.raycast=()=>{};
   mesh.name = 'Module labels';
   model.add(mesh);
   // Repaint the instance texture in place so label edits preserve the camera.

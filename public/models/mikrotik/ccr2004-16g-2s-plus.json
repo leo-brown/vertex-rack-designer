@@ -30,7 +30,7 @@
         "font": 2.7,
         "indicatorFont": 2.3
       },
-      {"kind": "copper-bank", "x": [-146, -73.5], "y": 8.2, "width": 12.7, "boot": 15, "linkLight": {"dx": 6.3, "dy": 3, "z": 3.25}},
+      {"kind": "copper-bank", "x": [-146, -73.5], "y": 8.2, "width": 12.7, "boot": 15, "linkLight": {"dx": 6.9, "activityDx": -6.9, "dy": 5, "z": 3.25}},
       {"kind": "RJ45", "interface": "console", "x": [-2], "y": -8, "width": 14}
     ],
     "usb": {"x": 20, "y": -6, "width": 8.4, "offset": 1.5, "z": 0.9, "depth": 0.8, "color": "#e5dfd0"},
