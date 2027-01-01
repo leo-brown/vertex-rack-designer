@@ -105,3 +105,23 @@ test('the room list and studio share existing browser drafts scoped to one room'
   assert.deepEqual(rows,[]);
   await assert.rejects(request({action:'demoLoad',id:'b'}),/no longer available/);
 });
+
+test('empty room and successive layers change on arrival, including cuts and reverse seeks',()=>{
+  const demo=tour();
+  demo.shots[0].layers=[];
+  const layers=['racks','managers','runway','devices','Power','Copper','Fibre'];
+  for (let i=1;i<=layers.length;i++) {
+    demo.shots[i]={...demo.shots[1],at:4*i,pan:i%2?2:0,layers:layers.slice(0,i)};
+  }
+  const {target,position}=demo.shots[0];
+  demo.shots.push(shot({target,position},32));
+  const {shots}=checkDemo(demo);
+  for (const t of [0,3.9,4,8,12,16,20,24,28,31,14,7.99,0]) {
+    assert.deepEqual(sample(shots,t).layers,layers.slice(0,Math.floor(t/4)));
+  }
+  assert.equal(sample(shots,32).layers,undefined);
+  for (const invalid of [null,'devices',['racks','racks'],['unknown'],[1]]) {
+    shots[0].layers=invalid;
+    assert.throws(()=>checkDemo(demo),/layers/);
+  }
+});

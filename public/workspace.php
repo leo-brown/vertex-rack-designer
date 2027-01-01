@@ -201,6 +201,15 @@ function validDemo(mixed $demo): bool {
             foreach ($v as $n) if (!$number($n) || abs($n)>=1e7) return false;
         }
         if (property_exists($shot,'dark') && !is_bool($shot->dark)) return false;
+        if (property_exists($shot,'layers')) {
+            $allowed=['racks','managers','runway','devices','Power','Copper','Fibre'];
+            if (!is_array($shot->layers) || count($shot->layers)>count($allowed)) return false;
+            foreach ($shot->layers as $layer) {
+                $key=array_search($layer,$allowed,true);
+                if ($key===false) return false;
+                unset($allowed[$key]);
+            }
+        }
         if (property_exists($shot,'trace') && !isGuid($shot->trace)) return false;
         $marks=$shot->highlights ?? [];
         if (!is_array($marks) || count($marks)>4) return false;

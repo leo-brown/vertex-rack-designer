@@ -130,7 +130,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   const root=new T.Group(),unit=new T.BoxGeometry();
   scene.add(root);
   let room,runway,groups=[],targets=[],tags=[],cleanup=[],mode='orbit';
-  let traced;
+  let traced,shotLayers;
   const motion=filming && window.matchMedia('(prefers-reduced-motion: reduce)');
   const lighting=viewLighting(scene,'room',render,dark=>{
     lightCables(cables,dark);
@@ -168,7 +168,11 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     labels(anchors,false);
     cables=null;
     traced=undefined;
-    if (filming) lighting(undefined);
+    if (filming) {
+      shotLayers=undefined;
+      for (const key of Object.keys(layers)) layers[key]=true;
+      lighting(undefined);
+    }
     runway=null;
     room=null;
     drawScene=null;
@@ -427,7 +431,15 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     overlay(draw) { overlay=draw;if (!playing) render(); },
     // Reuse the interactive splice walk once per route. The player
     // supplies the clock, so a paused film never leaves a timer running.
-    shotEffects(dark,link,time) {
+    shotEffects(dark,link,time,visible) {
+      // The film canvas owns its layers. Reuse the installed scene and
+      // only refilter on a change, never once per frame during a pan.
+      if (filming && shotLayers!==visible) {
+        shotLayers=visible;
+        for (const key of Object.keys(layers)) layers[key]=key==='floor' || !visible || visible.includes(key);
+        filterCables(cables,new Set(visible??cableFamilies),leads);
+        applyLayers();
+      }
       lighting(dark);
       if (link!==traced) {
         highlightCable(cables,link);

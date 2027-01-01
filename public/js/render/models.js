@@ -56,6 +56,7 @@ const nameplateSpace=new Map(Object.entries({
   crs518:[89,176,7],
   ccr2004:[45,178,-5],
   ccr2004Fibre:[98,170,-2],
+  rb2011:[66,147,-4],
   rb3011:[66,147,-4],
   udmPro:[-181,-77,-11],
   // On UFiber units tape covers the wordmark up to the first PON light.

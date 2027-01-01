@@ -19,7 +19,7 @@ const rackWith=(...items)=>({...newRack('Lab'),items});
 test('all optical and data banks have unique addresses and console sockets stay excluded',()=>{
   for (const [type,optical,copper] of [
     ['router',14,1],['ccr2004',2,16],['ccr2004Fibre',14,1],['switch',26,1],
-    ['rb3011',1,10],['crs518',18,1],['copperSwitch',2,24],['olt',10,1],['rs822rp',0,4],
+    ['rb2011',1,10],['rb3011',1,10],['crs518',18,1],['copperSwitch',2,24],['olt',10,1],['rs822rp',0,4],
     ['coupler',0,48],['fibre',144,0],['fibreApc',144,0]
   ]) {
     const ports=connectionPorts(rackWith(item(type)));

@@ -1,3 +1,4 @@
+import {cableFamily} from '../core/cables.js';
 import {connectionPorts} from '../core/ports.js';
 import {Vector3} from '../../vendor/three.module.js';
 
@@ -30,6 +31,10 @@ function traceSplices(link) {
 export function annotations(canvas,view) {
   const ctx=canvas.getContext('2d'),point=new Vector3();
   let routes,frame,traceColour,traced,spans=[];
+  function visibleLink(id) {
+    const link=routes?.get(id);
+    if (link && (!frame.layers || frame.layers.includes(cableFamily(link)))) return link;
+  }
   function draw(camera) {
     ctx.clearRect(0,0,1280,720);
     if (!frame) return;
@@ -58,7 +63,7 @@ export function annotations(canvas,view) {
     }
     ctx.font='600 21px system-ui';
     for (const [i,mark] of (frame.highlights??[]).entries()) {
-      const link=routes?.get(mark.id);
+      const link=visibleLink(mark.id);
       if (!link?.points) continue;
       const colour=traceColour??colours[i];
       // Separate coincident runs by a few screen pixels but meet the
@@ -124,12 +129,12 @@ export function annotations(canvas,view) {
     },
     write(next,time=next.at) {
       frame=next;
-      const link=routes?.get(next.trace);
+      const link=visibleLink(next.trace);
       if (link!==traced) {
         traced=link;
         spans=traceSplices(link);
       }
-      traceColour=view.shotEffects(next.dark,link,time);
+      traceColour=view.shotEffects(next.dark,link,time,next.layers);
       view.overlay(draw);
     }
   };

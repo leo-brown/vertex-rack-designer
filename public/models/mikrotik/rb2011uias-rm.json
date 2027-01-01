@@ -1,0 +1,51 @@
+{
+  "brand": "MikroTik",
+  "model": "RB2011UiAS-RM",
+  "name": "RB2011UiAS-RM",
+  "type": "5 × Gigabit Ethernet · 5 × Fast Ethernet · 1 × SFP",
+  "width": 443,
+  "depth": 92,
+  "height": 44,
+  "units": 1,
+  "sockets": [-182],
+  "socketY": -8,
+  "inlet": "DC jack",
+  "source": "https://mikrotik.com/product/RB2011UiAS-RM",
+  "geometry": {
+    "kind": "network",
+    "portLenses": "arrows",
+    "body": "#9f2a31",
+    "face": "#29292c",
+    "ink": "#efefef",
+    "cover": "plain",
+    "ports": [
+      {"kind": "optic", "interface": "SFP", "x": [-190], "y": -10, "width": 13.5, "labels": ["SFP"], "labelY": 18},
+      {
+        "kind": "RJ45", "interface": "RJ45", "x": [-170, -156, -142, -128, -114, -66, -52, -38, -24, -10],
+        "y": -8.5, "width": 12.2, "labelY": 18.5, "font": 2.9,
+        "labels": ["ETH1", "ETH2", "ETH3", "ETH4", "ETH5", "ETH6", "ETH7", "ETH8", "ETH9", "ETH10"]
+      }
+    ],
+    "usb": {"x": -210, "y": -8, "width": 7, "offset": 1.6, "color": "#28282d"},
+    "indicators": [
+      {"x": -100, "y": -8, "count": 5, "spacing": 5, "first": 1, "font": 2.8, "labelY": -3},
+      {"x": -100, "y": -13, "count": 5, "spacing": 5, "first": 6, "font": 2.8, "labelY": -17.5}
+    ],
+    "powerLight": [-202,-8],
+    "lights": [[-202,-13]],
+    "ventBands": [{"x": -210, "y": 14, "count": 45, "pitch": 4.75}, {"x": 80, "y": 14, "count": 29, "pitch": 4.75}],
+    "display": {"x": 42, "y": 0, "width": 39, "height": 32, "title": "ether1"},
+    "rules": [[-17,0.5,14,0.8],[-17,15.5,14,0.8]],
+    "ruleColor": "#f7d34d",
+    "labels": [
+      ["USB", -210, -18, 2.6], ["GIGABIT ETHERNET", -142, 1, 2.9, true],
+      ["FAST ETHERNET", -40, 1, 2.9, true], ["PoE", -10, 2.1, 2.5, true, "#f7d34d"],
+      ["$brand", 166, 4, 5, true], ["routerboard", 186, -4, 10.5, true], ["$model", 186, -15, 6]
+    ],
+    "rear": {
+      "supply": "barrel", "console": [-198,-8], "reset": [-47,-13], "strainRelief": [-140,-8],
+      "vents": [], "slotBanks": [-110, -68, -26, 16, 58],
+      "ink": "#e6e6e6"
+    }
+  }
+}

@@ -93,6 +93,8 @@ Open **Demos** in the room sidebar to **Play** or **Edit** a saved demo. Play sh
 
 In **3D** or **Aisle**, choose **Create demo** to capture the opening camera position. The editor shows the 16:9 frame viewers will see. Drag to orbit, right-drag to pan and scroll to zoom. Use **+ Capture view** for each destination. Select a shot to change its caption, sound or timing, or choose **Replace view** to adjust the framing.
 
+Use **Visible layers** to choose which structures and cable families appear on arrival. Clear all seven for an empty room. A captured view inherits the selected shot’s lighting and layers. Scrubbing restores each shot independently of the room toolbar.
+
 Use **Lights off for this shot** to dim the demo scene on arrival. In **Cable highlights**, choose an **End-to-end fibre trace** to pulse the connected path through the patch panel, ODF and street cable. Select the same fibre on successive shots to keep following it. The demo leaves your room lighting preference alone.
 
 Use **Cable highlights** to trace up to four connections on a shot. Choose the end to label and edit its text. Leave the text blank for a line alone. Highlight the same cable on consecutive shots to keep the trace visible during the pan.

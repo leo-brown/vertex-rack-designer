@@ -1,7 +1,7 @@
 import {$,button,setupFullscreen} from '../ui.js';
 import {validateWorkspace} from '../workspace.js';
 import {roomRoutes} from '../core/routes.js';
-import {checkDemo,duration,shot} from '../core/demo.js';
+import {checkDemo,duration,shot,demoLayers,allLayers} from '../core/demo.js';
 import {roomView} from '../render/room-view.js';
 import {cableId,endName} from './annotations.js';
 import {player,readVoice} from './playback.js';
@@ -51,6 +51,10 @@ const template=`
       </div>
       <label>Caption<input id="film-text" maxlength="100" placeholder="Optional on-screen text"></label>
       <label class="switch"><input type="checkbox" id="film-dark"> Lights off for this shot</label>
+      <details id="film-layers"><summary>Visible layers</summary>
+        <p>The room stays visible. Clear all layers to show the empty room.</p>
+        ${Object.entries(demoLayers).map(([id,name])=>`<label class="switch"><input type="checkbox" value="${id}"> ${name}</label>`).join('')}
+      </details>
       <label class="switch"><input type="checkbox" id="film-sound"> Reveal sound on arrival</label>
       <div class="film-row"><button id="film-replace">Replace view</button><button id="film-remove" class="danger">Remove shot</button></div>
       <label class="film-row">Final hold (s)<input id="film-hold" min=".1" max="600" step=".1" type="number"></label>
@@ -211,6 +215,7 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
   let demo,chosen,dirty=false,busy=false,meta,recorder;
   const ask=(action,params={})=>request({...meta,action,...params});
   const current=()=>demo.shots[chosen];
+  const layers=[...$('film-layers').querySelectorAll('input')];
   const changed=()=>{ dirty=true;$('film-save').textContent='Save demo';message(''); };
   const discard=()=>!dirty || confirm('Discard unsaved demo changes?');
 
@@ -297,6 +302,7 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
     $('film-text').value=s.caption;
     $('film-sound').checked=s.sound;
     $('film-dark').checked=!!s.dark;
+    for (const box of layers) box.checked=(s.layers??allLayers).includes(box.value);
     trace.value=s.trace??'';
     if (s.trace && !trace.value) trace.add(new Option('Cable missing',s.trace,false,true));
     $('film-hold').value=demo.hold;
@@ -385,7 +391,10 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
   // timestamp never silently moves or deletes the neighbouring shots.
   $('film-add').onclick=()=>{
     const at=demo.shots.at(-1).at+4;
-    demo.shots.push(shot(view.pose(),Math.round(at*10)/10));
+    const next=shot(view.pose(),Math.round(at*10)/10);
+    if (current().layers) next.layers=[...current().layers];
+    if (current().dark) next.dark=true;
+    demo.shots.push(next);
     try { checkDemo(demo); }
     catch (e) {demo.shots.pop();message(e.message);return;}
     changed();choose(demo.shots.length-1);
@@ -395,6 +404,12 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
   $('film-replace').onclick=()=>{Object.assign(current(),view.pose());changed();choose(chosen);message('View replaced.');};
   $('film-remove').onclick=()=>{demo.shots.splice(chosen,1);changed();choose(chosen-1);};
   $('film-text').oninput=e=>{current().caption=e.target.value;changed();transport.write(current());rows();};
+  $('film-layers').onchange=()=>{
+    const visible=layers.filter(box=>box.checked).map(box=>box.value);
+    if (visible.length===allLayers.length) delete current().layers;
+    else current().layers=visible;
+    changed();transport.write(current());
+  };
   $('film-dark').onchange=e=>{current().dark=e.target.checked;changed();transport.write(current());};
   trace.onchange=()=>{
     if (trace.value) current().trace=trace.value;

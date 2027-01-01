@@ -74,6 +74,14 @@ $published=publishedDemo($db,$live['link']);
 check($published['demo']==$demo && !str_contains(json_encode($published),'Private'));
 check(str_contains(json_encode($published),'Sensitive site'));
 $shot=$demo->shots[0];
+foreach ([null,1,['racks','racks'],['bad'],[false]] as $invalid) {
+    $shot->layers=$invalid;
+    check(!validDemo($demo));
+}
+$shot->layers=[];
+check(validDemo($demo));
+$shot->layers=['racks','managers','runway','devices','Power','Copper','Fibre'];
+check(validDemo($demo));
 $shot->dark=1;
 check(!validDemo($demo));
 $shot->dark=true;
