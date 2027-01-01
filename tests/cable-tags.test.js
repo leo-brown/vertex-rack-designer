@@ -55,7 +55,7 @@ test('visible slack compresses clearances only, preserving the inventory and ODF
 });
 
 test('batches retain picking ownership through tracing, layer changes and disposal',t=>{
-  const ctx={save(){},restore(){},scale(){},translate(){},fillText(){},fillRect(){},measureText:()=>({width:100})};
+  const ctx={save(){},restore(){},scale(){},translate(){},fillText(){assert.equal(this.fillStyle,'#000');},measureText:()=>({width:100})};
   const original=globalThis.document;
   globalThis.document={createElement:()=>({getContext:()=>ctx})};
   t.after(()=>{if (original) globalThis.document=original;else delete globalThis.document;});
@@ -63,6 +63,8 @@ test('batches retain picking ownership through tracing, layer changes and dispos
   Object.assign(group.userData,{links,palette:new Map(),entries:[],highlighted:[]});
   addCableTags(group,links,labelDefaults);
   const [batch]=group.children,[body,paper]=batch.children;
+  assert.equal(paper.material.transparent,true);
+  assert.equal(paper.material.depthWrite,false);
   assert.equal(body.count,4);
   focusCableTags(group,new Set([links[1].cable]));
   assert.equal(body.count,2);

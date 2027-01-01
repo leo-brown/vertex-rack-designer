@@ -22,16 +22,20 @@ const renderers=new Map(Object.entries({
 const models=new Map();
 
 // Reuse meshes for identical physical configurations across racks.
-export function equipment(type,{modules,secondPsu,cassettes,batteryLead,managementCard}={},connected=false) {
+export function equipment(type,{modules,secondPsu,cassettes,batteryLead,managementCard,label}={},connected=false) {
   const device=deviceFor({type,secondPsu});
   if (device.module) modules??=fullChassis(device);
-  // User labels and LED state belong to the instance. Cache only physical variants.
-  const key=JSON.stringify([type,connected,!!secondPsu,!!batteryLead,!!managementCard,cassettes,modules?.map(label=>label!==null)]);
+  // Clear tape cannot mask a factory wordmark. Cache a bare face for
+  // named OLTs, never the individual hostname or a mutated catalogue.
+  const wordmark=label?.trim()?nameplateSpace.get(type)?.[4]:undefined;
+  const key=JSON.stringify([type,wordmark,connected,!!secondPsu,!!batteryLead,!!managementCard,cassettes,modules?.map(label=>label!==null)]);
   if (models.has(key)) return models.get(key);
   const draw=renderers.get(device.geometry.kind);
   if (!draw) throw Error('Unknown geometry for '+type);
   const b=builder();
-  draw(b,device,modules ?? cassettes,managementCard);
+  const face=wordmark?{...device,geometry:{...device.geometry,
+    labels:device.geometry.labels.filter(([text])=>text!==wordmark)}}:device;
+  draw(b,face,modules ?? cassettes,managementCard);
   const model=b.finish();
   // Batch fixed power accessories separately from their chassis. Once a
   // PDU is plugged in, the routed cable supplies the lead and plug.
@@ -48,8 +52,7 @@ export function equipment(type,{modules,secondPsu,cassettes,batteryLead,manageme
   return model;
 }
 
-// Clear faceplate spans in mm [left, right, centre Y], between the factory
-// markings. Keep tape off the vents, screen, controls and status lights.
+// Faceplate spans in mm [left, right, centre Y, width fraction, replaced wordmark].
 const nameplateSpace=new Map(Object.entries({
   router:[27,159,2],
   switch:[73,152,0],
@@ -59,9 +62,8 @@ const nameplateSpace=new Map(Object.entries({
   rb2011:[66,147,-4],
   rb3011:[66,147,-4],
   udmPro:[-181,-77,-11],
-  // On UFiber units tape covers the wordmark up to the first PON light.
-  olt:[-192,-146,0,1],
-  olt4:[-128,-82,0,1]
+  olt:[-192,-146,0,1,'UFiber'],
+  olt4:[-128,-82,0,1,'UFiber']
 }));
 
 // Attach to the mounted instance, never the cached chassis or floating callouts.
@@ -74,11 +76,7 @@ export function routerNameplate(model,{type,label}) {
   canvas.width=Math.round(width*10);
   canvas.height=height*10;
   const ctx=canvas.getContext('2d');
-  ctx.fillStyle='#b69635';
-  ctx.fillRect(0,0,canvas.width,canvas.height);
-  ctx.fillStyle='#ffda56';
-  ctx.fillRect(2,2,canvas.width-4,canvas.height-4);
-  ctx.fillStyle='#191b20';
+  ctx.fillStyle='#000';
   ctx.textAlign='center';
   ctx.textBaseline='middle';
   // Prefer a natural break over squeezing a long hostname into a narrow gap.
@@ -97,7 +95,7 @@ export function routerNameplate(model,{type,label}) {
   const map=new THREE.CanvasTexture(canvas);
   map.colorSpace=THREE.SRGBColorSpace;
   map.anisotropy=4;
-  const plate=new THREE.Mesh(new THREE.PlaneGeometry(width,height),new THREE.MeshBasicMaterial({map}));
+  const plate=new THREE.Mesh(new THREE.PlaneGeometry(width,height),new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false}));
   plate.name='Router nameplate';
   plate.position.set((left+right)/2,y,.4);
   model.add(plate);

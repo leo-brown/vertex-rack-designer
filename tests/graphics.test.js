@@ -264,7 +264,7 @@ test('router tape belongs to the named chassis and respects each clear faceplate
   t.after(()=>{ if (previous) globalThis.document=previous; else delete globalThis.document; });
   globalThis.document={createElement:()=>{
     const lines=[];
-    return {lines,getContext:()=>({fillRect(){},measureText:text=>({width:text.length*40}),
+    return {lines,getContext:()=>({measureText:text=>({width:text.length*40}),
       fillText:text=>lines.push(text)})};
   }};
   const group=new Group();
@@ -280,6 +280,8 @@ test('router tape belongs to the named chassis and respects each clear faceplate
   ]) {
     routerNameplate(group,{type,label});
     const plate=group.children.at(-1);
+    assert.equal(plate.material.transparent,true);
+    assert.equal(plate.material.depthWrite,false);
     assert.equal(plate.position.x,(left+right)/2);
     assert.equal(plate.geometry.parameters.width,(right-left)*.4);
     assert.equal(plate.material.map.image.lines.join('').replaceAll(' ',''),label.replaceAll(' ',''));
@@ -300,4 +302,22 @@ test('router tape belongs to the named chassis and respects each clear faceplate
     part.addEventListener('dispose',()=>released++);
   group.traverse(disposeEquipmentPart);
   assert.equal(released,3);
+});
+
+test('clear OLT tape replaces only the named chassis wordmark',t=>{
+  const previous=globalThis.document;
+  t.after(()=>{if (previous) globalThis.document=previous;else delete globalThis.document;});
+  globalThis.document={createElement:()=>{
+    const lines=[];
+    return {lines,getContext:()=>({scale(){},translate(){},fillRect(){},fillText:text=>lines.push(text)})};
+  }};
+  const branded=model=>model.children.some(m=>m.material.map?.image.lines?.includes('UFiber'));
+  for (const type of ['olt','olt4']) {
+    const original=equipment(type);
+    const named=equipment(type,{label:'OLT Y3-1'});
+    assert.ok(branded(original));
+    assert.ok(!branded(named));
+    assert.equal(equipment(type,{label:'OLT Y3-2'}),named);
+    assert.equal(equipment(type,{label:'   '}),original);
+  }
 });

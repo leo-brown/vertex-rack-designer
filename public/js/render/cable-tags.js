@@ -79,16 +79,15 @@ function batch(tags,settings) {
   const group=new T.Group();
   group.userData.link=tags[0].link;
   group.userData.cableTags=true;
-  const body=new T.InstancedMesh(slide(),new T.MeshStandardMaterial({color:0xffcd00,roughness:.57}),tags.length);
+  const body=new T.InstancedMesh(slide(),new T.MeshStandardMaterial({color:0xdce1e6,roughness:.57}),tags.length);
   const owners=body.userData.owners=tags.map(t=>t.link);
   const canvas=document.createElement('canvas');
   const count=new Set(owners).size;
   canvas.width=tileWidth*Math.min(columns,count);
   canvas.height=tileHeight*Math.ceil(count/columns);
   const ctx=canvas.getContext('2d');
-  ctx.fillStyle='#fafafa';
-  ctx.fillRect(0,0,canvas.width,canvas.height);
-  ctx.fillStyle='#121722';
+  // Only the ink is opaque. The slide supplies the colour under the tape.
+  ctx.fillStyle='#000';
   ctx.textAlign='center';
   ctx.textBaseline='middle';
   const tiles=new Map(),vertices=[],uv=[],indices=[];
@@ -123,7 +122,7 @@ function batch(tags,settings) {
   const map=new T.CanvasTexture(canvas);
   map.colorSpace=T.SRGBColorSpace;
   map.anisotropy=4;
-  const print=new T.Mesh(paper,new T.MeshBasicMaterial({map,transparent:true}));
+  const print=new T.Mesh(paper,new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}));
   print.renderOrder=1; // Keep ink above the film trace on visible holders.
   print.raycast=()=>{}; // The slide immediately underneath owns the hit.
   group.add(body,print);
