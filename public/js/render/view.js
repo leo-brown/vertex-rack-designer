@@ -1,3 +1,5 @@
+import {showCableTags} from './cable-tags.js';
+import {labelDefaults} from '../core/label-settings.js';
 import {sceneLayers} from '../cable-filter.js';
 import {lightScene,viewLighting} from './lighting.js';
 import {trafficLayer} from './traffic.js';
@@ -208,10 +210,10 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
     render();
   }
   // Rebuild only when the layout or its connections change.
-  function connections(links) {
+  function connections(links,settings=labelDefaults) {
     ready=false;
     if (cables) disposeCables(cables);
-    cables=cableMeshes(links,scene.userData.dark);
+    cables=cableMeshes(links,scene.userData.dark,settings);
     filterCables(cables,types);
     scene.add(cables);
     render();
@@ -227,6 +229,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
       }
       band.visible=marked && layers.racks && !detail;
       marker.visible=!!selected && selectedSocket!=null && !selected.batteryLead && (detail || layers.devices);
+      showCableTags(cables,layers.tags!==false);
       if (cables) cables.visible=types.size>0 && !detail;
       sockets?.sync();
       drawLit(drawScene,scene,camera,appearance!=='wireframe');

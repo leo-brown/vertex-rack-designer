@@ -1,3 +1,5 @@
+import {showCableTags} from './cable-tags.js';
+import {labelDefaults} from '../core/label-settings.js';
 import {sceneLayers} from '../cable-filter.js';
 import {supplyId} from '../core/ports.js';
 import {roomSurfaces} from './room-surfaces.js';
@@ -203,13 +205,13 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   }
 
   // Rebuild the room from current rack dimensions and visibility settings.
-  function draw(next,racks,selected,showGrid,showLabels,showRunway=true,links=[],types=new Set(cableFamilies)) {
+  function draw(next,racks,selected,showGrid,showLabels,showRunway=true,links=[],types=new Set(cableFamilies),settings=labelDefaults) {
     clear();
     room=next;
     if (filming) resize();
     frameRoom(false);
     names=showLabels;
-    cables=cableMeshes(links,scene.userData.dark);
+    cables=cableMeshes(links,scene.userData.dark,settings);
     root.add(cables);
     cleanup.push(()=>disposeCables(cables));
     showChannel=showRunway;
@@ -339,6 +341,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   // structural parts so a user can inspect floating devices and leads.
   function applyLayers() {
     if (!room) return;
+    showCableTags(cables,layers.tags!==false);
     for (const frame of frames) frame.visible=layers.racks;
     for (const model of equipmentGroups) model.visible=layers.devices;
     for (const manager of managers) manager.visible=layers.managers;

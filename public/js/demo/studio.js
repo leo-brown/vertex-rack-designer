@@ -187,7 +187,7 @@ export async function openDemo() {
 }
 
 // Private preview uses the current room and never opens the public player.
-export function previewDemo(room,racks,links,demo) {
+export function previewDemo(room,racks,links,demo,settings) {
   const ui=surface(false);
   const {root,view,transport}=ui;
   if (root.open) return;
@@ -210,12 +210,12 @@ export function previewDemo(room,racks,links,demo) {
   root.oncancel=e=>{e.preventDefault();close();};
   root.showModal();
   transport.bind(links);
-  view.draw(room,racks,-1,true,false,true,links);
+  view.draw(room,racks,-1,true,false,true,links,undefined,settings);
   ui.load(demo);
   ui.start();
 }
 
-export async function editDemo(room,racks,links,initial,{request,server,record:saved}) {
+export async function editDemo(room,racks,links,initial,{request,server,record:saved,settings}) {
   const ui=surface(false);
   const {root,view,panel,message,jump,transport,update}=ui;
   if (root.open) return;
@@ -541,7 +541,7 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
   $('film-close').onclick=close;
   root.oncancel=e=>{e.preventDefault();close();};
   root.showModal();
-  view.draw(room,racks,-1,true,false,true,links);
+  view.draw(room,racks,-1,true,false,true,links,undefined,settings);
   if (!initial) { view.fit();initial=view.pose(); }
   if (saved) load(saved);
   else fresh();

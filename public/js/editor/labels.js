@@ -1,6 +1,6 @@
 import {cableHolder} from '../core/cables.js';
 import {$,button,quantity} from '../ui.js';
-import {labelDefaults,labelSettings,labelEligible,printedLabel,readPrintLabel} from '../core/label-settings.js';
+import {labelFontSize,labelDefaults,labelSettings,labelEligible,printedLabel,readPrintLabel} from '../core/label-settings.js';
 
 const example={cable:{length:1000},ports:[
   {deviceName:'border-X',rackName:'R01',label:'SFP+ 1'},
@@ -41,10 +41,6 @@ export function setupLabels(initial,store,currentLinks) {
 
   // Keep the two lines at the same point size. Only build DOM for the
   // current preview and the final print job, even in a large room.
-  function size(lines) {
-    const width=Math.max(...lines.map(line=>measure.measureText(line).width));
-    return Math.min(2.8,(settings.printable-1)/2.4,(settings.width-1.6)*100/width);
-  }
   function face(lines,fontSize) {
     const el=document.createElement('div');
     el.className='label-face';
@@ -101,7 +97,7 @@ export function setupLabels(initial,store,currentLinks) {
       [row.design.size,
         profile.lineA||profile.lineB?'Custom':'Auto',label.offsetA/10+' / '+label.offsetB/10+' cm',label.holderLength+' mm'].join(' · ');
     show.append(note);
-    row.fontSize=size(label.lines);
+    row.fontSize=labelFontSize(label.lines,measure,settings);
   }
 
   function update(event) {
@@ -161,7 +157,7 @@ export function setupLabels(initial,store,currentLinks) {
       field('lineB').placeholder=label.generated[1];
       for (const key of fields.slice(2)) field(key).placeholder=label[key]/scale(key);
     }
-    const fontSize=size(label.lines),el=face(label.lines,fontSize);
+    const fontSize=labelFontSize(label.lines,measure,settings),el=face(label.lines,fontSize);
     preview.replaceChildren(el);
     const zoom=Math.min(4,(preview.clientWidth-24)/el.offsetWidth,106/el.offsetHeight);
     el.style.transform='scale('+zoom+')';

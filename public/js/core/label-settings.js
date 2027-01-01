@@ -110,3 +110,9 @@ export function printedLabel(link,settings,profile=link.cable?.printLabel) {
     enabled:profile?.enabled!==false && placementFits(length,profile)
   };
 }
+
+// Both the print sheet and the 3D wrap measure bold Arial at 100 px.
+export function labelFontSize(lines,ctx,{width,printable}) {
+  const longest=Math.max(...lines.map(line=>ctx.measureText(line).width));
+  return Math.min(2.8,(printable-1)/2.4,Math.max(width-1.6,width*.5)*100/longest);
+}

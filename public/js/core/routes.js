@@ -988,7 +988,7 @@ export function rackRoutes(id,racks,rooms,preferredRoom) {
       }
       const index=link.cable.ends.findIndex(e=>e.rack===id);
       if (index<0) continue;
-      const p=link.ports[index],partial={...link,points:null,remote:true,fullRoute:link};
+      const p=link.ports[index],partial={...link,points:null,remote:true,localEnd:index,fullRoute:link};
       if (p && link.points) {
         const lines=link.paths??[link.points];
         const clipped=lines.map(line=>clipAtRack(line,p,rack,index));

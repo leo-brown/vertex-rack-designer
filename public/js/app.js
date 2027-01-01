@@ -78,7 +78,7 @@ function start(storage,initial) {
         apply(next,selected);
       }
     });
-    view?.connections(links);
+    view?.connections(links,labelSettings);
   }
   const pages=navigation(currentPage,restorePage);
   // Give new racks stable IDs before linking them to a room or saving.
@@ -509,7 +509,7 @@ function start(storage,initial) {
       const canvas=$('scene');
       if (document.querySelector('main').hidden) return;
       view=createView(canvas,select,trace.show,selectUnit,linker,openTray);
-      view.connections(links);
+      view.connections(links,labelSettings);
       overlays();
       view.setProject(rackIds[index],baySide(rooms,rackIds[index]));
       view.update(rack(),current(),socket);
@@ -993,7 +993,7 @@ function start(storage,initial) {
   }
   const openLabels=setupLabels(labelSettings,(settings,changes)=>{
     labelSettings=settings;
-    if (!changes.size) return save();
+    if (!changes.size) return refreshEdit();
     // A filtered batch may span room leads and several racks. Snapshot each
     // owner once, retaining object identity for further edits in this dialog.
     function applyLabels(owner,id) {
@@ -1010,7 +1010,7 @@ function start(storage,initial) {
     rooms.forEach(applyLabels);
     refreshEdit();
   },()=>designer.active()?designer.links:$('gallery').hidden?links:[]);
-  designer=setupRooms({rooms,rackMap,save,openRack,remember,historyButtons,changed:pages.changed,canShare:!!storage.share,demo:storage.demo,
+  designer=setupRooms({rooms,rackMap,labelProfile:()=>labelSettings,save,openRack,remember,historyButtons,changed:pages.changed,canShare:!!storage.share,demo:storage.demo,
     commitRack,editTracedCable,openLabels,openTray,
     // Register both bay projects with the same IDs used by the room.
     addBays(entries) {

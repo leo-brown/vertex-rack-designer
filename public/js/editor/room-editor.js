@@ -23,7 +23,7 @@ function summary(r) {
 }
 
 // Share a single room selection between the plan, inspector and 3D scene.
-export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare,demo,remember,historyButtons,commitRack,editTracedCable,openLabels,openTray}) {
+export function setupRooms({rooms,rackMap,labelProfile,save,openRack,changed,addBays,canShare,demo,remember,historyButtons,commitRack,editTracedCable,openLabels,openTray}) {
   const plan=$('plan'), canvas=$('room-scene');
   let links=[];
   const routes=preference('room-routes',paint);
@@ -183,7 +183,7 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
     if (!view) return;
     const types=visibleTypes(routes,trace);
     if (dirty) {
-      view.draw(room(),racks,selected,pressed(grid),pressed(labels),runway.visible,links,types);
+      view.draw(room(),racks,selected,pressed(grid),pressed(labels),runway.visible,links,types,labelProfile());
       dirty=false;
     } else {
       view.options(pressed(grid),pressed(labels),runway.visible,types);
@@ -211,8 +211,8 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
       // Resolve rack replacements made since the room view was painted.
       const layout=room(),currentRacks=rackMap();
       const routes=roomRoutes(layout,currentRacks);
-      if (play) studio.previewDemo(layout,currentRacks,routes,record.demo);
-      else await studio.editDemo(layout,currentRacks,routes,isPlan()?null:view?.pose(),{request,server:!!demo,record});
+      if (play) studio.previewDemo(layout,currentRacks,routes,record.demo,labelProfile());
+      else await studio.editDemo(layout,currentRacks,routes,isPlan()?null:view?.pose(),{request,server:!!demo,record,settings:labelProfile()});
     } catch (err) { if (ready()) status(err.message); }
   });
   // Synchronise the inspector and highlight without rebuilding the plan.

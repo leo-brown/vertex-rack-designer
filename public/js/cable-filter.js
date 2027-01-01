@@ -62,7 +62,7 @@ export function setupCableFilter(toggle) {
   const canvas=document.getElementById(room?'room-scene':'scene');
   const state={visible:{}};
   layersByCanvas.set(canvas,state);
-  const classes={racks:'Racks',devices:'Devices'};
+  const classes={racks:'Racks',devices:'Devices',tags:'Cable tags'};
   if (room) Object.assign(classes,{managers:'Cable managers',runway:'Fibre runway',floor:'Floor and walls'});
   const layerKey='vertex-view:'+toggle.id+'-layers';
   let hidden=[];

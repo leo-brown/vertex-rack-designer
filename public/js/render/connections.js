@@ -1,3 +1,4 @@
+import {addCableTags,focusCableTags} from './cable-tags.js';
 import {fibreTraces} from '../core/fibre-map.js';
 import * as T from '../../vendor/three.module.js';
 import {withOverview} from './detail.js';
@@ -411,7 +412,7 @@ function addJacket(group,link,spec,points,material) {
 }
 
 // Sweep one or two jackets along the shared route and keep both connectors independently positioned.
-export function cableMeshes(routes,dark=false) {
+export function cableMeshes(routes,dark=false,settings) {
   const group=new T.Group();
   group.userData.links=routes;
   const palette=group.userData.palette=new Map();
@@ -446,6 +447,7 @@ export function cableMeshes(routes,dark=false) {
     body.userData.link=body.children[0].userData.owners[0];
     group.add(body);
   }
+  if (settings) addCableTags(group,routes,settings);
   lightCables(group,dark);
   return group;
 }
@@ -464,7 +466,8 @@ export function filterCables(group,types,leads=[],sockets) {
     group.visible=types.size>0;
     const visible=group.userData.visibleLinks=new Set(
       group.userData.links.filter(link=>types.has(cableFamily(link))));
-    for (const part of group.children) part.visible=visible.has(part.userData.link);
+    for (const part of group.children)
+      part.visible=visible.has(part.userData.link) && (!part.userData.cableTags || data.showTags!==false);
   }
   const power=types.has('Power');
   for (const mesh of leads) mesh.visible=mesh.userData?.fibreEntry?types.has('Fibre'):power;
@@ -478,7 +481,11 @@ export function disposeCables(group) {
   group.traverse(mesh=>{
     if (!mesh.isMesh) return;
     if (mesh.isInstancedMesh) mesh.dispose();
-    else mesh.geometry.dispose();
+    if (mesh.parent.userData.cableTags) {
+      mesh.material.map?.dispose();
+      mesh.material.dispose();
+      mesh.geometry.dispose();
+    } else if (!mesh.isInstancedMesh) mesh.geometry.dispose();
   });
   for (const material of group.userData.palette.values()) material.dispose();
   group.removeFromParent();
@@ -612,7 +619,7 @@ export function pulseTrace(trace,elapsedMs) {
 export function highlightCable(group,link,render,canvas) {
   if (!group) return;
   clearTrace(group);
-  if (!link) return;
+  if (!link) return focusCableTags(group);
   const data=group.userData,{strands,highlighted,entries}=data;
   const trace=data.trace??=new T.MeshBasicMaterial({color:pink});
   trace.color.copy(pink);
@@ -621,7 +628,9 @@ export function highlightCable(group,link,render,canvas) {
     mesh.material=trace;
     highlighted.push(mesh);
   }
+  const selected=new Set();
   function select(cable,mask=-1) {
+    selected.add(cable);
     strands.get(cable)?.forEach((mesh,i)=>{if (mask & (1<<i)) mark(mesh);});
   }
   select(link.cable);
@@ -640,6 +649,7 @@ export function highlightCable(group,link,render,canvas) {
     select(splice.cable);
     if (splice.patch && !strands.has(link.cable)) select(splice.patch.route.cable);
   }
+  focusCableTags(group,selected);
   if (!render || !highlighted.length) return;
   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
   if (motion.matches) return;
