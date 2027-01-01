@@ -97,11 +97,11 @@ export function bindRoomPicking(canvas,pick,onSelect,onOpen,selection) {
 
 // Bind camera, picking and drawing to the shared room canvas.
 export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
-  // Demo cameras have a fixed film gate independent of the viewer's screen.
+  // Keep a 16:9 camera gate. Only recording needs a fixed pixel count.
   const filming=!onSelect;
-  let playing=false,overlay;
+  let playing=false,recording=false,overlay;
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true});
-  renderer.setPixelRatio(filming?1:Math.min(2,devicePixelRatio));
+  if (!filming) renderer.setPixelRatio(Math.min(2,devicePixelRatio));
   const scene=new T.Scene();
   const camera=new T.PerspectiveCamera(41,1,5,500000);
   const orbit=new OrbitControls(camera,canvas);
@@ -113,11 +113,14 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   const layers=sceneLayers(canvas,applyLayers);
   const leads=[],doors=[],equipmentGroups=[],solids=[],trayBays=[];
   let drawScene;
+  function paintScene() {
+    drawLit(drawScene,scene,camera);
+    overlay?.(camera,canvas.width,canvas.height);
+  }
   const render=scheduleRender(()=>{
     if (room && !playing && canvas.clientWidth) {
       sockets?.sync();
-      drawLit(drawScene,scene,camera);
-      overlay?.(camera);
+      paintScene();
       traffic.project();
       labels(layers.devices?anchors:[],names,focus,layers.racks?tags:[],scene.userData.dark);
     }
@@ -202,6 +205,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   function draw(next,racks,selected,showGrid,showLabels,showRunway=true,links=[],types=new Set(cableFamilies)) {
     clear();
     room=next;
+    if (filming) resize();
     frameRoom(false);
     names=showLabels;
     cables=cableMeshes(links,scene.userData.dark);
@@ -384,8 +388,23 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   let lastWidth,lastHeight;
   // Match the projection and render surface to the available space.
   function resize() {
-    const w=filming?1280:canvas.clientWidth,h=filming?720:canvas.clientHeight;
-    if (!w || !h || (w===lastWidth && h===lastHeight)) return;
+    const w=recording?1280:canvas.clientWidth,h=recording?720:canvas.clientHeight;
+    if (!w || !h) return;
+    if (filming) {
+      // Match the interactive viewer on HiDPI screens. Never refit the
+      // camera here: a fullscreen transition can happen mid-shot.
+      const density=recording?1:Math.min(2,devicePixelRatio);
+      const width=Math.floor(w*density),height=Math.floor(h*density);
+      if (canvas.width===width && canvas.height===height && camera.aspect===16/9) return;
+      renderer.setDrawingBufferSize(w,h,density);
+      camera.aspect=16/9;
+      camera.updateProjectionMatrix();
+      // Held shots skip animation frames. Repaint after a buffer resize.
+      if (playing && drawScene) paintScene();
+      else render();
+      return;
+    }
+    if (w===lastWidth && h===lastHeight) return;
     lastWidth=w; lastHeight=h;
     renderer.setSize(w,h,false);
     camera.aspect=w/h;
@@ -476,8 +495,10 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
       pulseTrace(trace,motion.matches?0:time*1000);
       return '#'+trace.color.getHexString();
     },
-    film(active) {
+    film(active,exporting=false) {
       playing=active;
+      recording=active && exporting;
+      if (filming) resize();
       orbit.enabled=!active;
       if (!active) { orbit.update();render(); }
     },
@@ -486,8 +507,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
       orbit.target.fromArray(target);
       camera.lookAt(orbit.target);
       if (!playing) { orbit.update();render();return; }
-      drawLit(drawScene,scene,camera);
-      overlay?.(camera);
+      paintScene();
       copy?.(canvas);
     },
     // A film can look below the raised floor without changing the layer picker.

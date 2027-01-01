@@ -75,6 +75,7 @@ const template=`
         <label>Level (dB)<input id="film-gain" type="range" min="-60" max="0" step="1"></label>
         <p>Move fully left to mute. Replacing the voice keeps this track.</p>
       </details>
+      <label class="switch" id="film-live-setting"><input type="checkbox" id="film-live"> Use the latest saved room layout whenever the public link opens</label>
       <label class="switch" id="film-privacy"><input type="checkbox" id="film-hide-fibres"> Exclude individual fibre labels from the public link</label>
       <div class="film-row"><button id="film-video">Download video</button><button id="film-share" class="primary">Publish link</button></div>
       <div id="film-public" hidden>
@@ -185,8 +186,7 @@ export async function openDemo() {
   }
 }
 
-// Play the latest private draft against the current room. Public links
-// continue to use their own snapshot and never enter this dialog.
+// Private preview uses the current room and never opens the public player.
 export function previewDemo(room,racks,links,demo) {
   const ui=surface(false);
   const {root,view,transport}=ui;
@@ -233,6 +233,8 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
   function publication() {
     $('film-share').hidden=!server;
     $('film-privacy').hidden=!server;
+    $('film-live-setting').hidden=!server;
+    $('film-live').checked=!!demo.liveLayout;
     $('film-hide-fibres').checked=!!demo.hideFibreLabels;
     $('film-delete').hidden=!meta.id;
     $('film-public').hidden=!meta.link;
@@ -377,6 +379,7 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
     message(server?'Private draft saved.':'Saved in this browser.');
   }
   name.oninput=()=>{demo.title=name.value;changed();};
+  $('film-live').onchange=e=>{demo.liveLayout=e.target.checked;changed();};
   $('film-hide-fibres').onchange=e=>{demo.hideFibreLabels=e.target.checked;changed();};
   list.onchange=task(async()=>{
     if (!discard()) {list.value=meta.id??'';return;}
@@ -391,7 +394,8 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
     await refresh();
   });
   $('film-share').onclick=task(async()=>{
-    if (!confirm('Publish this demo? Anyone with the link can access the demo audio and a snapshot of this room, its racks and cables.')) return;
+    const scope=demo.liveLayout?'the latest saved room, including future rack and cable changes':'a snapshot of this room, its racks and cables';
+    if (!confirm('Publish this demo? Anyone with the link can access the demo audio and '+scope+'.')) return;
     if (demo.shots.some(s=>(s.trace && !routes.has(s.trace)) || s.highlights?.some(h=>!routes.has(h.id))))
       throw Error('A highlighted cable is missing. Choose another cable or remove that highlight before publishing.');
     await save();

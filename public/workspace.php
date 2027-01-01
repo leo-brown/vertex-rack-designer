@@ -186,17 +186,38 @@ function appendRevision(PDO $db, int $base, $workspace): int {
     return $base+1;
 }
 
-// A public viewer can only resolve a published snapshot. Draft IDs and
-// ordinary room links never grant access to a demo or its voice track.
+// Filter the room on the server every time a live presentation opens.
+// Its shots, narration and privacy settings always come from publication.
+function demoLayout(array $layout, object $demo): array {
+    if ($demo->hideFibreLabels ?? false) {
+        foreach ($layout['racks'] as $rack) {
+            foreach ($rack->items as $item) {
+                foreach ($item->trayLabels ?? [] as $tray) {
+                    if (is_object($tray)) unset($tray->fibres);
+                }
+            }
+        }
+    }
+    return $layout;
+}
+
 function publishedDemo(PDO $db, mixed $link): ?array {
     if (!isGuid($link)) return null;
-    $json=query($db,'SELECT snapshot FROM demos WHERE link=?',[$link])->fetchColumn();
-    return $json ? (array)json_decode($json,false,64,JSON_THROW_ON_ERROR) : null;
+    $row=query($db,'SELECT room,snapshot FROM demos WHERE link=?',[$link])->fetch();
+    if (!$row || !$row['snapshot']) return null;
+    $published=(array)json_decode($row['snapshot'],false,64,JSON_THROW_ON_ERROR);
+    if ($published['demo']->liveLayout ?? false) {
+        $layout=sharedProject(latest($db)['workspace'],$row['room']);
+        if (empty($layout['rooms'])) return null;
+        $published['workspace']=(object)demoLayout($layout,$published['demo']);
+    }
+    return $published;
 }
 
 // Bound the recording and reject invalid timing or camera coordinates
 // before the draft can become a publicly playable document.
 function validDemo(mixed $demo): bool {
+    if (isset($demo->liveLayout) && !is_bool($demo->liveLayout)) return false;
     if (isset($demo->hideFibreLabels) && !is_bool($demo->hideFibreLabels)) return false;
     if (!is_string($demo->title ?? null) || trim($demo->title)==='' ||
         !preg_match('/^.{1,100}$/usD',$demo->title) || !is_array($demo->shots ?? null) ||
@@ -329,19 +350,9 @@ function editDemo(PDO $db, object $data): array {
             if (!$row) return [409];
             $result['link']=$row['link'] ?? newGuid();
             $draft=json_decode($row['draft'],false,64,JSON_THROW_ON_ERROR);
-            // Strip port records from the guest payload itself. The room was
-            // decoded for this request and is never written back on publish.
-            if ($draft->hideFibreLabels ?? false) {
-                foreach ($layout['racks'] as $rack) {
-                    foreach ($rack->items as $item) {
-                        foreach ($item->trayLabels ?? [] as $tray) {
-                            if (is_object($tray)) unset($tray->fibres);
-                        }
-                    }
-                }
-            }
-            $snapshot=json_encode(['workspace'=>$layout,'demo'=>$draft],
-                JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES);
+            $published=['demo'=>$draft];
+            if (!($draft->liveLayout ?? false)) $published['workspace']=demoLayout($layout,$draft);
+            $snapshot=json_encode($published,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES);
             $sql='UPDATE demos SET snapshot=?,link=?,version=version+1';
             array_unshift($args,$snapshot,$result['link']);
             break;

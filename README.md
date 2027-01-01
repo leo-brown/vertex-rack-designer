@@ -89,9 +89,9 @@ Choose **New room** in Projects and enter the floor dimensions and ceiling heigh
 
 ### Create a room demo
 
-Open **Demos** in the room sidebar to **Play** or **Edit** a saved demo. Play shows the latest saved draft with the current room. Public links keep their published snapshot until you republish.
+Open **Demos** in the room sidebar to **Play** or **Edit** a saved demo. Play shows the latest saved draft with the current room. Public links use the published shots and audio. Select **Use the latest saved room layout** before publishing to show the current racks and cabling each time the link opens. Leave it off to freeze the layout at publication.
 
-In **3D** or **Aisle**, choose **Create demo** to capture the opening camera position. The editor shows the 16:9 frame viewers will see. Drag to orbit, right-drag to pan and scroll to zoom. Use **+ Capture view** for each destination. Select a shot to change its caption, sound or timing, or choose **Replace view** to adjust the framing.
+In **3D** or **Aisle**, choose **Create demo** to capture the opening camera position. The editor and live player render the 16:9 view at the display’s pixel density, up to 2×. Drag to orbit, right-drag to pan and scroll to zoom. Use **+ Capture view** for each destination. Select a shot to change its caption, sound or timing, or choose **Replace view** to adjust the framing.
 
 Use **Visible layers** to choose which structures and cable families appear on arrival. Clear all seven for an empty room. A captured view inherits the selected shot’s lighting and layers. Scrubbing restores each shot independently of the room toolbar.
 
@@ -101,7 +101,7 @@ Use **Cable highlights** to trace up to four connections on a shot. Choose the e
 
 For a reveal at 8 seconds, set **Arrive at** to 8 and **Pan for** to 1. The camera holds until 7 seconds, then eases into position. A pan of 0 makes a cut. **Voiceover** accepts an audio file or a microphone recording up to 4 MB. Narration starts at the beginning and extends the final hold if needed. Demos support up to 120 shots and 10 minutes.
 
-**Play demo** previews the sequence. **Save demo** keeps it in the workspace. **Publish link** shares a snapshot of the room, including its racks, cabling and narration, with anyone who has the link. **Republish** updates the same link. **Revoke link** stops future access. Browser-only installations save drafts locally and have no public links.
+**Play demo** previews the sequence. **Save demo** keeps it in the workspace. **Publish link** shares the selected room layout and narration with anyone who has the link. Live layouts reapply the published fibre privacy setting on every load. **Republish** updates the same link. **Revoke link** stops future access. Browser-only installations save drafts locally and have no public links.
 
 To share just the picture and sound, choose **Download video**. Keep the tab visible while the browser records in real time. The file is 720p MP4 or WebM depending on browser support.
 

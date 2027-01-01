@@ -208,8 +208,11 @@ export function setupRooms({rooms,rackMap,save,openRack,changed,addBays,canShare
         import('../demo/studio.js'),id && request({action:'demoLoad',id})
       ]);
       if (!ready()) return;
-      if (play) studio.previewDemo(room(),racks,links,record.demo);
-      else await studio.editDemo(room(),racks,links,isPlan()?null:view?.pose(),{request,server:!!demo,record});
+      // Resolve rack replacements made since the room view was painted.
+      const layout=room(),currentRacks=rackMap();
+      const routes=roomRoutes(layout,currentRacks);
+      if (play) studio.previewDemo(layout,currentRacks,routes,record.demo);
+      else await studio.editDemo(layout,currentRacks,routes,isPlan()?null:view?.pose(),{request,server:!!demo,record});
     } catch (err) { if (ready()) status(err.message); }
   });
   // Synchronise the inspector and highlight without rebuilding the plan.

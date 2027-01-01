@@ -151,7 +151,7 @@ export function player(view,caption,update,message) {
     stop();
     const ctx=new AudioContext(),session={ctx};
     current=session;
-    view.film(true);
+    view.film(true,exporting);
     update(from,true,exporting);
     try {
       const ready=ctx.resume();

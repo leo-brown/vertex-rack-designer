@@ -27,7 +27,7 @@ function traceSplices(link) {
 }
 
 // Draw over the rendered scene, including the path hidden inside a runway.
-// The same 720p canvas feeds the editor, guest player and video encoder.
+// Draw in 720p design coordinates at the actual WebGL resolution.
 export function annotations(canvas,view) {
   const ctx=canvas.getContext('2d'),point=new Vector3();
   let routes,frame,traceColour,traced,spans=[];
@@ -35,7 +35,12 @@ export function annotations(canvas,view) {
     const link=routes?.get(id);
     if (link && (!frame.layers || frame.layers.includes(cableFamily(link)))) return link;
   }
-  function draw(camera) {
+  function draw(camera,width=1280,height=720) {
+    if (canvas.width!==width || canvas.height!==height) {
+      canvas.width=width;
+      canvas.height=height;
+    }
+    ctx.setTransform(width/1280,0,0,height/720,0,0);
     ctx.clearRect(0,0,1280,720);
     if (!frame) return;
     const labels=[];
@@ -113,13 +118,13 @@ export function annotations(canvas,view) {
     if (!frame.caption) return;
     ctx.font='600 25px system-ui';
     ctx.textAlign='center';
-    const width=Math.min(1180,ctx.measureText(frame.caption).width+56);
+    const captionWidth=Math.min(1180,ctx.measureText(frame.caption).width+56);
     ctx.fillStyle='rgba(13,32,54,.9)';
     ctx.beginPath();
-    ctx.roundRect(640-width/2,624,width,60,12);
+    ctx.roundRect(640-captionWidth/2,624,captionWidth,60,12);
     ctx.fill();
     ctx.fillStyle='white';
-    ctx.fillText(frame.caption,640,663,width-44);
+    ctx.fillText(frame.caption,640,663,captionWidth-44);
   }
   return {
     bind(links) {
