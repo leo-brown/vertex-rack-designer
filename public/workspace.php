@@ -212,6 +212,7 @@ function validDemo(mixed $demo): bool {
             foreach ($v as $n) if (!$number($n) || abs($n)>=1e7) return false;
         }
         if (property_exists($shot,'dark') && !is_bool($shot->dark)) return false;
+        if (property_exists($shot,'powerOff') && !is_bool($shot->powerOff)) return false;
         if (property_exists($shot,'layers')) {
             $allowed=['racks','managers','runway','devices','Power','Copper','Fibre'];
             if (!is_array($shot->layers) || count($shot->layers)>count($allowed)) return false;

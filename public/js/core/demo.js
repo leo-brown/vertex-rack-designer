@@ -16,11 +16,12 @@ export function checkDemo(demo) {
   if (typeof demo?.title!=='string' || !demo.title.trim() || demo.title.length>100) throw Error('Enter a demo title.');
   if (!Array.isArray(demo.shots) || !demo.shots.length || demo.shots.length>120)
     throw Error('Use between 1 and 120 camera shots.');
-  demo.shots.forEach(({position,target,caption,sound,at,pan,dark,trace,layers,highlights=[]},i)=>{
+  demo.shots.forEach(({position,target,caption,sound,at,pan,dark,powerOff,trace,layers,highlights=[]},i)=>{
     if (!vector(position) || !vector(target) || Math.hypot(...position.map((p,j)=>p-target[j]))<1 ||
         typeof caption!=='string' || caption.length>100 || typeof sound!=='boolean')
       throw Error('Invalid camera shot.');
     if (dark!==undefined && typeof dark!=='boolean') throw Error('Invalid shot lighting.');
+    if (powerOff!==undefined && typeof powerOff!=='boolean') throw Error('Invalid shot power state.');
     if (layers!==undefined && (!Array.isArray(layers) || layers.length>allLayers.length ||
         layers.some(key=>!allLayers.includes(key)) || new Set(layers).size!==layers.length))
       throw Error('Invalid shot layers.');
@@ -66,6 +67,6 @@ export function sample(shots,time) {
   return {target,position:[target[0]+flat*Math.sin(angle),target[1]+radius*Math.sin(pitch),
     target[2]+flat*Math.cos(angle)],caption:'',
     // Lighting and the physical trace change on arrival, including cuts.
-    dark:a.dark,trace:a.trace,layers:a.layers,
+    dark:a.dark,powerOff:a.powerOff,trace:a.trace,layers:a.layers,
     highlights:a.highlights?.filter(m=>b.highlights?.some(n=>m.id===n.id)).map(m=>({...m,label:''}))};
 }

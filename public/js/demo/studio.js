@@ -51,6 +51,7 @@ const template=`
       </div>
       <label>Caption<input id="film-text" maxlength="100" placeholder="Optional on-screen text"></label>
       <label class="switch"><input type="checkbox" id="film-dark"> Lights off for this shot</label>
+      <label class="switch"><input type="checkbox" id="film-power-off"> Equipment indicators off</label>
       <details id="film-layers"><summary>Visible layers</summary>
         <p>The room stays visible. Clear all layers to show the empty room.</p>
         ${Object.entries(demoLayers).map(([id,name])=>`<label class="switch"><input type="checkbox" value="${id}"> ${name}</label>`).join('')}
@@ -311,6 +312,7 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
     $('film-text').value=s.caption;
     $('film-sound').checked=s.sound;
     $('film-dark').checked=!!s.dark;
+    $('film-power-off').checked=!!s.powerOff;
     for (const box of layers) box.checked=(s.layers??allLayers).includes(box.value);
     trace.value=s.trace??'';
     if (s.trace && !trace.value) trace.add(new Option('Cable missing',s.trace,false,true));
@@ -406,6 +408,7 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
     const next=shot(view.pose(),Math.round(at*10)/10);
     if (current().layers) next.layers=[...current().layers];
     if (current().dark) next.dark=true;
+    if (current().powerOff) next.powerOff=true;
     demo.shots.push(next);
     try { checkDemo(demo); }
     catch (e) {demo.shots.pop();message(e.message);return;}
@@ -423,6 +426,7 @@ export async function editDemo(room,racks,links,initial,{request,server,record:s
     changed();transport.write(current());
   };
   $('film-dark').onchange=e=>{current().dark=e.target.checked;changed();transport.write(current());};
+  $('film-power-off').onchange=e=>{current().powerOff=e.target.checked;changed();transport.write(current());};
   trace.onchange=()=>{
     if (trace.value) current().trace=trace.value;
     else delete current().trace;

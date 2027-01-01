@@ -134,7 +134,7 @@ export function annotations(canvas,view) {
         traced=link;
         spans=traceSplices(link);
       }
-      traceColour=view.shotEffects(next.dark,link,time,next.layers);
+      traceColour=view.shotEffects(next.dark,link,time,next.layers,next.powerOff);
       view.overlay(draw);
     }
   };

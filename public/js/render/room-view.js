@@ -131,6 +131,24 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   scene.add(root);
   let room,runway,groups=[],targets=[],tags=[],cleanup=[],mode='orbit';
   let traced,shotLayers;
+  // Only the film scene changes. Remember lit meshes so seeking restores
+  // their original state without changing device feeds or the room model.
+  let suppressedLights=null;
+  function showIndicators(off) {
+    if (off===!!suppressedLights) return;
+    if (off) {
+      suppressedLights=[];
+      for (const group of equipmentGroups) group.traverse(mesh=>{
+        if (mesh.visible && (mesh.name==='Device LEDs' || mesh.name==='AC PSU LED' || mesh.userData.statusDefault)) {
+          suppressedLights.push(mesh);
+          mesh.visible=false;
+        }
+      });
+    } else {
+      for (const mesh of suppressedLights) mesh.visible=true;
+      suppressedLights=null;
+    }
+  }
   const motion=filming && window.matchMedia('(prefers-reduced-motion: reduce)');
   const lighting=viewLighting(scene,'room',render,dark=>{
     lightCables(cables,dark);
@@ -158,6 +176,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   // Release scene resources before drawing a replacement layout.
   function clear() {
     indicators.clear();
+    suppressedLights=null;
     for (const fn of cleanup) fn();
     cleanup=[];groups=[];targets=[];tags=[];
     sockets?.clear();
@@ -431,7 +450,8 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     overlay(draw) { overlay=draw;if (!playing) render(); },
     // Reuse the interactive splice walk once per route. The player
     // supplies the clock, so a paused film never leaves a timer running.
-    shotEffects(dark,link,time,visible) {
+    shotEffects(dark,link,time,visible,powerOff=false) {
+      if (filming) showIndicators(powerOff);
       // The film canvas owns its layers. Reuse the installed scene and
       // only refilter on a change, never once per frame during a pan.
       if (filming && shotLayers!==visible) {
