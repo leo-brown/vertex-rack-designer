@@ -432,3 +432,32 @@ test('stacking switch arrows flash green independently on the same clock as the 
     monitor.clear();
   }
 });
+
+test('CCR2004 ACT blinks once per second while 10G stays lit in the editor and demo',()=>{
+  for (const type of ['ccr2004','ccr2004Fibre']) {
+    const item={type},store=deviceStore(),object=new Group();
+    const links=[{ports:[{type:'fibre',item,end:{bank:'SFP+',port:1}}]}];
+    const feed=simulatedDevices(store,[item],links);
+    const traffic=filmTraffic({matches:false}),monitor=monitorIndicators(()=>{},traffic);
+    const camera=new PerspectiveCamera(41,16/9,5,5000);
+    const act=indicatorLayout(devices[type].geometry).find(l=>l.bank==='SFP+' && l.kind==='activity');
+    camera.position.set(act.x,act.y,90);
+    monitor.add(object,item);
+    monitor.start(links);
+    object.updateMatrixWorld();
+    const host=object.children.at(-1);
+    for (let i=0;i<48;i++) {
+      feed.tick();
+      const [port]=store.read(item).ports;
+      const on=i%24<12;
+      assert.equal(port.link,true);
+      assert.equal(port.activity,on);
+      traffic.sample(camera,i/24);
+      assert.equal(host.count,1);
+      assert.equal(host.children[0]?.count??0,Number(on));
+    }
+    traffic.sample(camera,.25);
+    assert.equal(host.children[0].count,1);
+    monitor.clear();
+  }
+});

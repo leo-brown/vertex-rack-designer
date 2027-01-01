@@ -27,6 +27,7 @@
       {"kind": "optic", "interface": "SFP28", "x": [-201], "y": 7, "width": 14},
       {
         "kind": "SFP+",
+        "activity": "slow",
         "portLenses": "squares",
         "x": [-181, -161.2, -141.4, -121.6, -101.8, -82, -62.2, -42.4, -22.6, -2.8, 17, 36.8],
         "y": -9,

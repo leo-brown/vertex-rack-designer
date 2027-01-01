@@ -24,6 +24,7 @@
     "ports": [
       {
         "kind": "SFP+",
+        "activity": "slow",
         "x": [-190, -168.5],
         "y": -9,
         "width": 14,

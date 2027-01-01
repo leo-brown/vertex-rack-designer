@@ -22,10 +22,15 @@ export function deviceStore() {
   };
 }
 
-// A full flash has two samples, one lit and one dark.
+// Fast traffic can flash once every two samples.
 export const trafficHz=12;
 export const trafficSamples=2*trafficHz;
 export const flashChance={normal:.9,intermittent:.13,reverse:.85};
+
+// One second per cycle, staggered by port so neighbours blink independently.
+// Use the same clock in the editor and when seeking through a recorded path.
+export const slowActivity=(sample,port)=>
+  (sample+(port-1)*7)%trafficSamples<trafficSamples/2;
 
 // The simulator and seekable demo use the same bank behaviour. Cache the
 // static profile per geometry, never the signal state of a mounted device.
@@ -36,6 +41,7 @@ export function activityModes(g) {
   for (const {bank,name,strip} of networkLayout(g)) {
     if (strip?.activity===false) modes.set(name,'fixed');
     else if (bank.linkLight) modes.set(name,bank.linkLight.activityDx==null?'fixed':'intermittent');
+    else if (bank.activity==='slow') modes.set(name,'slow');
     else if (bank.pairedActivity) modes.set(name,'paired');
   }
   modesByGeometry.set(g,modes);
@@ -81,15 +87,17 @@ export function simulatedDevices(store,items,links,random=Math.random) {
     if (state.ports.some(p=>modes.get(p.bank)!=='fixed')) active.push({key,modes});
   }
 
-  // A flash lasts one sample. Stagger traffic independently per port
-  // and avoid notifying the renderer when all ports stay quiet.
+  // Avoid notifying the renderer while all lamps hold their state.
+  let sample=0;
   function tick() {
     for (const {key,modes} of active) {
       const state=store.read(key);
       const ports=state.ports.map(p=>{
         const mode=modes.get(p.bank);
         if (mode==='fixed') return p;
-        const activity=p.link && !p.activity && random()<(flashChance[mode]??flashChance.normal);
+        const activity=p.link && (mode==='slow'
+          ? slowActivity(sample,p.port)
+          : !p.activity && random()<(flashChance[mode]??flashChance.normal));
         if (mode==='paired') {
           // Independent missed beats let each arrow drift out of phase.
           const reverseActivity=p.link && !p.reverseActivity && random()<flashChance.reverse;
@@ -99,6 +107,7 @@ export function simulatedDevices(store,items,links,random=Math.random) {
       });
       if (ports.some((p,i)=>p!==state.ports[i])) store.ingest(key,{...state,ports});
     }
+    sample++;
   }
   return {tick:active.length?tick:null,interval:1000/trafficSamples};
 }

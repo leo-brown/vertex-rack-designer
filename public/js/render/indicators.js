@@ -1,7 +1,7 @@
 import * as T from '../../vendor/three.module.js';
 import {deviceFor} from '../core/catalog.js';
 import {networkLayout,opticalBanks} from '../core/ports.js';
-import {activityModes,flashChance,trafficSamples,deviceKey,deviceStore,simulatedDevices} from '../core/device-state.js';
+import {activityModes,flashChance,slowActivity,trafficSamples,deviceKey,deviceStore,simulatedDevices} from '../core/device-state.js';
 
 const layouts=new WeakMap();
 
@@ -150,10 +150,12 @@ export function filmTraffic(motion) {
   const point=new T.Vector3();
   let seed=0,visible=false;
   return {
-    add(host,lens,tint=orange,chance=flashChance.normal) {
+    add(host,lens,tint=orange,mode='normal') {
       if (!groups.has(host)) groups.set(host,{lamps:new Set()});
       const group=groups.get(host);
-      const pattern=flashPattern(Math.imul(++seed,2654435761),chance);
+      const pattern=mode==='slow'
+        ? Uint8Array.from({length:trafficSamples},(_,i)=>slowActivity(i,lens.port))
+        : flashPattern(Math.imul(++seed,2654435761),flashChance[mode]??flashChance.normal);
       const light={group,matrix:lensMatrix(lens),tint,pattern};
       group.lamps.add(light);
       return light;
@@ -200,7 +202,7 @@ function template(g) {
   for (const lens of indicatorLayout(g)) {
     const material=glows[lens.shape??'round'];
     const id=lens.bank+':'+lens.port;
-    if (!lens.supply && !ports.has(id)) ports.set(id,{chance:flashChance[modes.get(lens.bank)]??flashChance.normal});
+    if (!lens.supply && !ports.has(id)) ports.set(id,{mode:modes.get(lens.bank)});
     if (lens.kind==='combined' || lens.kind==='activity') ports.get(id).activity=lens;
     if (lens.kind==='activity') continue;
     const matrix=lensMatrix(lens);
@@ -263,9 +265,9 @@ function attachIndicators(object,item,traffic) {
         const mesh=illuminate(pair.link,traffic.reduced?tint:pair.dim??tint);
         if (!pair.activity) return;
         const shared=pair.reverse || pair.activity.kind==='combined';
-        const light=traffic.add(mesh,pair.activity,shared?tint:undefined,pair.chance);
+        const light=traffic.add(mesh,pair.activity,shared?tint:undefined,pair.mode);
         active.push({light,i,field:'activity'});
-        if (pair.reverse) active.push({light:traffic.add(mesh,pair.reverse,tint,flashChance.reverse),i,field:'reverseActivity'});
+        if (pair.reverse) active.push({light:traffic.add(mesh,pair.reverse,tint,'reverse'),i,field:'reverseActivity'});
       });
       for (const mesh of batches.values()) {
         mesh.instanceMatrix.needsUpdate=true;
