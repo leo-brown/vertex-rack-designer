@@ -1,3 +1,4 @@
+import {trafficSamples} from '../core/device-state.js';
 import {annotations} from './annotations.js';
 import {checkDemo,duration,playbackShots,preparePlayback,sample} from '../core/demo.js';
 
@@ -131,8 +132,9 @@ export function player(view,caption,update,message) {
     // Hold still shots cheaply, but keep a traced fibre pulsing on the
     // audio clock. Seeking and replay must land on the same pulse phase.
     if (current && !copy && frame===current.frame) {
-      const rate=frame.trace?15:view.animatedLights?8:0;
-      if (!rate || time-current.painted<1/rate) return;
+      const rate=view.animatedLights?trafficSamples:frame.trace?15:0;
+      // Compare absolute ticks to avoid losing beats on a 60 Hz display.
+      if (Math.floor(time*rate)===Math.floor(current.painted*rate)) return;
     }
     if (current) {current.painted=time;current.frame=frame;}
     overlay.write(frame,time);

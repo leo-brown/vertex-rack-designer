@@ -1,7 +1,7 @@
 import * as T from '../../vendor/three.module.js';
 import {deviceFor} from '../core/catalog.js';
 import {networkPorts,opticalBanks} from '../core/ports.js';
-import {deviceKey,deviceStore,simulatedDevices} from '../core/device-state.js';
+import {flashChance,trafficSamples,deviceKey,deviceStore,simulatedDevices} from '../core/device-state.js';
 
 const layouts=new WeakMap();
 
@@ -128,6 +128,18 @@ function lensMatrix({r,direction,x,y,z}) {
   return matrix.scale(new T.Vector3(7*r,7*r,1)).setPosition(x,y,z+.08);
 }
 
+// Repeatable samples let a seek jump to any time without replaying ticks.
+// Each flash needs a dark sample before the next, just as in the editor.
+function flashPattern(seed,chance) {
+  const pattern=new Uint8Array(256);
+  // End on a dark sample so the loop boundary follows the same rule.
+  for (let i=0;i<pattern.length-1;i++) {
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    if (!pattern[i-1] && seed/4294967296<chance) pattern[i]=1;
+  }
+  return pattern;
+}
+
 // The film and export share a clock. Batch flashes in WebGL so the actual
 // cables occlude them and scrubbing back to a frame repeats the same blink.
 export function filmTraffic(motion) {
@@ -138,7 +150,10 @@ export function filmTraffic(motion) {
     add(host,lens,tint=orange) {
       if (!groups.has(host)) groups.set(host,{lamps:new Set()});
       const group=groups.get(host);
-      const light={group,matrix:lensMatrix(lens),tint,seed:++seed,quiet:lens.bank==='RJ45'};
+      const chance=lens.kind==='link'?flashChance.reverse:
+        lens.bank==='RJ45'?flashChance.intermittent:flashChance.normal;
+      const pattern=flashPattern(Math.imul(++seed,2654435761),chance);
+      const light={group,matrix:lensMatrix(lens),tint,pattern};
       group.lamps.add(light);
       return light;
     },
@@ -149,6 +164,7 @@ export function filmTraffic(motion) {
     get animated() {return visible;},
     sample(camera,time) {
       visible=false;
+      const beat=Math.floor(time*trafficSamples);
       camera.updateMatrixWorld();
       for (const [host,group] of groups) {
         if (group.mesh) group.mesh.count=0;
@@ -159,9 +175,7 @@ export function filmTraffic(motion) {
           point.project(camera);
           if (Math.max(Math.abs(point.x),Math.abs(point.y),Math.abs(point.z))>1) continue;
           visible=true;
-          const beat=Math.floor(time*8+lamp.seed*.618);
-          const draw=Math.sin(beat*12.9898+lamp.seed*78.233)*43758.5453;
-          if (draw-Math.floor(draw)>(lamp.quiet ? .14 : .48)) continue;
+          if (!lamp.pattern[beat%lamp.pattern.length]) continue;
           const mesh=group.mesh??=batch(host,host.material,host.instanceMatrix.count*2);
           mesh.setMatrixAt(mesh.count,lamp.matrix);
           mesh.setColorAt(mesh.count++,lamp.tint);

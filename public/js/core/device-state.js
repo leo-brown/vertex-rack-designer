@@ -23,6 +23,8 @@ export function deviceStore() {
 
 // A full flash has two samples, one lit and one dark.
 export const trafficHz=12;
+export const trafficSamples=2*trafficHz;
+export const flashChance={normal:.9,intermittent:.13,reverse:.85};
 
 // A source receives the visible inventory and resolved links, independent
 // of cable filters. A polling adapter can publish to the same store and
@@ -77,10 +79,10 @@ export function simulatedDevices(store,items,links,random=Math.random) {
       const ports=state.ports.map(p=>{
         const mode=modes.get(p.bank);
         if (mode==='fixed') return p;
-        const activity=p.link && !p.activity && random()<(mode==='intermittent' ? .13 : .9);
+        const activity=p.link && !p.activity && random()<(mode==='intermittent'?flashChance.intermittent:flashChance.normal);
         if (mode==='paired') {
           // Independent missed beats let each arrow drift out of phase.
-          const reverseActivity=p.link && !p.reverseActivity && random()<.85;
+          const reverseActivity=p.link && !p.reverseActivity && random()<flashChance.reverse;
           if (reverseActivity!==!!p.reverseActivity) return {...p,activity,reverseActivity};
         }
         return activity===p.activity?p:{...p,activity};
@@ -88,5 +90,5 @@ export function simulatedDevices(store,items,links,random=Math.random) {
       if (ports.some((p,i)=>p!==state.ports[i])) store.ingest(key,{...state,ports});
     }
   }
-  return {tick:active.length?tick:null,interval:1000/(trafficHz*2)};
+  return {tick:active.length?tick:null,interval:1000/trafficSamples};
 }

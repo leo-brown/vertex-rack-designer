@@ -377,3 +377,37 @@ test('film activity repeats on seek and stops when equipment loses power',()=>{
   assert.equal(traffic.animated,false);
   monitor.clear();
 });
+
+test('stacking switch arrows flash green independently on the same clock as the editor',()=>{
+  const camera=new PerspectiveCamera(41,16/9,5,5000);
+  for (const [type,bank] of [['switch','SFP+'],['switch','QSFP+'],['crs518','SFP28']]) {
+    const item={type},object=new Group(),traffic=filmTraffic({matches:false});
+    const monitor=monitorIndicators(()=>{},traffic);
+    const lens=indicatorLayout(devices[type].geometry).find(l=>l.bank===bank);
+    camera.position.set(lens.x,0,90);
+    monitor.add(object,item);
+    monitor.start([{ports:[{type:'fibre',item,end:{bank,port:1}}]}]);
+    object.updateMatrixWorld();
+    const seen=new Set(),tint=new Color(),m=new Matrix4();
+    let previous=[];
+    for (let i=0;i<300;i++) {
+      traffic.sample(camera,i/24);
+      const active=[];
+      object.traverse(mesh=>{
+        if (!mesh.parent?.isInstancedMesh) return;
+        for (let j=0;j<mesh.count;j++) {
+          mesh.getColorAt(j,tint);
+          assert.equal(tint.getHex(),0x00f573);
+          mesh.getMatrixAt(j,m);
+          const x=m.elements[12];
+          assert.ok(!previous.includes(x),'a flash must be followed by a dark sample');
+          active.push(x);
+        }
+      });
+      seen.add(active.length);
+      previous=active;
+    }
+    assert.deepEqual([...seen].sort(),[0,1,2]);
+    monitor.clear();
+  }
+});

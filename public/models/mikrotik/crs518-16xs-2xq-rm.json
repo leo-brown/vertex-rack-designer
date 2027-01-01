@@ -20,7 +20,7 @@
     "ports": [
       {"kind": "QSFP28", "interface": "QSFP28", "speed": "100G", "x": [-193, -167], "y": -9, "width": 19},
       {
-        "kind": "stack", "interface": "SFP28",
+        "kind": "stack", "pairedActivity": true, "interface": "SFP28",
         "x": [-138, -116.8, -95.6, -74.4, -53.2, -32, -10.8, 10.4],
         "y": 7,
         "width": 14,
