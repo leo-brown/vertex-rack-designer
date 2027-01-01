@@ -1,6 +1,6 @@
 import {cableHolder} from '../core/cables.js';
 import {$,button,quantity} from '../ui.js';
-import {labelFontSize,labelDefaults,labelSettings,labelEligible,printedLabel,readPrintLabel} from '../core/label-settings.js';
+import {labelParts,labelFontSize,labelDefaults,labelSettings,labelEligible,printedLabel,readPrintLabel} from '../core/label-settings.js';
 
 const example={cable:{length:1000},ports:[
   {deviceName:'border-X',rackName:'R01',label:'SFP+ 1'},
@@ -18,7 +18,6 @@ export function setupLabels(initial,store,currentLinks) {
   let saved=labelSettings(initial),rows,active,batch,settings,visible;
   const changes=new Map(),holder=$('label-holder');
   const measure=document.createElement('canvas').getContext('2d');
-  measure.font='bold 100px Arial';
 
   function fill(profile) {
     for (const [key,value] of Object.entries(profile)) {
@@ -41,17 +40,24 @@ export function setupLabels(initial,store,currentLinks) {
 
   // Keep the two lines at the same point size. Only build DOM for the
   // current preview and the final print job, even in a large room.
+  function lineText(line,i) {
+    const span=document.createElement('span');
+    const [prefix,value]=labelParts(line,i,settings);
+    if (prefix) {
+      const bold=document.createElement('b');
+      bold.textContent=prefix;
+      span.append(bold);
+    }
+    span.append(value);
+    return span;
+  }
   function face(lines,fontSize) {
     const el=document.createElement('div');
     el.className='label-face';
     el.style.width=settings.width+'mm';
     el.style.height=settings.printable+'mm';
     el.style.fontSize=fontSize+'mm';
-    for (const line of lines) {
-      const text=document.createElement('span');
-      text.textContent=line;
-      el.append(text);
-    }
+    el.append(...lines.map(lineText));
     return el;
   }
 
@@ -91,7 +97,7 @@ export function setupLabels(initial,store,currentLinks) {
     row.design=cableHolder(link.cable,label.holderLength);
     for (const check of checks) check.disabled=!label.enabled;
     row.text=[row.title,...label.lines].join(' ').toLowerCase();
-    show.textContent=label.lines.join('\n');
+    show.replaceChildren(lineText(label.lines[0],0),'\n',lineText(label.lines[1],1));
     const note=document.createElement('span');
     note.textContent=!label.enabled?(profile.enabled===false?'No labels':'Too short for both holders'):
       [row.design.size,

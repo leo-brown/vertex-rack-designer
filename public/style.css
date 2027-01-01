@@ -524,7 +524,7 @@ body.viewer { display:flex; flex-direction:column; height:100dvh }
 #label-settings #label-error { color:#b42318 }
 #label-connection { overflow-wrap:anywhere }
 #label-settings #label-list label { margin:0; gap:3px; text-align:center; font-size:11px }
-#label-list span { display:block; color:var(--muted); font-size:11px; font-weight:400; margin-top:3px }
+#label-list button > span:last-child { display:block; color:var(--muted); font-size:11px; font-weight:400; margin-top:3px }
 .label-fields,.label-stock { display:grid; gap:0 12px; grid-template-columns:minmax(0,1fr) 98px }
 .label-stock { grid-template-columns:repeat(2,minmax(0,1fr)) }
 #label-settings label { color:#42566c; margin-top:12px }
@@ -536,12 +536,12 @@ body.viewer { display:flex; flex-direction:column; height:100dvh }
 #label-selection[hidden] + .label-output { grid-column:1/-1 }
 .label-output { background:#f2f6fc; padding:16px; border-radius:12px }
 #label-preview { display:grid; place-items:center; margin:12px 0; min-height:100px }
-.label-face { display:flex; flex-direction:column; justify-content:center; align-items:center; color:black;
-  font-family:Arial,sans-serif; font-weight:bold; line-height:1.2; white-space:pre; background:transparent }
+.label-face { display:flex; flex-direction:column; justify-content:center; align-items:flex-start; text-align:left; padding-inline:.8mm; color:black;
+  font-family:Arial,sans-serif; font-weight:400; line-height:1.2; white-space:pre; background:transparent }
 #label-status { font-size:13px; color:#42566c; margin:12px 0 }
 #label-list { max-height:min(390px,46dvh); overflow:auto; margin-top:6px; border-top:1px solid var(--line) }
 #label-list > div:not([hidden]) { display:flex; align-items:center; gap:8px; padding:4px 0; border-bottom:1px solid var(--line) }
-#label-list button { white-space:pre-line; line-height:1.35; min-width:0; flex:1; text-align:left; border:0; background:transparent; font-size:12px; padding:6px; overflow-wrap:anywhere }
+#label-list button { font-weight:400; white-space:pre-line; line-height:1.35; min-width:0; flex:1; text-align:left; border:0; background:transparent; font-size:12px; padding:6px; overflow-wrap:anywhere }
 #label-list button:hover,#label-list button[aria-pressed=true] { color:var(--blue); background:#e2ebfa }
 #label-settings .actions { position:sticky; bottom:-24px; z-index:1; padding:12px 0; border-top:1px solid var(--line); background:white; justify-content:flex-end; flex-wrap:wrap }
 #label-reset { margin-right:auto }

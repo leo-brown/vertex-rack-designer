@@ -1,7 +1,7 @@
 import {cableHolder,readCables} from '../public/js/core/cables.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {labelDefaults,labelSettings,cableLabel,initialise,printedLabel,labelEligible,readPrintLabel,placement,placementFits} from '../public/js/core/label-settings.js';
+import {labelParts,labelDefaults,labelSettings,cableLabel,initialise,printedLabel,labelEligible,readPrintLabel,placement,placementFits} from '../public/js/core/label-settings.js';
 import {validateWorkspace} from '../public/js/workspace.js';
 import {newRack} from '../public/js/core/rack.js';
 
@@ -87,4 +87,25 @@ test('cable label properties survive rack and inter-rack validation',()=>{
   cable.ends.forEach(e=>e.rack=e.device);
   assert.deepEqual(readCables([cable],id=>id)[0].printLabel,printLabel);
   assert.throws(()=>readCables([{...cable,length:200}],id=>id));
+});
+
+test('label suppression is stored per cable and leaves generated text and placement intact',()=>{
+  const profile={enabled:false,holderLength:21,offsetA:80,lineB:'Manual'};
+  for (const [type,item,bank] of [['dac','switch','QSFP+'],['ethernet','router','MGMT'],['fibre','olt4','PON']]) {
+    const link={cable:{type,length:250},ports:['left','right'].map(deviceName=>({deviceName,item:{type:item},end:{bank},label:bank}))};
+    assert.ok(labelEligible(link));
+    assert.ok(printedLabel(link,labelDefaults).enabled);
+    const hidden=printedLabel(link,labelDefaults,profile);
+    assert.equal(hidden.enabled,false);
+    assert.equal(hidden.lines[1],'Manual');
+    assert.equal(hidden.offsetA,80);
+  }
+});
+
+test('only the matching prefix is bold, without changing custom lines',()=>{
+  assert.deepEqual(labelParts('A left',0,labelDefaults),['A ','left']);
+  assert.deepEqual(labelParts('B right',1,labelDefaults),['B ','right']);
+  assert.deepEqual(labelParts('Backbone',1,labelDefaults),['','Backbone']);
+  assert.deepEqual(labelParts('From X',0,{prefixA:'From'}),['From ','X']);
+  assert.deepEqual(labelParts('X',1,{prefixB:''}),['','X']);
 });

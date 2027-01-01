@@ -111,8 +111,22 @@ export function printedLabel(link,settings,profile=link.cable?.printLabel) {
   };
 }
 
-// Both the print sheet and the 3D wrap measure bold Arial at 100 px.
-export function labelFontSize(lines,ctx,{width,printable}) {
-  const longest=Math.max(...lines.map(line=>ctx.measureText(line).width));
+// Split only an actual endpoint prefix. Never insert or remove text in
+// an override, even when the user has chosen to omit prefixes entirely.
+export function labelParts(line,index,settings) {
+  const prefix=index?settings.prefixB:settings.prefixA;
+  return prefix && line.startsWith(prefix+' ')?[prefix+' ',line.slice(prefix.length+1)]:['',line];
+}
+
+// Measure both weights at the same scale used by the 3D texture.
+export function labelFontSize(lines,ctx,settings) {
+  const {width,printable}=settings;
+  const longest=Math.max(...lines.map((line,i)=>{
+    const [prefix,text]=labelParts(line,i,settings);
+    ctx.font='bold 100px Arial';
+    const start=ctx.measureText(prefix).width;
+    ctx.font='100px Arial';
+    return start+ctx.measureText(text).width;
+  }));
   return Math.min(2.8,(printable-1)/2.4,Math.max(width-1.6,width*.5)*100/longest);
 }

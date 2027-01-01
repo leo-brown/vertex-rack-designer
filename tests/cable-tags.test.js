@@ -86,3 +86,12 @@ test('batches retain picking ownership through tracing, layer changes and dispos
   disposeCables(group);
   assert.equal(disposed,6);
 });
+
+test('compact slides fit the jacket and leave the standard holder unchanged',()=>{
+  const link=lead({holderLength:21,offsetA:80,offsetB:130});
+  const [a,b]=tagPlacements(link,labelDefaults);
+  assert.equal(a.length,21);
+  assert.ok(a.width<9.6 && a.depth<7.2 && a.depth>link.cable.diameter);
+  assert.deepEqual([centre(a),centre(b)],[[90.5,0,0],[859.5,0,0]]);
+  assert.equal(tagPlacements(lead(),labelDefaults)[0].length,30);
+});

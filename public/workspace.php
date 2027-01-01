@@ -89,13 +89,19 @@ function identifyWorkspace(object $workspace): void {
     }
 }
 
-// Printed field instructions and overrides are private to the inventory.
+// Guests see physical holders and their positions. Keep printed field instructions private.
 function sharedLayout(object $layout): object {
     $copy = clone $layout;
     foreach ($copy->cables ?? [] as $i=>$cable) {
         if (!isset($cable->printLabel)) continue;
         $copy->cables[$i]=clone $cable;
-        unset($copy->cables[$i]->printLabel);
+        $placement = new stdClass();
+        foreach (['offsetA','offsetB','holderLength'] as $key) {
+            if (is_int($cable->printLabel->$key ?? null)) $placement->$key=$cable->printLabel->$key;
+        }
+        if (($cable->printLabel->enabled ?? null) === false) $placement->enabled=false;
+        if ((array)$placement) $copy->cables[$i]->printLabel=$placement;
+        else unset($copy->cables[$i]->printLabel);
     }
     return $copy;
 }

@@ -1,6 +1,6 @@
 import * as T from '../../vendor/three.module.js';
 import {cableFamily,cableHolder} from '../core/cables.js';
-import {labelFontSize,labelEligible,printedLabel} from '../core/label-settings.js';
+import {labelParts,labelFontSize,labelEligible,printedLabel} from '../core/label-settings.js';
 import {pathLength} from '../core/cable-path.js';
 
 // Walk the rendered jacket from the local boot. A cropped B end already
@@ -23,9 +23,10 @@ export function tagPlacements(link,settings) {
   const label=printedLabel(link,settings);
   if (!label.enabled) return [];
   const {length,diameter,jackets}=cableHolder(link.cable,label.holderLength);
-  // Keep the wall thickness of the 9.6 × 7.2 mm single and 11.6 × 7.2 mm
-  // twin slides. Other jacket sizes are illustrative, not printable STLs.
-  const width=7.6+jackets*diameter,depth=5.2+diameter;
+  // Short holders have slimmer walls, but still enclose both jackets.
+  // At 30 mm retain the original 9.6 × 7.2 and 11.6 × 7.2 mm sections.
+  const wall=Math.max(.35,Math.min(1,(length-10)/20));
+  const width=7.6*wall+jackets*diameter,depth=5.2*wall+diameter;
   const gaps=[label.offsetA,label.offsetB].map((offset,i)=>Math.max(0,offset-link.ports[i].bootLength));
   const span=pathLength(link.points);
   // The model doesn't draw surplus lead. On short runs absorb missing
@@ -79,7 +80,7 @@ function batch(tags,settings) {
   const group=new T.Group();
   group.userData.link=tags[0].link;
   group.userData.cableTags=true;
-  const body=new T.InstancedMesh(slide(),new T.MeshStandardMaterial({color:0xdce1e6,roughness:.57}),tags.length);
+  const body=new T.InstancedMesh(slide(),new T.MeshStandardMaterial({color:0xffcd00,roughness:.57}),tags.length);
   const owners=body.userData.owners=tags.map(t=>t.link);
   const canvas=document.createElement('canvas');
   const count=new Set(owners).size;
@@ -88,7 +89,7 @@ function batch(tags,settings) {
   const ctx=canvas.getContext('2d');
   // Only the ink is opaque. The slide supplies the colour under the tape.
   ctx.fillStyle='#000';
-  ctx.textAlign='center';
+  ctx.textAlign='left';
   ctx.textBaseline='middle';
   const tiles=new Map(),vertices=[],uv=[],indices=[];
   tags.forEach(({matrix,width,length,depth,link,lines},i)=>{
@@ -99,12 +100,17 @@ function batch(tags,settings) {
     if (!tiles.has(link)) {
       tiles.set(link,tile);
       ctx.save();
-      ctx.translate(left+tileWidth/2,top+tileHeight/2);
-      ctx.scale(tileWidth/w,tileHeight/h);
-      ctx.font='bold 100px Arial';
-      const size=labelFontSize(lines,ctx,{width:w,printable:h});
-      ctx.scale(size/100,size/100);
-      lines.forEach((line,j)=>ctx.fillText(line,0,(j-.5)*120));
+      ctx.translate(left+tileWidth*Math.min(.8/w,.25),top+tileHeight/2);
+      const size=labelFontSize(lines,ctx,{...settings,width:w,printable:h});
+      ctx.scale(tileWidth*size/(100*w),tileHeight*size/(100*h));
+      lines.forEach((line,j)=>{
+        const [prefix,text]=labelParts(line,j,settings),y=(j-.5)*120;
+        ctx.font='bold 100px Arial';
+        ctx.fillText(prefix,0,y);
+        const start=ctx.measureText(prefix).width;
+        ctx.font='100px Arial';
+        ctx.fillText(text,start,y);
+      });
       ctx.restore();
     }
     for (const [u,v] of [[0,0],[1,0],[1,1],[0,1]]) {
