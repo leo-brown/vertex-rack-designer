@@ -42,11 +42,12 @@ function portLenses(lenses,g,{name:bank,bank:row,strip},{x,y,n:port,stacked}) {
     return;
   }
   if (row.lights===false) return;
-  // A stack can group lamps by socket or interleave the two rows.
-  // A bank can also override the default shape on mixed faceplates.
+  // Interleave upper and lower arrows in each link/activity pair.
+  // Keep each lamp tied to its physical row even on top-first models.
   const shape=row.portLenses??g.portLenses??'round';
   const direction=shape==='arrows'?Math.sign(y):0;
-  const alternate=stacked && g.stackLights==='alternating';
+  const order=row.stackLights??g.stackLights;
+  const alternate=stacked && (order==null?shape==='arrows':order==='alternating');
   const centre=x+(stacked?Math.sign(y)*(alternate?1.5:3.3):0);
   const labelled=row.kind==='SFP+';
   const spacing=stacked?(alternate?3:1.45):labelled?5:2.9;

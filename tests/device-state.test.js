@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Group,Color,Matrix4,PerspectiveCamera} from '../public/vendor/three.module.js';
 import {devices,frameById} from '../public/js/core/catalog.js';
 import {deviceKey,deviceStore,simulatedDevices} from '../public/js/core/device-state.js';
-import {connectionPorts,networkPorts} from '../public/js/core/ports.js';
+import {connectionPorts,networkLayout,networkPorts} from '../public/js/core/ports.js';
 import {newBay,newRack} from '../public/js/core/rack.js';
 import {newRoom} from '../public/js/core/room.js';
 import {rackRoutes,roomRoutes} from '../public/js/core/routes.js';
@@ -209,10 +209,31 @@ test('MikroTik arrows point to their own socket and CCR2004 SFP+ lamps are squar
       }
     });
   }
-  const stack=indicatorLayout(devices.router.geometry).filter(l=>l.bank==='SFP28' && l.port<=2);
-  assert.deepEqual(stack.map(l=>l.direction),[-1,-1,1,1]);
-  const pair=indicatorLayout(devices.ccr2004Fibre.geometry).filter(l=>l.bank==='SFP28').sort((a,b)=>a.x-b.x);
-  assert.deepEqual(pair.map(l=>[l.port,l.direction]),[[1,-1],[2,1],[1,-1],[2,1]]);
+});
+
+test('stacked arrows alternate across each column and light the matching sockets',()=>{
+  for (const {geometry:g,model} of Object.values(devices)) {
+    if (g.kind!=='network') continue;
+    const lenses=indicatorLayout(g);
+    const columns=new Map();
+    for (const {name,bank,sockets} of networkLayout(g)) {
+      if ((bank.portLenses??g.portLenses)!=='arrows' || bank.lights===false) continue;
+      for (const {x,y,n,stacked} of sockets) {
+        if (!stacked) continue;
+        if (!columns.has(x)) columns.set(x,[]);
+        const lamps=lenses.filter(l=>l.bank===name && l.port===n);
+        assert.equal(lamps.length,2,model);
+        assert.ok(lamps.every(l=>l.direction===Math.sign(y)),model);
+        columns.get(x).push(...lamps);
+      }
+    }
+    for (const [x,lamps] of columns) {
+      lamps.sort((a,b)=>a.x-b.x);
+      const where=model+' at '+x;
+      assert.deepEqual(lamps.map(l=>l.direction),[-1,1,-1,1],where);
+      assert.deepEqual(lamps.map(l=>l.kind),['link','link','activity','activity'],where);
+    }
+  }
 });
 
 test('12 flashes per second uses 24 samples with dark intervals between flashes',()=>{
