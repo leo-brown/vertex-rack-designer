@@ -340,3 +340,28 @@ test('room picking works without drawing a box over the rack faces',()=>{
   assert.equal(ray.intersectObject(target).length,0);
   unit.dispose();
 });
+
+test('tile shading survives grid and lighting changes and resets on switching rooms',()=>{
+  const {group,layout,floor,grid,lighting}=roomSurfaces();
+  const room={width:4000,height:2700,depth:3000};
+  const holes=[{x:1500,z:1500,radius:75}];
+  const finishes={tileSize:500,tiles:'#252629',walls:'#38393b'};
+  layout({...room,finishes},holes);
+  const wall=group.children.find(m=>m.isMesh && m!==floor);
+  const geometry=floor.geometry;
+  const {tileColour,tileSize}=floor.material.uniforms;
+  assert.equal(wall.material.color.getHex(),0x38393b);
+  assert.equal(tileColour.value.getHex(),0x252629);
+  grid.visible=false;
+  lighting(true);
+  assert.equal(tileSize.value,500);
+  floor.updateMatrixWorld();
+  const hits=x=>new Raycaster(new Vector3(x,100,1500),new Vector3(0,-1,0)).intersectObject(floor).length;
+  assert.equal(hits(1500),0);
+  assert.ok(hits(1600)>0);
+  layout(room,holes);
+  lighting(false);
+  assert.equal(floor.geometry,geometry);
+  assert.equal(tileSize.value,0);
+  assert.equal(wall.material.color.getHex(),0xe2e8f0);
+});

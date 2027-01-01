@@ -83,6 +83,12 @@ export function checkRoom(room,racks) {
   if (!room || !named(room.name) || !Array.isArray(room.places)) throw Error('Enter a room name.');
   if (!valid(room.width,500,100000) || !valid(room.depth,500,100000) || !valid(room.height,500,20000))
     throw Error('Use whole millimetres, 500–100,000 for the floor and 500–20,000 for height.');
+  if (room.finishes!==undefined) {
+    const {tileSize,tiles,walls}=room.finishes??{};
+    const colour=value=>typeof value==='string' && /^#[0-9a-f]{6}$/i.test(value);
+    if (!valid(tileSize,1,100000) || !colour(tiles) || !colour(walls))
+      throw Error('Room finishes need a tile size in millimetres and two hex colours.');
+  }
   const boxes = [];
   const ids = new Set(),feeds=new Set();
   for (const p of room.places) {
@@ -217,6 +223,10 @@ export function readRoom(data,racks,stored=false) {
     return place;
   });
   const room={name,width,depth,height,places};
+  if (data.room.finishes!==undefined) {
+    const {tileSize,tiles,walls}=data.room.finishes??{};
+    room.finishes={tileSize,tiles,walls};
+  }
   if (data.room.cables!==undefined) room.cables=readCables(data.room.cables,stored?id=>id:byName);
   if (data.room.runway!==undefined) room.runway=readRunway(data.room.runway);
   return checkRoom(room,racks);

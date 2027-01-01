@@ -18,6 +18,8 @@ const floorShader=`
   varying vec3 world;
   uniform vec3 size, nightTint;
   uniform bool dark;
+  uniform vec3 tileColour;
+  uniform float tileSize;
   float grain(vec2 p) {
     vec3 a=fract(vec3(p.xyx)*.1031);
     a+=dot(a,a.yzx+33.33);
@@ -25,7 +27,8 @@ const floorShader=`
   }
   void main() {
     vec3 eye=normalize(cameraPosition-world);
-    float finish=grain(floor(world.xz/500.));
+    vec2 tileUV=world.xz/max(1.,tileSize);
+    float finish=grain(floor(tileSize>0. ? tileUV : world.xz/500.));
     float fleck=grain(floor(world.xz/3.))*(1.-smoothstep(1.,5.,length(fwidth(world.xz))));
     vec2 light=(world.xz-eye.xz*size.y/max(eye.y,.08))/2400.;
     vec2 edge=abs(fract(light)-.5);
@@ -41,6 +44,23 @@ const floorShader=`
       float tile=.023*(1.+.13*finish+.19*fleck);
       float reflection=(.008+.041*side+.043*sheen)*(.45+.55*glancing);
       rgb=nightTint*(tile+reflection);
+    }
+    if (tileSize>0.) {
+      // Satin plastic reflects the overhead strips most at grazing angles.
+      float grazing=pow(1.-clamp(eye.y,0.,1.),3.);
+      vec3 plastic=tileColour*(1.+.22*finish+.14*fleck);
+      float gloss=(.013+.036*grazing)*sheen+.018*grazing;
+      rgb=dark ? rgb*.43+plastic*.08 : plastic+gloss;
+
+      // Distances are in mm. Filter the joint and a fine bevel at the
+      // pixel footprint so a moving camera never aliases distant seams.
+      vec2 gap=abs(fract(tileUV+.5)-.5)*tileSize;
+      vec2 pixel=max(fwidth(world.xz),vec2(.1));
+      vec2 joint=1.-smoothstep(vec2(.55),vec2(1.15)+pixel*.78,gap);
+      joint*=min(vec2(1.),vec2(4.5)/pixel);
+      vec2 lip=1.-smoothstep(vec2(0.),vec2(1.4)+pixel*.45,abs(gap-2.45));
+      lip*=min(vec2(1.),vec2(2.)/pixel);
+      rgb=(rgb+max(lip.x,lip.y)*(dark ? .002 : .009))*(1.-.82*max(joint.x,joint.y));
     }
     gl_FragColor=vec4(rgb,1.);
     #include <colorspace_fragment>
@@ -107,6 +127,8 @@ function floorGrid(w,d,holes) {
 export function roomSurfaces() {
   const size=new T.Vector3();
   const uniforms={size:{value:size},dark:{value:false},nightTint:{value:new T.Color(nightTint)}};
+  uniforms.tileSize={value:0};
+  uniforms.tileColour={value:new T.Color()};
   const finish=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader:floorShader});
   const day=new T.MeshStandardMaterial({color:0xe2e8f0});
   const night=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader:wallShader});
@@ -132,7 +154,11 @@ export function roomSurfaces() {
   const group=new T.Group();
   group.add(floor,...walls,grid,sleeves);
   let previous;
-  function layout({width:w,height:h,depth:d},holes=[]) {
+  function layout({width:w,height:h,depth:d,finishes},holes=[]) {
+    uniforms.tileSize.value=finishes?.tileSize??0;
+    uniforms.tileColour.value.set(finishes?.tiles??0xffffff);
+    day.color.set(finishes?.walls??0xe2e8f0);
+    lighting(uniforms.dark.value);
     const key=JSON.stringify(holes);
     if (size.x!==w || size.z!==d || previous!==key) {
       previous=key;
@@ -161,7 +187,8 @@ export function roomSurfaces() {
   function lighting(dark) {
     uniforms.dark.value=dark;
     grid.material.color.setHex(dark?0x747b82:0x70859a);
-    grid.material.opacity=dark ? .22 : .36;
+    // Keep the optional 250 mm editing grid lighter than physical seams.
+    grid.material.opacity=uniforms.tileSize.value ? (dark ? .07 : .10) : (dark ? .22 : .36);
     for (const wall of walls) wall.material=dark?night:day;
   }
   return {group,grid,layout,lighting,floor};

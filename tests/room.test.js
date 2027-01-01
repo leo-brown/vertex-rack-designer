@@ -167,3 +167,12 @@ test('unplacing a rack or either side of an ODF removes only incident room links
   assert.equal(room.places.length,3);
   assert.equal(room.cables.length,3);
 });
+
+test('tile dimensions and wall colours belong to a room and survive a portable export',()=>{
+  const finishes={tileSize:500,tiles:'#252629',walls:'#38393b'};
+  const file=roomFile({...layout,finishes},racks);
+  assert.deepEqual(readRoom(file,racks).finishes,finishes);
+  assert.equal(readRoom(roomFile(layout,racks),racks).finishes,undefined);
+  for (const change of [{tileSize:0},{tileSize:1.5},{tiles:'black'},{walls:null}])
+    assert.throws(()=>readRoom({version:1,room:{...layout,finishes:{...finishes,...change}}},racks),/finishes/);
+});

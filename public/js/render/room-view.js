@@ -270,12 +270,14 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     const {width:w,depth:d}=room;
     const holes=floorOpenings(room,racks);
     surfaces.layout(room,holes);
-    surfaces.grid.visible=showGrid;
+    surfaces.grid.visible=showGrid && !(filming && room.finishes);
     root.add(surfaces.group);
     // Leave a service void for the buried span below the sleeves.
-    floorParts.push(block(w/2,holes.length?-276:-40,d/2,w+36,72,d+36,holes.length?0x151b24:0x586879));
-    floorParts.push(block(w/2,30,0,w,60,12,0x8195a8));
-    for (const x of [0,w]) floorParts.push(block(x,30,d/2,12,60,d,0x8195a8));
+    const slab=room.finishes ? 0x08090a : holes.length?0x151b24:0x586879;
+    floorParts.push(block(w/2,holes.length?-276:-40,d/2,w+36,72,d+36,slab));
+    const skirting=room.finishes?.walls??0x8195a8;
+    floorParts.push(block(w/2,30,0,w,60,12,skirting));
+    for (const x of [0,w]) floorParts.push(block(x,30,d/2,12,60,d,skirting));
     room.places.forEach((p,i)=>{
       const b=footprint(p,racks),r=b.rack,odf=frameById(p.odf);
       const x=b.x+b.width/2,z=b.z+b.depth/2;
@@ -584,7 +586,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
       fade.begin();
       names=showLabels;
       filterCables(cables,types,leads,sockets);
-      surfaces.grid.visible=showGrid;
+      surfaces.grid.visible=showGrid && !(filming && room.finishes);
       showChannel=showRunway;
       if (runway) runway.visible=showChannel && layers.runway;
       render();
