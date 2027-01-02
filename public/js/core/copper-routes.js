@@ -3,14 +3,21 @@ import {devices} from './catalog.js';
 import {brushWidth,chassis,span,itemAt,centreY,mountZ,facing,sideOf,pitch} from './mounting.js';
 import {curve,distance,offset} from './cable-path.js';
 
-// A rear feed-through can also serve its neighbour without climbing to the ceiling.
-// Match the physical manager from both racks, independent of the row rotation.
-export function sharedCopper(a,b) {
-  const [rear,peer]=a.end.bank==='rear'?[a,b]:[b,a];
-  if (rear.end.bank!=='rear' || rear.sign!==-1 || peer.lateral) return;
+// A rear feed-through or optical cage can reach a neighbouring front
+// panel through a shared perforated manager. Respect manual runway drops.
+export function sharedRearPatch(cable,lookup) {
+  const optical=cable.type==='fibre';
+  if (optical ? cable.ends.some(e=>e.managerSide) :
+      cable.type!=='ethernet' || !cable.ends.some(e=>e.bank==='rear')) return;
+  const pair=cable.ends.map(e=>lookup.get(portKey(e)));
+  if (pair.some(e=>!e || e.port.lateral)) return;
+  const index=pair.findIndex(({port})=>optical?port.sign<0:port.end.bank==='rear');
+  if (index<0) return;
+  const rear=pair[index],peer=pair[1-index];
+  if (rear.port.sign!==-1 || (optical && peer.port.sign!==1)) return;
   const manager=peer.frame.channels?.find(m=>!m.covered && rear.frame.channels?.some(n=>
     m.placement===n.placement && Math.sign(m.x)!==Math.sign(n.x)));
-  if (manager) return {rear,peer,manager};
+  if (manager) return {index,manager};
 }
 
 // A model inherits passthrough behaviour from its geometry. Keep the
@@ -88,7 +95,7 @@ export function rearToBrush({source,peer,loop,via},track) {
 
 // Use the same centre spacing as the oval cutouts in the manager backplate.
 // Approach the nearest cutout from behind the rack, clear of the chassis.
-export function rearCopper(rear,peer,m,track) {
+export function rearPatch(rear,peer,m,track) {
   const {frame}=peer;
   const start=frame.local(rear.boot),end=frame.local(peer.boot);
   const side=Math.sign(m.x),back=m.z-m.depth/2,edge=m.x-side*m.width/2;

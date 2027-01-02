@@ -500,3 +500,31 @@ test('rear server optics and copper management resolve independently in a rack',
   const wrong={...cables[2],ends:[{device:'server',bank:'SFP',port:1},cables[2].ends[1]]};
   assert.throws(()=>readCables([wrong]),/same cable type/);
 });
+
+test('adjacent rear optics share a manager unless a runway drop was requested',()=>{
+  const {room,racks}=sample();
+  room.places[1].x=1600;
+  room.places.push({manager:true,x:1400,z:600,width:200,height:2134,depth:300,turn:0});
+  room.runway.crossDrops=[1500,1900];
+  racks.get('beta').items=[{type:'r760',u:17,deviceId:'server'}];
+  room.cables=[1,2].map(port=>({
+    type:'fibre',mode:'duplex',length:2500,diameter:2,jacket:'#ffd324',
+    ends:[{rack:'alpha',device:'one',bank:'SFP28',port,termination:'LC/UPC'},
+      {rack:'beta',device:'server',bank:'SFP',port,termination:'LC/UPC'}]
+  }));
+  const links=roomRoutes(room,racks);
+  for (const link of links) {
+    assert.ifError(link.error);
+    assert.equal(link.via,'Shared manager · rear opening');
+    assert.ok(link.points.every(([,y])=>y<2134));
+    assert.ok(link.spare>0);
+  }
+  const [first]=room.cables;
+  first.ends.reverse();
+  assert.deepEqual(roomRoutes(room,racks)[0].points,links[0].points.slice().reverse());
+  first.ends[1].managerSide='right';
+  assert.match(roomRoutes(room,racks)[0].via,/right manager/);
+  delete first.ends[1].managerSide;
+  room.places.pop();
+  assert.ok(roomRoutes(room,racks)[0].points.some(([,y])=>y===2300));
+});

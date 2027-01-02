@@ -3,7 +3,7 @@ import {fibre,lcHalfPitch,cableSpec,portKey,socketKeys,socketNumbers,isDac,dacEx
 import {connectionPorts,supplyPorts,supplyId,forMode,withModule} from './ports.js';
 import {deviceFor,frameById,managerFor} from './catalog.js';
 import {postOffset} from './mounting.js';
-import {traceCouplers,sharedCopper,managementBrush,rearToBrush,rearCopper,brushPassage,throughBrushes} from './copper-routes.js';
+import {traceCouplers,sharedRearPatch,managementBrush,rearToBrush,rearPatch,brushPassage,throughBrushes} from './copper-routes.js';
 import {pitch,baseHeight,frameHeight,displayName} from './rack.js';
 import {outletRadius,profile,radius} from './runway.js';
 import {aroundSide,climb,curve,distance,offset,overheadHeight,pathLength,supportPoint} from './cable-path.js';
@@ -652,15 +652,16 @@ function routePath(a,b,spec,room,legacy,track) {
     if (a.lateral || b.lateral) return {error:'Choose front or rear ports for a side manager.'};
     const via=spec.managerSide==='right'?'Right manager':'Left manager';
     if (spec.type==='ethernet' && !manager.covered && a.sign!==b.sign) {
-      const points=a.sign<0?rearCopper(a,b,manager,track):rearCopper(b,a,manager,track).reverse();
+      const points=a.sign<0?rearPatch(a,b,manager,track):rearPatch(b,a,manager,track).reverse();
       return {points,via:via+' · rear opening'};
     }
     return {points:managedPatch(a,b,manager,track,brush),via:brush?via+' · '+brush.via:via,passthrough:!!brush};
   }
   if (!room) return {points:patch(a,b)};
-  if (spec.type==='ethernet' && track) {
-    const {rear,peer,manager}=sharedCopper(a,b);
-    const points=rearCopper(rear,peer,manager,track);
+  if (track?.shared) {
+    const {index,manager}=track.shared;
+    const [rear,peer]=index===0?[a,b]:[b,a];
+    const points=rearPatch(rear,peer,manager,track);
     return {points:rear===a?points:points.reverse(),via:peer.sign<0?'Between racks · rear':'Shared manager · rear opening'};
   }
   if (spec.type==='aoc' && !spec.managerSide) {
@@ -904,18 +905,20 @@ export function roomRoutes(room,racks) {
   assignGuides(room.cables??[],lookup);
   assignFloorFeeds(room.cables??[],end=>lookup.get(portKey(end)));
   const tracks=spoolTracks(room.cables??[],lookup);
+  // Allocate lanes once per physical manager. Keep the resolved side
+  // on the track so the path builder needs no second channel search.
   const rearRuns=new Map();
   for (const cable of room.cables??[]) {
-    if (cable.type!=='ethernet' || !cable.ends.some(e=>e.bank==='rear')) continue;
-    const ends=cable.ends.map(end=>lookup.get(portKey(end)));
-    if (ends.some(e=>!e)) continue;
-    const shared=sharedCopper(...ends.map(e=>endpoint(e.port,e.frame)));
+    const shared=sharedRearPatch(cable,lookup);
     if (!shared) continue;
     const key=shared.manager.placement;
-    if (!rearRuns.has(key)) rearRuns.set(key,[]);
-    rearRuns.get(key).push(cable);
+    if (!rearRuns.has(key)) rearRuns.set(key,new Map());
+    rearRuns.get(key).set(cable,shared);
   }
-  for (const group of rearRuns.values()) patchTracks(group,tracks);
+  for (const group of rearRuns.values()) {
+    patchTracks([...group.keys()],tracks);
+    for (const [cable,shared] of group) tracks.get(cable).shared=shared;
+  }
   for (const cable of room.cables??[]) routes.push(route(cable,lookup,room,undefined,tracks.get(cable)));
   traceCouplers(routes);
   traceSplices(routes,lookup);
