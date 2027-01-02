@@ -1,4 +1,4 @@
-import {clipDirection,clipLane,smoothRun,rearTail} from './rail-clips.js';
+import {clip,clipDirection,clipLane,smoothRun,rearTail} from './rail-clips.js';
 import {devices,deviceFor} from './catalog.js';
 import {address,itemAt,isBrush,brushOpening,chassis,pitch,span,mountZ,facing,position} from './mounting.js';
 import {aroundSide,climb,curve,distance,hangingSpan,offset,overheadHeight,pathLength,supportPoint} from './cable-path.js';
@@ -44,9 +44,35 @@ function feedSide(load,x) {
   return Math.sign(x)||1;
 }
 
+// A deep chassis between inboard clips interrupts the vertical run.
+// Sweep behind the whole obstruction, then rejoin the same lane before
+// the next clip. Adjacent devices in one gap share the same detour.
+function railBypasses(rack,lane,gap) {
+  const stops=lane.through.slice().sort((a,b)=>a-b);
+  const path=[];
+  for (let i=1;i<stops.length;i++) {
+    const lower=stops[i-1],upper=stops[i];
+    let bottom=upper,top=lower,rear=lane.z;
+    for (const item of rack.items) {
+      if (item.u<=lower || item.u>=upper) continue;
+      const body=chassis(rack,item);
+      if (body.min>=lane.z+gap || body.max<=lane.z-gap) continue;
+      bottom=Math.min(bottom,body.u-1);
+      top=Math.max(top,body.top-1);
+      rear=Math.min(rear,body.min-gap);
+    }
+    if (bottom>=top) continue;
+    const from=(lower+bottom)*pitch/2+14,to=(top+upper-1)*pitch/2;
+    const behind=rear-60;
+    path.push([lane.x,from,lane.z],[lane.x,from,behind],
+      [lane.x,to,behind],[lane.x,to,lane.z]);
+  }
+  return path;
+}
+
 // Inboard clips sit between the rear of the strip bank and the first
 // projecting chassis. Run behind the deepest unit, then turn into the PSU.
-function guidedReturn(source,brush,boot,lane,gap) {
+function guidedReturn(source,load,brush,boot,lane,gap,feedX) {
   const {frame}=source;
   const {rack}=frame;
   const first=Math.min(...lane.through),last=Math.max(...lane.through);
@@ -57,13 +83,38 @@ function guidedReturn(source,brush,boot,lane,gap) {
   const limit=Math.min(boot[1],...overhead.map(i=>(i.u-1)*pitch));
   // Offset successive layers through both turns, preserving their order.
   const depth=brush.z-lane.z;
-  const exit=(last*pitch+limit)/2+(depth-45);
+  // Keep the first track straight. Further tracks on the outer row
+  // must cross the packed inner lanes on the outside of both bends.
+  const outerLayer=bank.length && depth>clip.depth/2+gap && lane.slot>0;
+  const exit=(last*pitch+limit)/2+(outerLayer?-28:depth-45);
   const clearance=Math.min(brush.z-45,...bank.map(i=>mountZ(rack,i)-devices[i.type].depth-24));
   const outlets=devices[source.item.type].geometry.outlets.x;
   const index=lane.side<0?source.end.port-1:outlets.length-source.end.port;
   const back=clearance-index*gap;
-  const rear=Math.min(boot[2]-20,...overhead.map(i=>chassis(rack,i).min-25))-depth-(lane.side>0?50:0);
-  return [[lane.x,brush.y,back],[lane.x,entry,back],[lane.x,entry,lane.z],
+  // A single-inlet stack fans out in port order. Reversed pairs need
+  // the longer cross-rack reach behind the other inlet.
+  const sockets=deviceFor(load.item).sockets;
+  const single=sockets.length===1;
+  const reversed=sockets.length===2 && sockets[0]>sockets[1] && sockets[1]>0;
+  const lastSlot=Math.floor((clip.width-12)/gap)-1;
+  const stagger=single?Math.max(0,lastSlot-lane.slot)*gap*1.1:
+    reversed?(lane.side<0?68:48):lane.side>0?50:0;
+  const setback=single?boot[2]-chassis(rack,load.item).min-20:-25;
+  const rear=Math.min(boot[2]-20,...overhead.map(i=>chassis(rack,i).min+setback))-depth-stagger;
+
+  // Approach the outermost layer around the back of a full strip bank.
+  // Separate the two feeds after passing completely through the brush.
+  const entryPoints=[];
+  if (outerLayer) {
+    const edge=lane.side*150,level=brush.y+lane.side*gap*1.2;
+    const around=Math.min(brush.z-45-outlets.length*gap,clearance-gap);
+    entryPoints.push([feedX,level,around],[edge,level,around],[edge,entry,around],
+      [edge,entry,lane.z-30],[lane.x,entry+23,lane.z-30],[lane.x,entry+40,lane.z]);
+  } else {
+    entryPoints.push([lane.x,brush.y,back],[lane.x,entry,back],[lane.x,entry,lane.z]);
+  }
+  const crossing=[feedX,brush.y,outerLayer?clearance:back];
+  return [crossing,...entryPoints,...railBypasses(rack,lane,gap),
     [lane.x,exit,lane.z],[lane.x,exit,rear],[lane.x,boot[1],rear],[boot[0],boot[1],rear],boot];
 }
 
@@ -82,8 +133,7 @@ function throughStrip(source,load,feed,boot,brush,diameter) {
   const path=[feed,[sx,sy,front],[x,y,front]];
   const via='U'+brush.u+' passthrough';
   if (lane && clipDirection(frame.rack)<0) {
-    const turns=guidedReturn(source,{...brush,y},boot,lane,gap);
-    path.push([x,y,turns[0][2]],...turns);
+    path.push(...guidedReturn(source,load,{...brush,y},boot,lane,gap,x));
   } else if (lane) {
     path.push([x,brush.y,lane.z],[lane.x,brush.y,lane.z],
       ...rearTail(boot,lane,(load.end.port-1)*gap).reverse());

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newRack,readLayout,validate,growRack} from '../public/js/core/rack.js';
-import {position,mountingPlane} from '../public/js/core/mounting.js';
+import {position,mountingPlane,chassis} from '../public/js/core/mounting.js';
 import {rackRoutes} from '../public/js/core/routes.js';
 import {clipPositions} from '../public/js/core/rail-clips.js';
 import {rearClips,disposeClips} from '../public/js/render/rail-clips.js';
@@ -108,4 +108,24 @@ test('paired rear strips return through the brush above their bank and split dua
   rack.items=rack.items.filter(i=>i.u!==11);
   const [unmanaged]=rackRoutes('r',racks,[]);
   assert.ok(!unmanaged.passthrough);
+});
+
+test('power runs leave the clip lane around an intervening chassis and rejoin above it',()=>{
+  const rack={...newRack('Distribution'),style:'two-post',width:500,depth:560,units:45,
+    rearClips:{left:[10,16,21,26,30]},items:[
+      {type:'pduC13',side:'rear',orientation:'front',u:7,deviceId:'strip'},
+      {type:'brush',side:'rear',u:8},{type:'rs822rp',u:13},{type:'olt',u:36,deviceId:'load'}
+    ],cables:[{type:'power',diameter:8,length:3000,jacket:'#db283e',
+      ends:[{device:'strip',bank:'C13',port:1},{device:'load',bank:'C14',port:1}]}]};
+  const [link]=rackRoutes('r',new Map([['r',validate(rack)]]),[]);
+  assert.ifError(link.error);
+  assert.ok(link.spare>=0);
+  function depth(u) {
+    const y=position(u);
+    const i=link.points.findIndex(p=>p[1]>=y);
+    const a=link.points[i-1],b=link.points[i];
+    return a[2]+(b[2]-a[2])*(y-a[1])/(b[1]-a[1]);
+  }
+  assert.ok(depth(13)<chassis(rack,rack.items[2]).min-4);
+  for (const u of rack.rearClips.left) assert.ok(Math.abs(depth(u)-depth(10))<.01);
 });

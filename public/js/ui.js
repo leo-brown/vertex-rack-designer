@@ -56,7 +56,11 @@ export function setPressed(control,value) {
 export function watchToggle(icon,apply) {
   const buttons=document.querySelectorAll('[data-icon="'+icon+'"]');
   apply(!buttons.length || pressed(buttons[0]));
-  for (const button of buttons) button.addEventListener('click',()=>apply(pressed(button)));
+  for (const button of buttons) {
+    const update=()=>apply(pressed(button));
+    button.addEventListener('click',update);
+    if (button.type!=='checkbox') button.addEventListener('change',update);
+  }
 }
 
 // Native full screen can fail during page restore or in an embedded browser.

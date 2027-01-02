@@ -4,7 +4,7 @@ import {trayFibreNumber} from '../core/cassettes.js';
 import {linkedIds} from '../core/room.js';
 import {revealCable,showCableControl} from '../cable-filter.js';
 import {$,metres,pressed,setPressed,button} from '../ui.js';
-import {cableSpec,powerLead} from '../core/cables.js';
+import {cableFamily,cableSpec,powerLead} from '../core/cables.js';
 import {bindTable} from './connection-table.js';
 import {editCable} from './cable-form.js';
 
@@ -64,10 +64,27 @@ function jacketInfo(cable) {
   return line;
 }
 
+// Both toolbars share a preference. A temporary change updates the scenes
+// without saving it. A manual click cancels the pending restoration.
+export function traceLighting(workspace) {
+  const lights=workspace.querySelector('[data-icon="lights"]');
+  let restore=false;
+  lights?.addEventListener('click',()=>{restore=false;});
+  return link=>{
+    if (!lights) return;
+    const fibre=link && (link.input || cableFamily(link)==='Fibre');
+    if (fibre ? !pressed(lights) : !restore) return;
+    restore=!!fibre;
+    for (const toggle of document.querySelectorAll('[data-icon="lights"]')) setPressed(toggle,!fibre);
+    lights.dispatchEvent(new Event('change'));
+  };
+}
+
 // Keep the selection inside the viewport, including full screen and mobile.
 // All labels originate in project data, so insert them as text only.
 export function cableInspector(workspace,highlight,edit,openLabels) {
   let selected;
+  const lightTrace=traceLighting(workspace);
   const panel=document.createElement('div');
   panel.className='trace';
   panel.setAttribute('role','region');
@@ -80,19 +97,26 @@ export function cableInspector(workspace,highlight,edit,openLabels) {
     selected=undefined;
     panel.hidden=true;
     highlight(null);
+    lightTrace(null);
   }
   document.addEventListener('keydown',e=>{if (e.key==='Escape' && !document.querySelector('dialog[open]')) close();});
   // Keep the trace visible during a drag so the route can be followed in 3D.
   let start;
   workspace.addEventListener('pointerdown',e=>{
-    start=panel.hidden || panel.contains(e.target) || e.target.closest('.cable-controls')?null:e;
+    start=panel.hidden || panel.contains(e.target) || e.target.closest('.cable-controls,[data-icon="lights"]')?null:e;
   });
   workspace.addEventListener('pointerup',e=>{
     if (start?.pointerId===e.pointerId && Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)<=5) close();
     start=null;
-  },true);
+  });
+  workspace.addEventListener('pointercancel',()=>{start=null;});
   // Show both physical endpoints even in a cropped rack view.
   function show(link) {
+    // Canvas picks run before pointerup bubbles here. A second click on
+    // the same cable clears it. Switching fibres keeps the room dark.
+    const repeat=start && (selected===link || (link.input && link.input===selected?.input));
+    start=null;
+    if (repeat) return close();
     selected=link;
     panel.replaceChildren();
     const heading=document.createElement('strong');
@@ -188,6 +212,7 @@ export function cableInspector(workspace,highlight,edit,openLabels) {
       panel.append(fly);
     }
     panel.hidden=false;
+    lightTrace(link);
     highlight(link);
     dismiss.focus({preventScroll:true});
     if (panel.getBoundingClientRect().top<0) panel.scrollIntoView({block:'center'});
