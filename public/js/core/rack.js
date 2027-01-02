@@ -9,14 +9,25 @@ export const fibreNoteLimit=2000;
 
 // Evidence belongs to the physical input socket, even when the patch changes.
 export function setFibreNote(rack,item,ports,text) {
+  return updateFibreField(rack,item,ports,'fibreNotes',text.trim());
+}
+
+const serviceNumber=/^[0-9]{1,16}$/;
+export function setFibreService(rack,item,ports,text) {
+  const id=text.trim().replace(/^#(?=\d)/,'');
+  if (id && !serviceNumber.test(id)) throw Error('Enter a numeric service ID, with or without #.');
+  return updateFibreField(rack,item,ports,'fibreServices',id);
+}
+
+function updateFibreField(rack,item,ports,field,value) {
   if (!rack.items.includes(item)) throw Error('This panel has changed. Reopen the fibre.');
-  const updated={...item},notes={...item.fibreNotes};
+  const updated={...item},entries={...item[field]};
   for (const port of ports) {
-    if (text.trim()) notes[port]=text.trim();
-    else delete notes[port];
+    if (value) entries[port]=value;
+    else delete entries[port];
   }
-  if (Object.keys(notes).length) updated.fibreNotes=notes;
-  else delete updated.fibreNotes;
+  if (Object.keys(entries).length) updated[field]=entries;
+  else delete updated[field];
   return validate({...rack,items:rack.items.map(part=>part===item?updated:part)});
 }
 
@@ -196,6 +207,13 @@ function validateItem(item,units) {
           list.some(name=>typeof name!=='string' || !name.trim() || name.length>80)))
       throw Error('Invalid PON street list.');
   }
+  if (item.fibreServices!==undefined) {
+    const ids=item.fibreServices;
+    if (!(item.cassettes || device.geometry.cablelink) || !ids || typeof ids!=='object' || Array.isArray(ids) ||
+        Object.entries(ids).some(([key,id])=>key==='panel' || !fibreAddress(item,device.geometry,key) ||
+          typeof id!=='string' || !serviceNumber.test(id)))
+      throw Error('Invalid fibre service IDs.');
+  }
   if (item.fibreNotes!==undefined) {
     const notes=item.fibreNotes;
     if (!notes || typeof notes!=='object' || Array.isArray(notes) ||
@@ -260,13 +278,14 @@ export function readLayout(data) {
 
 // Copy only recognised layout fields. Catalogue dimensions and meshes stay
 // in the model files and are never taken from imported projects.
-function copyItem({type,u,side,orientation,railExtension,deviceId,label,modules,secondPsu,statusLed,cassettes,trayLabels,fibreNotes,batteryLead,managementCard,externalPeers,ponStreets,breakoutEntry,breakoutLabels}) {
+function copyItem({type,u,side,orientation,railExtension,deviceId,label,modules,secondPsu,statusLed,cassettes,trayLabels,fibreNotes,fibreServices,batteryLead,managementCard,externalPeers,ponStreets,breakoutEntry,breakoutLabels}) {
   const item={type,...mount(u,side,orientation)};
   if (railExtension) item.railExtension=railExtension;
   if (deviceId) item.deviceId=deviceId;
   if (label) item.label=label;
   if (cassettes) item.cassettes=[...cassettes];
   if (fibreNotes) item.fibreNotes={...fibreNotes};
+  if (fibreServices) item.fibreServices={...fibreServices};
   if (trayLabels) item.trayLabels=trayLabels.map(tag=>tag && ({
     code:tag.code,service:tag.service,colour:tag.colour,
     ...(tag.format && {format:tag.format}),...(tag.fibres && {fibres:[...tag.fibres]})

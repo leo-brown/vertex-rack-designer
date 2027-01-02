@@ -858,9 +858,51 @@ export function bundleFibres(routes) {
   return splices;
 }
 
+// Use physical sockets for duplex pairs and qualify rack-local leads before
+// joining them to a room trunk. A failed lead must never imply continuity.
+export function patchIndex(links) {
+  const patches=new Map(),pairs=new Map();
+  for (const link of links) {
+    const {cable,ports,error}=link;
+    if (cable.type!=='fibre') continue;
+    const keys=ports.map(p=>p?socketKeys({...p.end,rack:p.frame.rackId},cable.mode):[]);
+    keys.forEach((side,i)=>side.forEach((key,n)=>{
+      if (!error && cable.mode==='duplex' && side.length===2) pairs.set(key,side[1-n]);
+      const remote=keys[1-i];
+      const p=ports[i];
+      const id=p.end.bank==='panel'?p.item.fibreServices?.[p.end.port+n]:undefined;
+      patches.set(key,error?null:{link,peer:remote[n]??remote[0],id});
+    }));
+  }
+  return {patches,pairs};
+}
+
+// Follow a service along one strand at a time. Never attach a customer
+// ID to the shared trunk or fan out onto the other half of a duplex lead.
+function traceServices(routes,splices) {
+  const {patches}=patchIndex(routes);
+  for (const [key,entry] of patches) {
+    if (!entry) continue;
+    const {id}=entry;
+    if (!id) continue;
+    const visited=new Set();
+    let next=key;
+    while (patches.get(next) && !visited.has(next)) {
+      visited.add(next);
+      const {link,peer}=patches.get(next);
+      const ids=link.serviceIds??=[];
+      if (!ids.includes(id)) ids.push(id);
+      const splice=splices.get(peer);
+      if (!splice) break;
+      next=spliceKey(splice.other.end,splice.n);
+    }
+  }
+}
+
 // Use the same strand index as the incoming cable table.
 function traceSplices(routes,lookup) {
   const splices=bundleFibres(routes),feeds=streetFeeds(routes);
+  if (routes.some(link=>link.ports.some(p=>p?.item?.fibreServices))) traceServices(routes,splices);
   for (const link of routes) {
     if (link.error || link.cable.type!=='fibre') continue;
     for (const [index,port] of link.ports.entries()) {
@@ -968,6 +1010,7 @@ export function rackRoutes(id,racks,rooms,preferredRoom) {
     if (place) frame.channels=channels(room,place,rack,transform(rack,place));
   }
   const routes=localRoutes(rack,frame);
+  if (rack.items.some(item=>item.fibreServices)) traceServices(routes,bundleFibres(routes));
   traceCouplers(routes);
   for (const room of rooms) {
     if (!room.cables?.some(c=>c.ends.some(e=>e.rack===id))) continue;
@@ -975,6 +1018,7 @@ export function rackRoutes(id,racks,rooms,preferredRoom) {
       if (!link.room) {
         const local=routes.find(r=>r.cable===link.cable);
         if (local && (!local.fullRoute || room===preferredRoom)) local.fullRoute=link;
+        if (local && local.fullRoute===link) local.serviceIds=link.serviceIds;
         if (local && link.feed) local.feed=link.feed;
         if (local && link.through) local.through=link.through;
         if (local && link.copperPath && local.fullRoute===link) local.copperPath=link.copperPath;

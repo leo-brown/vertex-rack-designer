@@ -1,5 +1,5 @@
 import {$,button,quantity,setPressed} from './ui.js';
-import {setFibreNote,fibreNoteLimit} from './core/rack.js';
+import {setFibreNote,setFibreService,fibreNoteLimit} from './core/rack.js';
 import {metroView} from './metro.js';
 import {moduleName} from './core/metro.js';
 import {fibreMap,servedStreets} from './core/fibre-map.js';
@@ -27,7 +27,7 @@ function deviceModule(port) {
 }
 
 // A disclosure shows every intermediate port, even for a longer patch chain.
-function appendRow(body,row,edit) {
+function appendRow(body,row,edit,editService) {
   const tr=body.insertRow(),id='F'+row.number;
   tr.dataset.status=row.status;
   const toggle=button(id,()=>{
@@ -51,6 +51,7 @@ function appendRow(body,row,edit) {
       const evidence=document.createElement('section'),note=document.createElement('p');
       evidence.className='fibre-evidence';
       note.textContent=row.note;
+      evidence.append(button(row.serviceId?'Edit service ID':'Add service ID',editService));
       evidence.append(button(row.note?'Edit evidence':'Add evidence',edit));
       if (row.note) evidence.append(note);
       cell.append(evidence);
@@ -60,6 +61,12 @@ function appendRow(body,row,edit) {
   toggle.title='Show full route for '+id;
   tr.insertCell().append(toggle);
   for (const value of columns(row)) tr.insertCell().textContent=value??'';
+  if (row.serviceId && editService) {
+    const badge=button('#'+row.serviceId,editService);
+    badge.className='evidence-badge';
+    badge.title='Edit service ID';
+    tr.cells[1].append(badge);
+  }
   if (row.note && edit) {
     const badge=button('Evidence',()=>toggle.click());
     badge.className='evidence-badge';
@@ -84,37 +91,41 @@ export function fibreTable(commitRack) {
     document.querySelector('[data-room="fibres"]').click();
   });
 
-  if (commitRack) search.placeholder='Find a fibre, node, port or evidence…';
+  if (commitRack) search.placeholder='Find a fibre, service ID, node, port or evidence…';
 
-  function editEvidence(row,group,panel=false) {
+  function editField(row,group,field) {
+    const panel=field==='panel',service=field==='serviceId';
+    const value=panel?group.panelNote:row[field];
     const {end,item}=row.incoming;
     const pair=!panel && group.rows.find(r=>r.incoming.item===item && r.incoming.end.port===row.pairPort);
     const dialog=document.createElement('dialog');
     dialog.className='evidence-editor';
     dialog.setAttribute('aria-labelledby','evidence-title');
     dialog.innerHTML=`<h2 id="evidence-title"></h2><p></p>
-      <label>Evidence and notes<textarea rows="8" autofocus placeholder="Source, date, observations and anything still to verify"></textarea></label>
+      ${service?'<label>Service ID<input type="text" inputmode="numeric" autofocus placeholder="#12345"></label>':
+        '<label>Evidence and notes<textarea rows="8" autofocus placeholder="Source, date, observations and anything still to verify"></textarea></label>'}
       <label class="pair"><input type="checkbox"><span></span></label>
-      <p>Hidden from shared views and demos. Clear the text and save to remove the note.</p>
+      <p>${service?'Printed as #ID on automatic labels along this fibre. Clear to remove.':'Clear the text and save to remove the note.'} Hidden from shared views and demos.</p>
       <p role="alert" hidden></p><div class="actions"></div>`;
     dialog.querySelector('h2').textContent=panel?group.name:'F'+row.number+' · '+group.name;
     dialog.querySelector('p').textContent=panel?group.bay+' · U'+item.u+' · Whole panel':describe(row.incoming);
-    const input=dialog.querySelector('textarea'),both=dialog.querySelector('input');
-    input.maxLength=fibreNoteLimit;
-    input.value=panel?group.panelNote:row.note;
+    const input=dialog.querySelector('textarea,input[type=text]'),both=dialog.querySelector('.pair input');
+    if (!service) input.maxLength=fibreNoteLimit;
+    input.value=value;
     both.parentElement.hidden=!pair;
     if (pair) {
-      both.checked=!!row.note && pair.note===row.note;
-      both.nextElementSibling.textContent=(pair.note && pair.note!==row.note?'Replace existing evidence on ':'Also apply to ')+'F'+pair.number+' (duplex pair)';
+      both.checked=!!value && pair[field]===value;
+      both.nextElementSibling.textContent=(pair[field] && pair[field]!==value?'Replace '+(service?'#'+pair[field]:'evidence')+' on ':'Also apply to ')+'F'+pair.number+' (duplex pair)';
     }
-    const save=button('Save evidence',()=>{
+    const save=button(service?'Save service ID':'Save evidence',()=>{
       const ports=[panel?'panel':end.port];
       if (pair && both.checked) ports.push(pair.incoming.end.port);
       const scroll=body.closest('.sheet-scroll');
       const position=[scroll.scrollLeft,scroll.scrollTop];
       try {
         reopen=panel?null:{end,item};
-        commitRack(end.rack,setFibreNote(activeRacks.get(end.rack),item,ports,input.value));
+        const update=service?setFibreService:setFibreNote;
+        commitRack(end.rack,update(activeRacks.get(end.rack),item,ports,input.value));
         dialog.close();
         scroll.scrollTo(...position);
       } catch (error) {
@@ -140,7 +151,8 @@ export function fibreTable(commitRack) {
     if (map) return metro.draw(matches,groups,message,!!(search.value.trim() || status.value));
     body.replaceChildren();
     for (const {row,group} of matches) {
-      const toggle=appendRow(body,row,commitRack && (()=>editEvidence(row,group)));
+      const toggle=appendRow(body,row,commitRack && (()=>editField(row,group,'note')),
+        commitRack && (()=>editField(row,group,'serviceId')));
       const {end}=row.incoming;
       if (reopen && end.rack===reopen.end.rack && end.port===reopen.end.port &&
           row.incoming.item.u===reopen.item.u && row.incoming.item.type===reopen.item.type) toggle.click();
@@ -160,7 +172,7 @@ export function fibreTable(commitRack) {
     const heading=$('fibre-name');
     heading.textContent=group?[group.bay,group.name].join(' · '):'Incoming cables';
     if (commitRack && group?.panelNote!==undefined) {
-      const panel=button(group.panelNote?'Panel evidence':'Add panel evidence',()=>editEvidence(group.rows[0],group,true));
+      const panel=button(group.panelNote?'Panel evidence':'Add panel evidence',()=>editField(group.rows[0],group,'panel'));
       panel.className='link';
       panel.title=group.panelNote;
       heading.append(' · ',panel);
@@ -198,7 +210,7 @@ export function fibreTable(commitRack) {
       list.append(entry);
       picker.add(new Option(g.title,g.id));
     }
-    rows=groups.flatMap(group=>group.rows.map(row=>({row,group,text:normalise([group.title,group.panelNote,'F'+row.number,row.note,...servedStreets(row.destination),...columns(row),
+    rows=groups.flatMap(group=>group.rows.map(row=>({row,group,text:normalise([group.title,group.panelNote,'F'+row.number,row.note,row.serviceId && '#'+row.serviceId,...servedStreets(row.destination),...columns(row),
       ...[row.incoming,...row.via,row.destination].filter(Boolean).map(describe)].join(' '))})));
     picker.disabled=status.disabled=search.disabled=!groups.length;
     // The table needs a default cable. Only an explicit choice should narrow the map.

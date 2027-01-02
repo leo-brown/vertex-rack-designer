@@ -1,10 +1,10 @@
 import {connectionPorts} from './ports.js';
-import {portKey,socketKeys} from './cables.js';
+import {portKey} from './cables.js';
 import {fittedSlots,trayFibreNumber} from './cassettes.js';
 import {deviceFor} from './catalog.js';
 import {displayName} from './rack.js';
 import {linkedIds} from './room.js';
-import {bundleFibres,spliceKey} from './routes.js';
+import {bundleFibres,spliceKey,patchIndex} from './routes.js';
 
 // Streets describe services on a PON, not the location of a splitter.
 export function servedStreets(port) {
@@ -36,22 +36,6 @@ export function incomingService(link,offset=0) {
   return byContext.get(context).get(portKey({...port.end,rack:port.frame.rackId,port:port.end.port+offset}));
 }
 
-// Use physical sockets for duplex pairs and qualify rack-local leads before
-// joining them to a room trunk. A failed lead must never imply continuity.
-function patchIndex(links) {
-  const patches=new Map(),pairs=new Map();
-  for (const {cable,ports,error} of links) {
-    if (cable.type!=='fibre') continue;
-    const keys=ports.map(p=>p?socketKeys({...p.end,rack:p.frame.rackId},cable.mode):[]);
-    keys.forEach((side,i)=>side.forEach((key,n)=>{
-      if (!error && cable.mode==='duplex' && side.length===2) pairs.set(key,side[1-n]);
-      const remote=keys[1-i];
-      patches.set(key,error?null:remote[n]??remote[0]);
-    }));
-  }
-  return {patches,pairs};
-}
-
 // Index fitted trays by their actual row, including separate A/B splice feeds.
 function trayRows(item) {
   const rows=new Map();
@@ -71,7 +55,7 @@ function trace(start,ports,patches,splices) {
     let next;
     if (front) {
       if (!patches.has(key)) return {via,status:via.length?'Partial':'Unpatched'};
-      next=patches.get(key);
+      next=patches.get(key)?.peer;
     } else {
       const splice=splices.get(key);
       if (!splice) return {via,status:'Partial'};
@@ -131,8 +115,9 @@ export function fibreMap(room,racks,links) {
   for (const {group,key,...row} of starts) {
     const {item,end}=row.incoming;
     const note=item.fibreNotes?.[end.port]??'';
+    const serviceId=item.fibreServices?.[end.port]??'';
     const pairPort=ports.get(pairs.get(key))?.end.port;
-    group.rows.push({...row,note,pairPort,...trace(key,ports,patches,splices)});
+    group.rows.push({...row,note,serviceId,pairPort,...trace(key,ports,patches,splices)});
   }
   for (const group of groups.values()) {
     group.rows.sort((a,b)=>(a.number??Infinity)-(b.number??Infinity) ||

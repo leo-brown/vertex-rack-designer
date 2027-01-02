@@ -128,6 +128,17 @@ export function labelEligible(link) {
 
 export function printedLabel(link,settings,profile=link.cable?.printLabel) {
   const generated=cableLabel(link,settings);
+  // Balance the two-line wrap. Keep typed lines verbatim, including when
+  // the operator has already printed the reference in a custom position.
+  const custom=[profile?.lineA,profile?.lineB];
+  for (const id of link.serviceIds??[]) {
+    const tag='#'+id;
+    if (custom.some(line=>line?.split(/\s+/).includes(tag))) continue;
+    const available=[0,1].filter(i=>!custom[i]);
+    if (!available.length) break;
+    const i=available.length===2 && generated[1].length<generated[0].length?1:available[0];
+    generated[i]+=' '+tag;
+  }
   const length=link.cable.length;
   // Fit the stock to the next whole millimetre. Keep the original 30 mm
   // slide as the upper limit, and honour any physically specified length.
@@ -146,7 +157,7 @@ export function labelParts(line,index,settings) {
   return prefix && line.startsWith(prefix+' ')?[prefix+' ',line.slice(prefix.length+1)]:['',line];
 }
 
-const portSuffix=/ ((?:q?sfp(?:28|\+)?)-\d+(?:–\d+)?)$/;
+const portSuffix=/ ((?:q?sfp(?:28|\+)?)-\d+(?:–\d+)?(?: #\d+)*)$/;
 export function labelRuns(line,index,settings) {
   const [prefix,value]=labelParts(line,index,settings);
   const port=value.match(portSuffix)?.[1]??'';

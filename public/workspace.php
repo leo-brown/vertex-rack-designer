@@ -112,9 +112,9 @@ function sharedRack(object $rack): object {
     unset($copy->assetId, $copy->location);
     // Field evidence can include private conversations. Never publish it.
     foreach ($copy->items as $i=>$item) {
-        if (!isset($item->fibreNotes)) continue;
+        if (!isset($item->fibreNotes) && !isset($item->fibreServices)) continue;
         $copy->items[$i]=clone $item;
-        unset($copy->items[$i]->fibreNotes);
+        unset($copy->items[$i]->fibreNotes, $copy->items[$i]->fibreServices);
     }
     return $copy;
 }

@@ -54,6 +54,8 @@ $publicTag=sharedLayout($room)->cables[0]->printLabel;
 check($publicTag==(object)['enabled'=>false,'offsetB'=>110,'holderLength'=>21]);
 check(isset($room->cables[0]->printLabel->lineA));
 $rack->name='Renamed';
+$rack->items[0]->fibreServices=(object)['41'=>'12345'];
+check(!isset(sharedRack($rack)->items[0]->fibreServices) && isset($rack->items[0]->fibreServices));
 $rack->items[0]->fibreNotes=(object)['41'=>'Private field note'];
 check(!isset(sharedRack($rack)->items[0]->fibreNotes) && isset($rack->items[0]->fibreNotes));
 $rack->assetId='Private cabinet reference';

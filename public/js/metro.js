@@ -19,7 +19,8 @@ function action(parent,label,click) {
   return el;
 }
 
-const fibre=({group,row})=>group.title+' · F'+row.number+(row.node?' · '+row.node:'');
+const fibreName=row=>['F'+row.number,row.node,row.serviceId && '#'+row.serviceId].filter(Boolean).join(' · ');
+const fibre=({group,row})=>group.title+' · '+fibreName(row);
 const port=p=>[p.rackName,p.deviceName,p.label].join(' · ');
 const steps=row=>[row.incoming.tray+' / '+row.incoming.number,...row.via.map(port),
   row.destination?port(row.destination):row.status];
@@ -216,7 +217,7 @@ export function metroView(select,openPlan) {
       block.open=filtered || !paths.length;
       function populate() {
         for (const entry of items) {
-          const b=button('F'+entry.row.number+(entry.row.node?' · '+entry.row.node:''),()=>pin(entry));
+          const b=button(fibreName(entry.row),()=>pin(entry));
           block.append(b);
         }
       }

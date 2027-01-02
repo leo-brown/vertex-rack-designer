@@ -37,7 +37,7 @@ const metres=n=>Number((n/1000).toFixed(2))+' m';
 const estimate=link=>link.error || (metres(link.used)+' route · '+metres(Math.abs(link.spare))+(link.spare<0?' short':' spare'));
 
 // Share the same description between connection cards and the 3D inspector.
-function description({cable,ports,room,passthrough,via}) {
+function description({cable,ports,room,passthrough,via,serviceIds}) {
   const spec=cableSpec(cable);
   if (ports[1]?.captive) return 'IEC power · captive '+ports[1].end.bank;
   if (spec.type==='power') return 'IEC power · '+powerLead(spec.ends).name;
@@ -51,7 +51,8 @@ function description({cable,ports,room,passthrough,via}) {
   if (spec.type==='bundle') return '24F bundle · bare splices'+(spec.managerSide?' · '+spec.managerSide+' manager':'');
   const route=spec.managerSide?' · '+spec.managerSide+' manager':'';
   if (spec.type==='aoc') return '25G AOC · SFP28 ↔ SFP28'+route;
-  return (spec.mode==='simplex'?'Simplex':'Duplex')+' · '+spec.ends.map(e=>e.termination).join(' ↔ ')+route;
+  const tags=serviceIds?.map(id=>' · #'+id).join('')??'';
+  return (spec.mode==='simplex'?'Simplex':'Duplex')+' · '+spec.ends.map(e=>e.termination).join(' ↔ ')+route+tags;
 }
 
 // Include text for readers who cannot distinguish the jacket colours.
