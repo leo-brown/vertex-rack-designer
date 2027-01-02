@@ -1,3 +1,4 @@
+import {rowCentre} from './manager.js';
 import {portKey} from './cables.js';
 import {clipLane,smoothRun,rearTail} from './rail-clips.js';
 import {isBrush,brushOpening,chassis,span,itemAt,facing,sideOf,pitch} from './mounting.js';
@@ -117,11 +118,9 @@ export function rearPatch(rear,peer,m,track,spec) {
   const {frame}=peer;
   const start=frame.local(rear.boot),end=frame.local(peer.boot);
   const side=Math.sign(m.x),back=m.z-m.depth/2,edge=m.x-side*m.width/2;
-  const columns=Math.max(1,Math.floor(m.width/80));
-  const column=m.x-side*(columns-1)*(m.width-8)/(2*columns);
-  const step=m.height/Math.max(1,Math.round(m.height/(3*pitch)));
+  const column=m.x-side*m.layout.outer;
   const y=end[1]+frame.base;
-  const row=Math.min(m.height-step/2,Math.max(step/2,(Math.floor(y/step)+.5)*step));
+  const row=rowCentre(m.layout,y);
   const gap=30+pitch*(Math.round((y-30)/pitch-.5)+.5)-frame.base;
   const x=column+(track.slot-(track.count-1)/2)*track.spacing;
   const hole=[x,row-frame.base+Math.max(-14,Math.min(14,(track.layer-(track.layers-1)/2)*track.spacing)),back];

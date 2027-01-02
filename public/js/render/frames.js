@@ -1,9 +1,10 @@
 import {mount,innerOffset,postOffset,mountZ,railSides,sideOf,facing,span} from '../core/mounting.js';
 import * as THREE from '../../vendor/three.module.js';
 import {isBay,pitch,position,mountingPlane,isComms,commsWidth,postDepth} from '../core/rack.js';
-import {frameSpec,managerFor,bayModel} from '../core/catalog.js';
+import {frameSpec,bayModel} from '../core/catalog.js';
 import {bayWall} from './fibre.js';
-import {supplyPorts,managerRows} from '../core/ports.js';
+import {managerLayout,panelHeight,slotHalfHeight,sidePanel,returnDepth} from '../core/manager.js';
+import {supplyPorts} from '../core/ports.js';
 import {labels,builder,material,cylinder,drilledPlate,black} from './parts.js';
 
 const {fixingX,fixingY,fourPost:{stripThickness}}=frameSpec;
@@ -230,30 +231,26 @@ export function disposeFrame(group) {
 
 // Reuse a perforated section across the full channel. The openings pass
 // through the backplate so the room and cables can be seen from either side.
-function managerPanel(width,slim=false,side=false) {
-  const half=width/2-2;
+function managerPanel({width,centres,radius}) {
+  const half=width/2-2,y=panelHeight/2;
   const panel=new THREE.Shape();
-  panel.moveTo(-half,-65);
-  panel.lineTo(half,-65);
-  panel.lineTo(half,65);
-  panel.lineTo(-half,65);
+  panel.moveTo(-half,-y);
+  panel.lineTo(half,-y);
+  panel.lineTo(half,y);
+  panel.lineTo(-half,y);
   panel.closePath();
-  const columns=side?1:slim?2:Math.max(1,Math.floor(width/80));
-  const radius=side?8:slim?Math.min(width/6,18):24;
-  const offset=41-radius;
-  for (let i=0;i<columns;i++) {
-    const x=(i-(columns-1)/2)*(slim?width:width-8)/columns;
+  const offset=slotHalfHeight-radius;
+  for (const x of centres) {
     const hole=new THREE.Path();
     hole.absarc(x,offset,radius,0,Math.PI,false);
     hole.absarc(x,-offset,radius,Math.PI,Math.PI*2,false);
     hole.closePath();
     panel.holes.push(hole);
   }
-  const plate=new THREE.ExtrudeGeometry(panel,{depth:3,curveSegments:8,bevelEnabled:false});
-  return side?plate.rotateY(Math.PI/2):plate;
+  return new THREE.ExtrudeGeometry(panel,{depth:3,curveSegments:8,bevelEnabled:false});
 }
 const panels=new Map();
-const sideStrip=managerPanel(28,true,true);
+const sideStrip=managerPanel(sidePanel).rotateY(Math.PI/2);
 const outletBarrel=new THREE.CylinderGeometry(.5,.5,1,32);
 
 // Each box straddles one oval. The feed strip identifies the source
@@ -349,7 +346,7 @@ export function cableManager(place,mounts=[]) {
     group.lid.push(mesh);
     group.add(mesh);
   }
-  const {covered,clipCover}=managerFor(width);
+  const {covered,clipCover,panel,rows,step,scale}=managerLayout(place);
   if (covered) {
     // Omit the entire lid, including its handle, from rendering and picking.
     // The slotted frame stays in place with or without its front door.
@@ -371,19 +368,19 @@ export function cableManager(place,mounts=[]) {
   }
   // The narrow channel has paired rear slots and two pierced returns.
   // Terminate each finger at the return so it cannot bridge an opening.
-  if (!panels.has(width)) panels.set(width,managerPanel(width,covered));
-  const count=managerRows(h),step=h/count;
-  for (let i=0;i<count;i++) {
+  if (!panels.has(panel)) panels.set(panel,managerPanel(panel));
+  const plate=panels.get(panel);
+  for (let i=0;i<rows;i++) {
     const y=step*(i+.5);
-    add(panels.get(width),steel,0,y,back,1,step/130,1);
+    add(plate,steel,0,y,back,1,scale,1);
     disk(0,y,back+4,3,2,0x68717a);
     if (covered) for (const side of [-1,1])
-      add(sideStrip,steel,side*(width/2-3.5)-1.5,y,back+12,1,step/130,1);
+      add(sideStrip,steel,side*(width/2-3.5)-1.5,y,back+returnDepth/2,1,scale,1);
   }
   for (const side of [-1,1]) {
     const x=side*(width/2-4);
-    if (!covered) box(x,h/2,back+12,7,h,24,steel);
-    const inset=covered?22:0;
+    if (!covered) box(x,h/2,back+returnDepth/2,7,h,returnDepth,steel);
+    const inset=covered?returnDepth-2:0;
     for (let y=30;y<h-25;y+=pitch) {
       box(x,y,-7+inset/2,6,13,depth-18-inset,steel);
       box(x-side*5,y,front-19,16,26,6,edge);

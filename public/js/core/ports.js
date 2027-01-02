@@ -1,6 +1,8 @@
 import {cassettePair,fittedSlots} from './cassettes.js';
 import {copperBlock,deviceFor,fullChassis,rearPanelZ} from './catalog.js';
-import {pitch,centreY,mountZ,facing} from './mounting.js';
+import {managerLayout} from './manager.js';
+import {centreY,mountZ,facing} from './mounting.js';
+export {managerRows} from './manager.js';
 
 // Keep the centres of LC pairs identical in the renderer and the patch list.
 export function pairCentre(g,x,pair) {
@@ -142,17 +144,16 @@ export const powerBanks=['C13','C19','C14','C20','32A'];
 // Room-mounted outlets have their own address space. Their position is local
 // to the perforated backplate, so they travel with the manager on rotation.
 export const supplyId=p=>'@power-'+p.powerId;
-export const managerRows=h=>Math.max(1,Math.round(h/(3*pitch)));
 export function supplyPorts(p) {
   if (!p.powerId) return [];
   const rackId=supplyId(p),rackName='Zone '+p.powerId,device='32A Commando';
   // Centre each coupled plug on the lowest oval. The downward-facing
   // socket sits above its plug, leaving room for the return bend.
-  const y=p.height/managerRows(p.height)/2;
+  const {step,outer}=managerLayout(p),y=step/2;
   return ['Inverter supply','Grid supply'].map((source,i)=>{
     const circuit=i?'B':'A',label=circuit+' · '+source;
     const side=(i?1:-1)*(p.reverseFeeds?-1:1);
-    const point=[side*(p.width-8)/4,y+54,-p.depth/2-48];
+    const point=[side*outer,y+54,-p.depth/2-48];
     return {type:'power',item:p,point,sign:-1,down:true,bootLength:78,
       end:{rack:rackId,device:'commando',bank:'32A',port:i+1},
       rackId,rackName,device,deviceName:device,deviceKey:JSON.stringify([rackId,'commando']),

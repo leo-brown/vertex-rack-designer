@@ -1,12 +1,14 @@
 import {trayFibreNumber} from './cassettes.js';
 import {supportsManager,fibre,lcHalfPitch,cableSpec,portKey,socketKeys,socketNumbers,isDac,dacExit} from './cables.js';
-import {connectionPorts,supplyPorts,supplyId,forMode,withModule,managerRows} from './ports.js';
-import {deviceFor,frameById,managerFor} from './catalog.js';
+import {connectionPorts,supplyPorts,supplyId,forMode,withModule} from './ports.js';
+import {managerLayout,rowCentre} from './manager.js';
+import {rearEntry,serviceLoop} from './bundle-loops.js';
+import {deviceFor,frameById} from './catalog.js';
 import {postOffset} from './mounting.js';
 import {traceCouplers,sharedRearPatch,managementBrush,rearToBrush,rearPatch,brushPassage,throughBrushes} from './copper-routes.js';
 import {pitch,baseHeight,frameHeight,displayName} from './rack.js';
 import {outletRadius,profile,radius,runwayTracks,spoutDimensions} from './runway.js';
-import {aroundSide,climb,curve,distance,offset,overheadHeight,pathLength,serviceLoop,supportPoint} from './cable-path.js';
+import {aroundSide,climb,curve,distance,offset,overheadHeight,pathLength,supportPoint} from './cable-path.js';
 import {powerRoute,tracePower,assignFloorFeeds} from './power-routes.js';
 
 export {pathLength};
@@ -91,8 +93,12 @@ function assignGuides(cables,lookup) {
         else if (uplink && frame.channels?.some(m=>m.x>0 && !m.covered)) port.managerSide='right';
         else continue;
       }
-      const single=cable.type==='bundle' && port?.role==='modular' && frame.channels?.length===1 && frame.channels[0].covered;
-      const side=port?.managerSide ?? cable.managerSide ?? (single?(frame.channels[0].x<0?'left':'right'):null);
+      let side=port?.managerSide ?? cable.managerSide;
+      if (!side && cable.type==='bundle' && port?.role==='modular') {
+        const channels=frame.channels??[];
+        if (channels.length && channels.every(m=>m.covered))
+          side=channels.length>1?'auto':channels[0].x<0?'left':'right';
+      }
       if (side && port && (cable.type!=='bundle' || port.role==='modular')) {
         const key=end.rack+'/'+side+(cable.type==='bundle'?'/trunk':'');
         if (!feeds.has(key)) feeds.set(key,[]);
@@ -165,7 +171,8 @@ function channels(room,place,rack,frame) {
     const [x,,z]=frame.local([m.x+(place.turn%2?m.depth:m.width)/2,0,
       m.z+(place.turn%2?m.width:m.depth)/2]);
     if (Math.abs(z+postOffset(rack))>=(m.depth+rack.depth)/2) continue;
-    result.push({placement:m,x,z,width:m.width,height:m.height,depth:m.depth,covered:managerFor(m.width).covered});
+    const layout=managerLayout(m);
+    result.push({placement:m,x,z,width:m.width,height:m.height,depth:m.depth,covered:layout.covered,layout});
   }
   return result;
 }
@@ -190,24 +197,6 @@ function usesManager(port) {
   return port.frame.channels?.length && (port.type==='bundle' || (port.type==='fibre' && port.sign>0));
 }
 
-// The two columns of a slim manager hold the descending and returning
-// legs. Pack the jackets in pairs, with deeper pairs turning higher up.
-function rearEntry(port,m,diameter) {
-  const {frame,bundleTrack}=port;
-  const {index=0,count=1}=bundleTrack??{};
-  const rows=managerRows(m.height),step=m.height/rows,spacing=diameter+1.5;
-  // Stagger each pair inside the straight part of the slot, leaving
-  // room for the outer jackets to round the top and bottom of the eye.
-  const layers=Math.max(1,Math.min(Math.ceil(count/2),Math.floor(step*.35/spacing)));
-  const pair=Math.floor(index/2),layer=pair%layers;
-  const radius=m.width/4+(.5-index%2)*spacing;
-  const row=Math.max(0,Math.min(rows-2,Math.floor(port.point[1]/step)+2+Math.floor(pair/layers)));
-  const y=(row+.5)*step-frame.base+((layers-1)/2-layer)*spacing;
-  const z=m.z-m.depth/2;
-  const eye=frame.world([m.x+Math.sign(m.x)*radius,y,z]);
-  return {m,eye,step,radius,depth:36+(layers-1-layer)*spacing,canLoop:pair<layers};
-}
-
 // Follow the nearest side channel between a front waterfall and a port.
 // Use the near column of oval openings for a rear IANOS splice. Front
 // patches turn out through the fingers at the height of their faceplate.
@@ -219,9 +208,9 @@ function managedRise(port,mouth) {
   const score=m=>distance(frame.world([m.x,by,m.z]),mouth)+Math.abs(bx-m.x);
   const m=options.find(m=>aboveManager(frame,m,mouth)) ??
     options.reduce((a,b)=>score(a)<score(b)?a:b);
-  const side=Math.sign(m.x),columns=Math.max(1,Math.floor(m.width/80));
-  const column=side*(columns-1)*(m.width-8)/(2*columns);
-  const usable=m.width/columns-58;
+  const {covered,outer,panel}=m.layout;
+  const column=covered?0:Math.sign(m.x)*outer;
+  const usable=m.width/(covered?1:panel.centres.length)-58;
   const spread=port.track!=null && (!rear || m.covered)
     ? port.track*usable : rear?((port.end.port-1)%6-2.5)*6:0;
   const x=m.x-column+spread,front=m.z+m.depth/2-42;
@@ -229,13 +218,12 @@ function managedRise(port,mouth) {
   const top=m.height-frame.base-65;
   const parts=[];
   if (rear && m.covered) {
-    const {eye}=port.rearEntry??rearEntry(port,m,6);
+    const {eye,direct}=port.rearEntries.find(entry=>entry.m===m);
     const low=frame.world([x,frame.local(eye)[1]+85,lane]);
-    parts.push(...curve(boot,offset(boot,port.normal,95),offset(eye,frame.normal,-90),eye),
+    parts.push(...direct,
       ...curve(eye,offset(eye,frame.normal,85),offset(low,frame.normal,0,-80),low).slice(1));
   } else if (rear) {
-    const step=m.height/managerRows(m.height);
-    const y=(Math.floor(port.point[1]/step)+.5)*step-frame.base;
+    const y=rowCentre(m.layout,port.point[1])-frame.base;
     const back=m.z-m.depth/2;
     const hole=frame.world([x,y,back]);
     const entry=frame.world([x,y,back-55]);
@@ -413,8 +401,10 @@ function overhead(a,b,room) {
       high[1]=y;
       return guidedRise(p,high);
     }
-    if (p.managerSide) {
-      const [m]=availableChannels(p);
+    if (p.managerSide || p.rearEntries?.length) {
+      // With no runway exit to guide the choice, take the closest rail.
+      const [x]=p.frame.local(p.boot);
+      const m=availableChannels(p).reduce((a,b)=>Math.abs(a.x-x)<=Math.abs(b.x-x)?a:b);
       return managedRise(p,p.frame.world([m.x,y-p.frame.base,m.z+m.depth/2]));
     }
     return climb(p,supportPoint(p,y));
@@ -790,25 +780,24 @@ function route(cable,lookup,room,localName,track) {
   if (spec.type==='aoc' ? ports.some(p=>p.end.bank!=='SFP28') :
       ports.some(p=>p.type!==spec.type || (p.fixed && p.fixed!==p.termination)))
     return {...result,error:'Incompatible cable end · reconnect or remove'};
+  let panel;
   if (spec.type==='bundle') {
-    const tray=ports.find(p=>p.role==='cassette'),panel=ports.find(p=>p.role==='modular');
+    const tray=ports.find(p=>p.role==='cassette');
+    panel=ports.find(p=>p.role==='modular');
     if (!room || tray?.frame.index!==1 || !panel)
       return {...result,error:'Choose an Outgoing cassette and a rack module.'};
-    if (spec.managerSide) {
-      panel.managerSide=spec.managerSide;
-      if (!availableChannels(panel).length)
-        return {...result,error:'No '+spec.managerSide+' manager on this rack. Refit it or change the cable route.'};
-    }
+    if (spec.managerSide) panel.managerSide=spec.managerSide;
     const channels=availableChannels(panel);
-    if (channels.length===1 && channels[0].covered) panel.rearEntry=rearEntry(panel,channels[0],spec.diameter);
+    if (spec.managerSide && !channels.length)
+      return {...result,error:'No '+spec.managerSide+' manager on this rack. Refit it or change the cable route.'};
+    panel.rearEntries=channels.filter(m=>m.covered).map(m=>rearEntry(panel,m,spec.diameter));
   }
   const {points,via,error,passthrough}=routePath(a,b,spec,room,cable.type===fibre.id,track);
   if (error) return {...result,error};
   if (!points) return {...result,error:'Fit a runway with at least two exits'};
-  const panel=spec.type==='bundle' && ports.find(p=>p.rearEntry?.canLoop);
   const boots=a.bootLength+b.bootLength;
   const loop=panel && serviceLoop(points,panel,panel===b,cable.length-boots,fibre.bend);
-  const line=loop?.points??points,used=Math.round(pathLength(line)+boots);
+  const line=loop?.points??points,used=Math.round((loop?.length??pathLength(line))+boots);
   return {...result,via:loop?via+' · rear service loop':via,points:line,strap:loop?.strap,passthrough,used,spare:cable.length-used};
 }
 

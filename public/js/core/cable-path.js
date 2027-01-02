@@ -1,19 +1,29 @@
 // Keep all path calculations in millimetres, independent of the display renderer.
-export const distance=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]));
+// Normals are planar, while route samples are 3D. Avoid allocating a
+// vector for every segment measured during the runway search.
+export const distance=(a,b)=>a.length===2?Math.hypot(a[0]-b[0],a[1]-b[1]):
+  Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
 
 // Measure the same sampled centreline used for plan and 3D display.
-export function pathLength(points) {
+export const pathLength=points=>segmentLength(points,0,points.length);
+
+// Half-open range [from,to) avoids copying the unchanged part of a lead.
+export function segmentLength(points,from,to) {
   let length=0;
-  for (let i=1;i<points.length;i++) length+=distance(points[i-1],points[i]);
+  for (let i=from+1;i<to;i++) length+=distance(points[i-1],points[i]);
   return length;
 }
 
 // Sample a cubic with explicit end tangents so the jacket leaves the boot straight.
 export function curve(a,b,c,d,steps=20) {
-  return Array.from({length:steps+1},(_,i)=>{
+  const samples=new Array(steps+1);
+  for (let i=0;i<=steps;i++) {
     const t=i/steps,s=1-t;
-    return a.map((v,k)=>s*s*s*v+3*s*s*t*b[k]+3*s*t*t*c[k]+t*t*t*d[k]);
-  });
+    const A=s*s*s,B=3*s*s*t,C=3*s*t*t,D=t*t*t;
+    const point=samples[i]=new Array(a.length);
+    for (let k=0;k<a.length;k++) point[k]=A*a[k]+B*b[k]+C*c[k]+D*d[k];
+  }
+  return samples;
 }
 
 // Move a point along a port normal or the outward normal of a runway exit.
@@ -100,46 +110,4 @@ export function hangingSpan(points,budget,clearance) {
     else high=mid;
   }
   return hang(low);
-}
-
-// Insert the loop only after the runway and its lane have been chosen.
-// Lowering a U by 1 mm consumes exactly 2 mm of spare cable. Keep the
-// direct entrance for short cords or panels too close to the floor.
-export function serviceLoop(points,port,reverse,budget,bendRadius) {
-  const {m,eye,step,radius,depth}=port.rearEntry;
-  const index=points.findIndex(p=>p[1]===eye[1] && p[0]===eye[0] && p[2]===eye[2]);
-  if (index<0) return;
-  const {frame,boot}=port;
-  const [bx,by,bz]=frame.local(boot),[ex,ey,ez]=frame.local(eye);
-  const side=Math.sign(m.x),down=m.x-side*radius,z=ez-depth;
-  const start=by-108,bend=bendRadius+Math.max(0,2*(radius-m.width/4));
-  const clearance=Math.min(138,by+frame.base-2*bend-50);
-  if (clearance<60 || ey<by || bz>ez-40) return;
-  // Swing clear of the cassette, then gather against the rear face.
-  const rear=Math.min(bz-60,...(frame.clipLanes??[]).filter(l=>l.side===side).map(l=>l.z-32));
-  const reach=rear-(side*bx<0?23:0);
-  const corner=[down,by-45,reach+50];
-  const approach=curve([bx,by,bz],[bx,by,reach-35],[down,by-20,reach-35],corner)
-    .concat(curve(corner,[down,by-65,reach+118],[down,start+46,z],[down,start,z]).slice(1));
-  const exit=curve([ex,ey-depth,z],[ex,ey-depth*.45,z],[ex,ey,ez-depth*.45],[ex,ey,ez],12);
-  function loop(y) {
-    // Flare below the last tie so the bend is wider than the two tracks.
-    const flare=curve([down,y+clearance,z],[down,y+clearance*.55,z],
-      [m.x-side*bend,y+clearance*.45,z],[m.x-side*bend,y,z],12);
-    const arc=Array.from({length:23},(_,i)=>{
-      const angle=(i+1)*Math.PI/24;
-      return [m.x-side*bend*Math.cos(angle),y-bend*Math.sin(angle),z];
-    });
-    const rise=flare.map(([x,y,z])=>[2*m.x-x,y,z]).reverse();
-    return [...approach,...flare,...arc,...rise,...exit].map(frame.world);
-  }
-
-  const trunk=reverse?points.slice(0,index):points.slice(index+1);
-  const join=branch=>reverse?trunk.concat(branch.reverse()):branch.concat(trunk);
-  const highest=start-clearance-35;
-  const spare=budget-pathLength(join(loop(highest)));
-  if (spare<0) return;
-  const y=Math.max(bend+28-frame.base,highest-Math.min(step*.9,spare/2));
-  if (y>highest) return;
-  return {points:join(loop(y)),strap:{manager:m.placement,depth,from:y+clearance+frame.base,to:start+frame.base}};
 }

@@ -4,6 +4,7 @@ import {Box3,Matrix4, Raycaster, Vector3} from '../public/vendor/three.module.js
 import {cableManager, frame, equipment, disposeFrame, setStatusLight} from '../public/js/render/models.js';
 import {fitManagers,managerSize,newRoom} from '../public/js/core/room.js';
 import {networkPorts,networkLayout,connectionPorts} from '../public/js/core/ports.js';
+import {managerLayout,rowCentre,loopTies} from '../public/js/core/manager.js';
 import {indicatorLayout} from '../public/js/render/indicators.js';
 import {devices,checkDevice,deviceFor,frameSpec} from '../public/js/core/catalog.js';
 import {newRack,readLayout,insert,position,mountingPlane,pitch,frameHeight,baseHeight} from '../public/js/core/rack.js';
@@ -233,6 +234,25 @@ test('small manager has through slots on the rear and both returns',()=>{
     assert.ok(side(sign,1030).length);
   }
   assert.ok(rear(0,975).length);
+  channel.children.forEach(mesh=>mesh.dispose());
+});
+
+test('shared ties fit stretched slots and cover the deepest cable once per row',()=>{
+  const manager={width:120,height:2100,depth:300};
+  const layout=managerLayout(manager);
+  const {step}=layout;
+  assert.equal(rowCentre(layout,-1),step/2);
+  assert.equal(rowCentre(layout,2200),manager.height-step/2);
+  const link=depth=>({strap:{manager,from:step,to:3*step,depth}});
+  const groups=loopTies([link(40),link(52),{...link(90),remote:true}]);
+  const {bands}=groups.get(manager);
+  assert.deepEqual([...bands.values()],[{y:step*1.5,depth:52},{y:step*2.5,depth:52}]);
+  const channel=cableManager({...manager,doorOpen:true});
+  channel.updateMatrixWorld(true);
+  for (const {y} of bands.values()) for (const x of layout.panel.centres) {
+    const ray=new Raycaster(new Vector3(x,y,-250),new Vector3(0,0,1),0,108);
+    assert.equal(ray.intersectObject(channel).length,0);
+  }
   channel.children.forEach(mesh=>mesh.dispose());
 });
 

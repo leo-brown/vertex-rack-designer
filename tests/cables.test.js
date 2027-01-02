@@ -6,6 +6,7 @@ import {newRack,newBay,readLayout} from '../public/js/core/rack.js';
 import {newRoom,readRoom,roomFile,checkRoom} from '../public/js/core/room.js';
 import {connectionPorts,forMode} from '../public/js/core/ports.js';
 import {cableFamily,cableSpec,readCables,portKey} from '../public/js/core/cables.js';
+import {pathLength} from '../public/js/core/cable-path.js';
 import {rackRoutes,roomRoutes} from '../public/js/core/routes.js';
 import {filterCables,cableMeshes,highlightCable,disposeCables} from '../public/js/render/connections.js';
 
@@ -351,7 +352,7 @@ test('both tray feeds use the paired waterfall, rack front and manager backplate
   assert.deepEqual(roomRoutes(room,racks).map(l=>l.used),links.map(l=>l.used));
 });
 
-test('pinned bundles follow the rack face, survive export, and report a removed manager',()=>{
+function bundleRoom() {
   const racks=new Map([
     ['a',newBay('Incoming',odf)],
     ['b',{...newBay('Outgoing',odf),items:[item('lisaRight7',1,{cassettes:['green',...Array(14).fill(null)]})]}],
@@ -364,6 +365,40 @@ test('pinned bundles follow the rack face, survive export, and report a removed 
     {id:'c',x:3770,z:1120,turn:3},left,right],
     cables:[{type:'bundle',managerSide:'left',diameter:6,length:10000,jacket:'#ffa012',ends:[
       {rack:'b',device:'lisaRight7',bank:'trunk',port:1},{rack:'c',device:'ianos',bank:'trunk',port:1}]}]};
+  return {racks,room,left};
+}
+
+test('slim manager loops follow either rail in every orientation and consume only available slack',()=>{
+  const {room,racks,left}=bundleRoom();
+  const [odf,rack]=room.places,[cable]=room.cables;
+  const link=()=>roomRoutes(room,racks)[0];
+  for (const turn of [0,1,2,3]) for (const sign of [-1,1]) {
+    const dx=sign*[1,0,-1,0][turn],dz=sign*[0,-1,0,1][turn];
+    const manager={...left,turn,x:3300+dx*310-(turn%2?150:60),z:1450+dz*310-(turn%2?60:150)};
+    room.places=[odf,{...rack,turn,x:3300-(turn%2?280:250),z:1450-(turn%2?250:280)},manager];
+    cable.length=15000;
+    cable.managerSide=sign<0?'left':'right';
+    const full=link();
+    assert.equal(full.strap?.manager,manager);
+    assert.ok(full.points.every(p=>p[1]>0));
+    delete cable.managerSide;
+    assert.deepEqual(link().points,full.points);
+    cable.length=full.used-80;
+    const shorter=link();
+    assert.equal(shorter.strap?.manager,manager);
+    assert.equal(shorter.spare,0);
+    const boots=shorter.ports.reduce((sum,p)=>sum+p.bootLength,0);
+    assert.equal(Math.round(pathLength(shorter.points)+boots),shorter.used);
+    cable.ends.reverse();
+    const reversed=link().points.reverse();
+    assert.equal(reversed.length,shorter.points.length);
+    shorter.points.forEach((p,i)=>assert.ok(p.every((v,k)=>Math.abs(v-reversed[i][k])<1e-8)));
+    cable.ends.reverse();
+  }
+});
+
+test('pinned bundles follow the rack face, survive export, and report a removed manager',()=>{
+  const {racks,room,left}=bundleRoom();
   assert.deepEqual(readRoom(roomFile(room,racks),racks).cables,room.cables);
   const link=()=>roomRoutes(room,racks)[0];
   const closed=link();
