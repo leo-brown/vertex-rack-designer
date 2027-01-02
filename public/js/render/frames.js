@@ -230,7 +230,7 @@ export function disposeFrame(group) {
 
 // Reuse a perforated section across the full channel. The openings pass
 // through the backplate so the room and cables can be seen from either side.
-function managerPanel(width) {
+function managerPanel(width,slim=false,side=false) {
   const half=width/2-2;
   const panel=new THREE.Shape();
   panel.moveTo(-half,-65);
@@ -238,18 +238,22 @@ function managerPanel(width) {
   panel.lineTo(half,65);
   panel.lineTo(-half,65);
   panel.closePath();
-  const columns=Math.max(1,Math.floor(width/80));
+  const columns=side?1:slim?2:Math.max(1,Math.floor(width/80));
+  const radius=side?8:slim?Math.min(width/6,18):24;
+  const offset=41-radius;
   for (let i=0;i<columns;i++) {
-    const x=(i-(columns-1)/2)*(width-8)/columns;
+    const x=(i-(columns-1)/2)*(slim?width:width-8)/columns;
     const hole=new THREE.Path();
-    hole.absarc(x,17,24,0,Math.PI,false);
-    hole.absarc(x,-17,24,Math.PI,Math.PI*2,false);
+    hole.absarc(x,offset,radius,0,Math.PI,false);
+    hole.absarc(x,-offset,radius,Math.PI,Math.PI*2,false);
     hole.closePath();
     panel.holes.push(hole);
   }
-  return new THREE.ExtrudeGeometry(panel,{depth:3,curveSegments:8,bevelEnabled:false});
+  const plate=new THREE.ExtrudeGeometry(panel,{depth:3,curveSegments:8,bevelEnabled:false});
+  return side?plate.rotateY(Math.PI/2):plate;
 }
 const panels=new Map();
+const sideStrip=managerPanel(28,true,true);
 const outletBarrel=new THREE.CylinderGeometry(.5,.5,1,32);
 
 // Each box straddles one oval. The feed strip identifies the source
@@ -321,7 +325,7 @@ function managerCover(width,height,front) {
   return cover;
 }
 
-// Build a covered or perforated channel and add fixings at adjoining rails.
+// Build a perforated channel and add fixings at adjoining rails.
 export function cableManager(place,mounts=[]) {
   const {width,depth,height:h,doorOpen=false}=place;
   const {add,box,disk,finish,group}=builder();
@@ -347,9 +351,8 @@ export function cableManager(place,mounts=[]) {
   }
   const {covered,clipCover}=managerFor(width);
   if (covered) {
-    box(0,h/2,back+2,width-4,h,4,steel);
     // Omit the entire lid, including its handle, from rendering and picking.
-    // Retain the solid back and the waterfall opening in both states.
+    // The slotted frame stays in place with or without its front door.
     if (!doorOpen) {
       const lid=builder(),handle=width/2-26;
       lid.box(0,h/2,front-9,width-10,h-32,9,black);
@@ -364,21 +367,25 @@ export function cableManager(place,mounts=[]) {
     }
   } else {
     if (clipCover) fitLid(managerCover(width,h,front));
-    if (!panels.has(width)) panels.set(width,managerPanel(width));
-    const perforated=panels.get(width);
     if (place.powerId) supplyPair(place,{group,box,add,disk});
-    const count=managerRows(h), step=h/count;
-    for (let i=0;i<count;i++) {
-      const y=step*(i+.5);
-      add(perforated,steel,0,y,back,1,step/130,1);
-      disk(0,y,back+4,3,2,0x68717a);
-    }
+  }
+  // The narrow channel has paired rear slots and two pierced returns.
+  // Terminate each finger at the return so it cannot bridge an opening.
+  if (!panels.has(width)) panels.set(width,managerPanel(width,covered));
+  const count=managerRows(h),step=h/count;
+  for (let i=0;i<count;i++) {
+    const y=step*(i+.5);
+    add(panels.get(width),steel,0,y,back,1,step/130,1);
+    disk(0,y,back+4,3,2,0x68717a);
+    if (covered) for (const side of [-1,1])
+      add(sideStrip,steel,side*(width/2-3.5)-1.5,y,back+12,1,step/130,1);
   }
   for (const side of [-1,1]) {
     const x=side*(width/2-4);
-    box(x,h/2,back+12,7,h,24,steel);
+    if (!covered) box(x,h/2,back+12,7,h,24,steel);
+    const inset=covered?22:0;
     for (let y=30;y<h-25;y+=pitch) {
-      box(x,y,-7,6,13,depth-18,steel);
+      box(x,y,-7+inset/2,6,13,depth-18-inset,steel);
       box(x-side*5,y,front-19,16,26,6,edge);
       box(x-side*11,y,front-26,4,22,10,steel);
     }

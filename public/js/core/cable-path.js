@@ -101,3 +101,45 @@ export function hangingSpan(points,budget,clearance) {
   }
   return hang(low);
 }
+
+// Insert the loop only after the runway and its lane have been chosen.
+// Lowering a U by 1 mm consumes exactly 2 mm of spare cable. Keep the
+// direct entrance for short cords or panels too close to the floor.
+export function serviceLoop(points,port,reverse,budget,bendRadius) {
+  const {m,eye,step,radius,depth}=port.rearEntry;
+  const index=points.findIndex(p=>p[1]===eye[1] && p[0]===eye[0] && p[2]===eye[2]);
+  if (index<0) return;
+  const {frame,boot}=port;
+  const [bx,by,bz]=frame.local(boot),[ex,ey,ez]=frame.local(eye);
+  const side=Math.sign(m.x),down=m.x-side*radius,z=ez-depth;
+  const start=by-108,bend=bendRadius+Math.max(0,2*(radius-m.width/4));
+  const clearance=Math.min(138,by+frame.base-2*bend-50);
+  if (clearance<60 || ey<by || bz>ez-40) return;
+  // Swing clear of the cassette, then gather against the rear face.
+  const rear=Math.min(bz-60,...(frame.clipLanes??[]).filter(l=>l.side===side).map(l=>l.z-32));
+  const reach=rear-(side*bx<0?23:0);
+  const corner=[down,by-45,reach+50];
+  const approach=curve([bx,by,bz],[bx,by,reach-35],[down,by-20,reach-35],corner)
+    .concat(curve(corner,[down,by-65,reach+118],[down,start+46,z],[down,start,z]).slice(1));
+  const exit=curve([ex,ey-depth,z],[ex,ey-depth*.45,z],[ex,ey,ez-depth*.45],[ex,ey,ez],12);
+  function loop(y) {
+    // Flare below the last tie so the bend is wider than the two tracks.
+    const flare=curve([down,y+clearance,z],[down,y+clearance*.55,z],
+      [m.x-side*bend,y+clearance*.45,z],[m.x-side*bend,y,z],12);
+    const arc=Array.from({length:23},(_,i)=>{
+      const angle=(i+1)*Math.PI/24;
+      return [m.x-side*bend*Math.cos(angle),y-bend*Math.sin(angle),z];
+    });
+    const rise=flare.map(([x,y,z])=>[2*m.x-x,y,z]).reverse();
+    return [...approach,...flare,...arc,...rise,...exit].map(frame.world);
+  }
+
+  const trunk=reverse?points.slice(0,index):points.slice(index+1);
+  const join=branch=>reverse?trunk.concat(branch.reverse()):branch.concat(trunk);
+  const highest=start-clearance-35;
+  const spare=budget-pathLength(join(loop(highest)));
+  if (spare<0) return;
+  const y=Math.max(bend+28-frame.base,highest-Math.min(step*.9,spare/2));
+  if (y>highest) return;
+  return {points:join(loop(y)),strap:{manager:m.placement,depth,from:y+clearance+frame.base,to:start+frame.base}};
+}

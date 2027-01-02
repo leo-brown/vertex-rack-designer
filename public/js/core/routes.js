@@ -1,12 +1,12 @@
 import {trayFibreNumber} from './cassettes.js';
 import {supportsManager,fibre,lcHalfPitch,cableSpec,portKey,socketKeys,socketNumbers,isDac,dacExit} from './cables.js';
-import {connectionPorts,supplyPorts,supplyId,forMode,withModule} from './ports.js';
+import {connectionPorts,supplyPorts,supplyId,forMode,withModule,managerRows} from './ports.js';
 import {deviceFor,frameById,managerFor} from './catalog.js';
 import {postOffset} from './mounting.js';
 import {traceCouplers,sharedRearPatch,managementBrush,rearToBrush,rearPatch,brushPassage,throughBrushes} from './copper-routes.js';
 import {pitch,baseHeight,frameHeight,displayName} from './rack.js';
 import {outletRadius,profile,radius,runwayTracks,spoutDimensions} from './runway.js';
-import {aroundSide,climb,curve,distance,offset,overheadHeight,pathLength,supportPoint} from './cable-path.js';
+import {aroundSide,climb,curve,distance,offset,overheadHeight,pathLength,serviceLoop,supportPoint} from './cable-path.js';
 import {powerRoute,tracePower,assignFloorFeeds} from './power-routes.js';
 
 export {pathLength};
@@ -91,9 +91,10 @@ function assignGuides(cables,lookup) {
         else if (uplink && frame.channels?.some(m=>m.x>0 && !m.covered)) port.managerSide='right';
         else continue;
       }
-      const side=port?.managerSide ?? cable.managerSide;
+      const single=cable.type==='bundle' && port?.role==='modular' && frame.channels?.length===1 && frame.channels[0].covered;
+      const side=port?.managerSide ?? cable.managerSide ?? (single?(frame.channels[0].x<0?'left':'right'):null);
       if (side && port && (cable.type!=='bundle' || port.role==='modular')) {
-        const key=end.rack+'/'+side;
+        const key=end.rack+'/'+side+(cable.type==='bundle'?'/trunk':'');
         if (!feeds.has(key)) feeds.set(key,[]);
         feeds.get(key).push(port);
       }
@@ -111,6 +112,7 @@ function assignGuides(cables,lookup) {
       // do not merge into a single ribbon at the manager entrance.
       const lanes=p.managerSide?Math.min(6,group.length):group.length;
       p.track=(i%lanes-(lanes-1)/2)/Math.max(1,lanes-1);
+      if (p.role==='modular') p.bundleTrack={index:i,count:group.length};
       if (p.managerSide) p.trackDepth=Math.floor(i/lanes)*8;
     });
   }
@@ -153,7 +155,7 @@ function guidedRise(port,mouth) {
 }
 
 // Find the channels bolted to this rack in its own coordinate system.
-// A rear splice exits via the perforations of an open manager where fitted.
+// Neighbouring channels are positioned relative to the rack mounting plane.
 function channels(room,place,rack,frame) {
   const along=place.turn%2?'z':'x';
   const result=[];
@@ -168,7 +170,7 @@ function channels(room,place,rack,frame) {
   return result;
 }
 
-// Only open managers have a perforated backplate for rear splice feeds.
+// Prefer a wide channel for automatic drops. Explicit sides take priority.
 function availableChannels(port) {
   const all=port.frame.channels??[];
   // Side is measured from the aisle in rack coordinates, independent of
@@ -186,6 +188,24 @@ function aboveManager(frame,manager,mouth) {
 }
 function usesManager(port) {
   return port.frame.channels?.length && (port.type==='bundle' || (port.type==='fibre' && port.sign>0));
+}
+
+// The two columns of a slim manager hold the descending and returning
+// legs. Pack the jackets in pairs, with deeper pairs turning higher up.
+function rearEntry(port,m,diameter) {
+  const {frame,bundleTrack}=port;
+  const {index=0,count=1}=bundleTrack??{};
+  const rows=managerRows(m.height),step=m.height/rows,spacing=diameter+1.5;
+  // Stagger each pair inside the straight part of the slot, leaving
+  // room for the outer jackets to round the top and bottom of the eye.
+  const layers=Math.max(1,Math.min(Math.ceil(count/2),Math.floor(step*.35/spacing)));
+  const pair=Math.floor(index/2),layer=pair%layers;
+  const radius=m.width/4+(.5-index%2)*spacing;
+  const row=Math.max(0,Math.min(rows-2,Math.floor(port.point[1]/step)+2+Math.floor(pair/layers)));
+  const y=(row+.5)*step-frame.base+((layers-1)/2-layer)*spacing;
+  const z=m.z-m.depth/2;
+  const eye=frame.world([m.x+Math.sign(m.x)*radius,y,z]);
+  return {m,eye,step,radius,depth:36+(layers-1-layer)*spacing,canLoop:pair<layers};
 }
 
 // Follow the nearest side channel between a front waterfall and a port.
@@ -209,20 +229,12 @@ function managedRise(port,mouth) {
   const top=m.height-frame.base-65;
   const parts=[];
   if (rear && m.covered) {
-    // A covered manager has a solid back. Pass between the rear ends of
-    // two fingers on the rack side, then turn upwards inside the cover.
-    const y=30+(Math.floor((port.point[1]-30)/pitch)+.5)*pitch-frame.base;
-    const edge=m.x-side*m.width/2,z=m.z-m.depth/2+50;
-    const gap=frame.world([edge,y,z]);
-    const inside=frame.world([x,y+65,lane]);
-    const across=[frame.normal[1]*side,-frame.normal[0]*side];
-    // Clear the rear corner of the panel before turning along its side.
-    const corner=frame.world([edge-side*20,y,frame.local(boot)[2]+35]);
-    parts.push(...curve(boot,offset(boot,port.normal,68),offset(corner,port.normal,82),corner),
-      ...curve(corner,offset(corner,frame.normal,45),offset(gap,across,-20),gap).slice(1),
-      ...curve(gap,offset(gap,across,30),offset(inside,frame.normal,0,-60),inside).slice(1));
+    const {eye}=port.rearEntry??rearEntry(port,m,6);
+    const low=frame.world([x,frame.local(eye)[1]+85,lane]);
+    parts.push(...curve(boot,offset(boot,port.normal,95),offset(eye,frame.normal,-90),eye),
+      ...curve(eye,offset(eye,frame.normal,85),offset(low,frame.normal,0,-80),low).slice(1));
   } else if (rear) {
-    const step=m.height/Math.max(1,Math.round(m.height/(3*pitch)));
+    const step=m.height/managerRows(m.height);
     const y=(Math.floor(port.point[1]/step)+.5)*step-frame.base;
     const back=m.z-m.depth/2;
     const hole=frame.world([x,y,back]);
@@ -787,12 +799,17 @@ function route(cable,lookup,room,localName,track) {
       if (!availableChannels(panel).length)
         return {...result,error:'No '+spec.managerSide+' manager on this rack. Refit it or change the cable route.'};
     }
+    const channels=availableChannels(panel);
+    if (channels.length===1 && channels[0].covered) panel.rearEntry=rearEntry(panel,channels[0],spec.diameter);
   }
   const {points,via,error,passthrough}=routePath(a,b,spec,room,cable.type===fibre.id,track);
   if (error) return {...result,error};
   if (!points) return {...result,error:'Fit a runway with at least two exits'};
-  const used=Math.round(pathLength(points)+a.bootLength+b.bootLength);
-  return {...result,via,points,passthrough,used,spare:cable.length-used};
+  const panel=spec.type==='bundle' && ports.find(p=>p.rearEntry?.canLoop);
+  const boots=a.bootLength+b.bootLength;
+  const loop=panel && serviceLoop(points,panel,panel===b,cable.length-boots,fibre.bend);
+  const line=loop?.points??points,used=Math.round(pathLength(line)+boots);
+  return {...result,via:loop?via+' · rear service loop':via,points:line,strap:loop?.strap,passthrough,used,spare:cable.length-used};
 }
 
 // Store each physical position once, then resolve only the linked endpoints.

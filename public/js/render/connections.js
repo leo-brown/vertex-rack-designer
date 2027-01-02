@@ -6,6 +6,8 @@ import {batteryPair} from '../core/mounting.js';
 import {devices} from '../core/catalog.js';
 import {cableSpec,fibre,lcHalfPitch,cableFamily,assemblyBanks,dacOffset,isDac} from '../core/cables.js';
 import {traceSpeed} from '../ui.js';
+import {managerRows} from '../core/ports.js';
+import {builder} from './parts.js';
 
 const plugBlock=new T.BoxGeometry();
 const commando=new T.CylinderGeometry(1,1,1,32);
@@ -412,6 +414,42 @@ function addJacket(group,link,spec,points,material) {
   }
 }
 
+// Share a pair of hook-and-loop ties at each occupied row. The narrow
+// end threads through the rear slot, the return through the side slot.
+function tieLoops(group,routes) {
+  const rows=new Map();
+  for (const link of routes) {
+    if (!link.strap || link.remote) continue;
+    const {manager,from,to,depth}=link.strap;
+    const pitch=manager.height/managerRows(manager.height);
+    if (!rows.has(manager)) rows.set(manager,new Map());
+    const bands=rows.get(manager);
+    // Use the top and bottom of a slot when the drop spans two rows.
+    for (let i=Math.floor(from/pitch);i<=Math.floor(to/pitch);i++) {
+      const centre=(i+.5)*pitch;
+      if (centre<from-24 || centre>to+24) continue;
+      const y=centre+(centre<from?19:centre>to?-19:0);
+      if (!bands.has(i) || bands.get(i).depth<depth) bands.set(i,{y,depth,link});
+    }
+  }
+  for (const [m,bands] of rows) {
+    if (!bands.size) continue;
+    const {box,finish}=builder(),colour=0x17191e;
+    const outside=m.width/2+1,inside=m.width/4-11;
+    for (const {y,depth} of bands.values()) for (const side of [-1,1]) {
+      const z=-m.depth/2,back=z-depth-5,front=z+12;
+      for (const edge of [inside,outside]) box(side*edge,y,(back+front)/2,2,18,front-back,colour);
+      for (const face of [back,front]) box(side*(inside+outside)/2,y,face,outside-inside+2,18,2,colour);
+    }
+    const ties=finish(),rotated=m.turn%2;
+    ties.position.set(m.x+(rotated?m.depth:m.width)/2,0,m.z+(rotated?m.width:m.depth)/2);
+    ties.rotation.y=m.turn*Math.PI/2;
+    ties.userData.link=bands.values().next().value.link;
+    for (const mesh of ties.children) mesh.raycast=()=>{};
+    group.add(ties);
+  }
+}
+
 // Sweep one or two jackets along the shared route and keep both connectors independently positioned.
 export function cableMeshes(routes,dark=false,settings) {
   const group=new T.Group();
@@ -448,6 +486,7 @@ export function cableMeshes(routes,dark=false,settings) {
     body.userData.link=body.children[0].userData.owners[0];
     group.add(body);
   }
+  tieLoops(group,routes);
   if (settings) addCableTags(group,routes,settings);
   lightCables(group,dark);
   return group;

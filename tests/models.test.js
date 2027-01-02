@@ -221,6 +221,21 @@ test('both vertical managers are open through the top with the front fitted or r
   }
 });
 
+test('small manager has through slots on the rear and both returns',()=>{
+  const channel=cableManager({width:120,height:1950,depth:300,doorOpen:true});
+  channel.updateMatrixWorld(true);
+  const rear=(x,y)=>new Raycaster(new Vector3(x,y,-250),new Vector3(0,0,1),0,108).intersectObject(channel);
+  const side=(sign,y)=>new Raycaster(new Vector3(sign*100,y,-138),new Vector3(-sign,0,0),0,50).intersectObject(channel);
+  for (const sign of [-1,1]) {
+    assert.equal(rear(sign*30,975).length,0);
+    assert.equal(side(sign,975).length,0);
+    assert.ok(rear(sign*30,1030).length);
+    assert.ok(side(sign,1030).length);
+  }
+  assert.ok(rear(0,975).length);
+  channel.children.forEach(mesh=>mesh.dispose());
+});
+
 test('the medium clip-on cover masks both perforated columns until selected',()=>{
   const medium=cableManager({width:200,height:1950,depth:300});
   medium.updateMatrixWorld(true);
