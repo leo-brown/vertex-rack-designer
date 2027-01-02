@@ -3,7 +3,7 @@ import {setupToolbars} from './toolbar.js';
 import {portLinker} from './editor/port-link.js';
 import {rackRoutes} from './core/routes.js';
 import {showConnections,preference,cableInspector,editTrace} from './editor/connection-editor.js';
-import {$,pressed,setPressed,button,download,mm,quantity,setupFullscreen,watchToggle} from './ui.js';
+import {$,pressed,setPressed,button,download,mm,quantity,setupFullscreen,watchToggle,setupTraceSpeed} from './ui.js';
 import {rackHistory,rackShortcut} from './editor/edit-history.js';
 import {fragment,navigation,initialPage} from './navigation.js';
 import {baySide,checkRoom,linkedIds} from './core/room.js';
@@ -19,6 +19,7 @@ import {groupCatalogue,showContents,showCassettes,showDevice,showPower} from './
 import {graphics} from './render/graphics.js';
 
 setupToolbars();
+setupTraceSpeed();
 // Lighting is local to this browser, independent of workspace history.
 preference('rack-lights',()=>{},'room-lights');
 preference('rack-shadows',()=>{});

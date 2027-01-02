@@ -256,12 +256,17 @@ test('cage and breakout picks share a pulse and restore the batched mesh on clea
   assert.equal(loom.material[1],cable.material);
   assert.equal(cable.material,render.userData.trace);
   const {trace}=render.userData;
-  pulseTrace(trace,525);
+  pulseTrace(trace,437.5);
   const shoulder=trace.color.g;
-  pulseTrace(trace,1050);
+  pulseTrace(trace,875);
   assert.equal(trace.color.getHex(),0xffacb6);
   assert.ok(shoulder<trace.color.g*.2);
-  pulseTrace(trace,2100);
+  pulseTrace(trace,1750);
+  assert.equal(trace.color.getHex(),0xff246f);
+  // The old cadence is still available at 100%.
+  pulseTrace(trace,1050,1);
+  assert.equal(trace.color.getHex(),0xffacb6);
+  pulseTrace(trace,1050,2);
   assert.equal(trace.color.getHex(),0xff246f);
   const range=loom.userData.intakeRanges[4];
   const hit=intakeHit({object:loom,faceIndex:range.start/3});

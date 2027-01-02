@@ -27,6 +27,24 @@ export function button(text,action) {
   return el;
 }
 
+// Share the same rate between interactive traces and the demo clock.
+// Keep storage and DOM access out of the animation loop.
+export let traceSpeed=1.2;
+export function setupTraceSpeed() {
+  const control=$('trace-speed');
+  if (!control) return;
+  const key='vertex-view:'+control.id;
+  try {
+    const saved=localStorage.getItem(key);
+    if ([...control.options].some(o=>o.value===saved)) control.value=saved;
+  } catch {}
+  traceSpeed=Number(control.value);
+  control.addEventListener('change',()=>{
+    traceSpeed=Number(control.value);
+    try { localStorage.setItem(key,control.value); } catch {}
+  });
+}
+
 // Read native checkboxes and toolbar buttons through the same preference API.
 export const pressed=control=>control.type==='checkbox'?control.checked:control.getAttribute('aria-pressed')==='true';
 export function setPressed(control,value) {

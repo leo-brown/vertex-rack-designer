@@ -5,6 +5,7 @@ import {FixedInstances,withOverview} from './detail.js';
 import {batteryPair} from '../core/mounting.js';
 import {devices} from '../core/catalog.js';
 import {cableSpec,fibre,lcHalfPitch,cableFamily,assemblyBanks,dacOffset,isDac} from '../core/cables.js';
+import {traceSpeed} from '../ui.js';
 
 const plugBlock=new T.BoxGeometry();
 const commando=new T.CylinderGeometry(1,1,1,32);
@@ -628,8 +629,8 @@ function clearTrace({userData:data}) {
   data.highlighted.length=0;
 }
 
-export function pulseTrace(trace,elapsedMs) {
-  const phase=elapsedMs*2*Math.PI/pulseMs;
+export function pulseTrace(trace,elapsedMs,speed=traceSpeed) {
+  const phase=elapsedMs*speed*2*Math.PI/pulseMs;
   // Keep the pale crest brief while easing smoothly back to saturated pink.
   const wave=(1-Math.cos(phase))/2;
   trace.color.lerpColors(pink,lightPink,wave**3);
