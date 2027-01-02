@@ -1,5 +1,5 @@
 import * as THREE from '../../vendor/three.module.js';
-import {deviceFor,fullChassis} from '../core/catalog.js';
+import {deviceFor,fullChassis,frameSpec} from '../core/catalog.js';
 import {builder} from './parts.js';
 import {cassette} from './fibre.js';
 import {network} from './network.js';
@@ -8,6 +8,7 @@ import {breakoutPlate} from './breakout.js';
 import {panel,modular} from './panels.js';
 import {powerUnit,batteryCable} from './power.js';
 import {pdu,captiveLead} from './pdu.js';
+import {server} from './server.js';
 import {storage} from './storage.js';
 
 export {frame,disposeFrame,cableManager} from './frames.js';
@@ -16,18 +17,18 @@ export {trayLabels} from './fibre.js';
 export {moduleLabels} from './panels.js';
 
 const renderers=new Map(Object.entries({
-  network,storage,cassette,power:powerUnit,pdu,modular,
+  network,server,storage,cassette,power:powerUnit,pdu,modular,
   breakout:breakoutPlate,brush:panel,blank:panel,coupler:panel,patch:panel
 }));
 const models=new Map();
 
 // Reuse meshes for identical physical configurations across racks.
-export function equipment(type,{modules,secondPsu,cassettes,batteryLead,managementCard,label}={},connected=false) {
+export function equipment(type,{modules,secondPsu,cassettes,batteryLead,managementCard,label,railExtension=0}={},connected=false) {
   const device=deviceFor({type,secondPsu});
   if (device.module) modules??=fullChassis(device);
   // Cache the bare face behind the sticker, independent of the hostname.
   const wordmark=label?.trim()?device.geometry.nameplate?.wordmark:undefined;
-  const key=JSON.stringify([type,wordmark,connected,!!secondPsu,!!batteryLead,!!managementCard,cassettes,modules?.map(label=>label!==null)]);
+  const key=JSON.stringify([type,railExtension,wordmark,connected,!!secondPsu,!!batteryLead,!!managementCard,cassettes,modules?.map(label=>label!==null)]);
   if (models.has(key)) return models.get(key);
   const draw=renderers.get(device.geometry.kind);
   if (!draw) throw Error('Unknown geometry for '+type);
@@ -35,6 +36,8 @@ export function equipment(type,{modules,secondPsu,cassettes,batteryLead,manageme
   const face=wordmark?{...device,geometry:{...device.geometry,
     labels:device.geometry.labels.filter(([text])=>text!==wordmark)}}:device;
   draw(b,face,modules ?? cassettes,managementCard);
+  if (railExtension) for (const side of [-1,1])
+    b.box(side*frameSpec.fixingX,0,-railExtension/2,17,device.height-2,railExtension,0x303944);
   const model=b.finish();
   // Batch fixed power accessories separately from their chassis. Once a
   // PDU is plugged in, the routed cable supplies the lead and plug.

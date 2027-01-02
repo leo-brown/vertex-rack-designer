@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {Box3,Matrix4, Raycaster, Vector3} from '../public/vendor/three.module.js';
 import {cableManager, frame, equipment, disposeFrame, setStatusLight} from '../public/js/render/models.js';
 import {fitManagers,managerSize,newRoom} from '../public/js/core/room.js';
-import {networkPorts,networkLayout} from '../public/js/core/ports.js';
+import {networkPorts,networkLayout,connectionPorts} from '../public/js/core/ports.js';
 import {indicatorLayout} from '../public/js/render/indicators.js';
 import {devices,checkDevice,deviceFor,frameSpec} from '../public/js/core/catalog.js';
-import {newRack,position,mountingPlane,pitch,frameHeight,baseHeight} from '../public/js/core/rack.js';
+import {newRack,readLayout,insert,position,mountingPlane,pitch,frameHeight,baseHeight} from '../public/js/core/rack.js';
 
 // The rail number texture is incidental to the geometry being tested.
 function testFrame(rack) {
@@ -396,4 +396,20 @@ test('equal-height frames share their rail strip until the last frame is release
   assert.equal(releases,0);
   disposeFrame(second);
   assert.equal(releases,3);
+});
+
+test('R760 occupies two units and measures rear ports from the panel inside the PSU handles',()=>{
+  const item={type:'r760',u:44,railExtension:75};
+  const rack={...newRack(),units:45,depth:350,inset:0,openRear:true,items:[item]};
+  assert.deepEqual(readLayout({version:1,rack}).items,[item]);
+  assert.throws(()=>insert(rack,'blank',45),/occupied/);
+  assert.throws(()=>insert({...rack,items:[]},'r760',45),/position/);
+  assert.throws(()=>readLayout({version:1,rack:{...rack,items:[{...item,railExtension:-10}]}}),/extension/);
+  const ports=connectionPorts(rack);
+  assert.deepEqual(ports.map(p=>p.label),['iDRAC','LAN 1','LAN 2','PSU 1 · C14','PSU 2 · C14']);
+  for (const p of ports) {
+    assert.equal(p.sign,-1);
+    const panel=mountingPlane(rack)+75-700.7;
+    assert.ok(Math.abs(p.point[2]-panel+(p.type==='power'?5:0))<.001);
+  }
 });

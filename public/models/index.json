@@ -32,6 +32,7 @@
     "crs518": "mikrotik/crs518-16xs-2xq-rm.json",
     "crs354": "mikrotik/crs354-48g-4s-plus-2q-plus-rm.json",
     "copperSwitch": "mikrotik/crs326-24g-2s-plus-rm.json",
+    "r760": "dell/poweredge-r760.json",
     "rs822rp": "synology/rs822rp.json",
     "ups": "salicru/slc-3000-twin-rt3.json",
     "battery": "salicru/twin-rt3-ebm.json",

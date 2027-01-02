@@ -67,7 +67,7 @@ export function mountZ(rack,item) {
   const offset=side.endsWith('-inner') ? innerOffset(rack) : 0;
   const reverse=orientationOf(item)!==railOrientation(side);
   const sign=railOrientation(side)==='front'?1:-1;
-  return sign*(mountingPlane(rack)-offset-(reverse?stripThickness:0));
+  return sign*(mountingPlane(rack)-offset-(reverse?stripThickness:0))+facing(item)*(item?.railExtension??0);
 }
 
 // Align the local faceplate with its rail and turn rear devices around.
@@ -127,6 +127,12 @@ export function projections(rack,padding=0) {
   const excess={front:0,rear:0};
   for (const item of rack.items) {
     const end=facing(item)>0 ? 'rear' : 'front';
+    const bezel=devices[item.type].geometry.frontProjection??0;
+    if (item.railExtension || bezel) {
+      const face=end==='rear'?'front':'rear';
+      const front=facing(item)*(postOffset(rack)+mountZ(rack,item));
+      excess[face]=Math.max(excess[face],front+bezel+padding-rack.depth/2);
+    }
     excess[end]=Math.max(excess[end],padding-footMargin(rack,{depth:installedDepth(rack,item)},item));
   }
   return excess;

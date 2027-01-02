@@ -1,0 +1,26 @@
+{
+  "brand": "Dell",
+  "model": "PowerEdge R760",
+  "name": "Dell PowerEdge R760",
+  "type": "2U rack server",
+  "units": 2,
+  "width": 434,
+  "height": 86.8,
+  "depth": 736.29,
+  "fourPost": true,
+  "mountWarning": "Check the server's four-post rail supports and rear clearance.",
+  "source": "https://www.dell.com/support/manuals/en-us/poweredge-r760/per760_ism_pub/chassis-dimensions?guid=guid-04578793-7445-43f5-acc4-a0b11f85eb5f&lang=en-us",
+  "iecInlet": "C14",
+  "socketY": -15,
+  "sockets": [183, -183],
+  "geometry": {
+    "kind": "server",
+    "frontProjection": 35.84,
+    "rearPanelInset": 35.59,
+    "rearEthernet": [
+      {"bank": "MGMT", "port": 1, "label": "iDRAC", "x": 113, "y": -26},
+      {"bank": "LAN", "port": 1, "label": "LAN 1", "x": -89, "y": -26},
+      {"bank": "LAN", "port": 2, "label": "LAN 2", "x": -107, "y": -26}
+    ]
+  }
+}

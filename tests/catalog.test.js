@@ -25,7 +25,7 @@ test('all catalogue models fit, round-trip and render with finite geometry',t=>{
   globalThis.document={createElement:()=>({getContext:()=>ctx})};
   t.after(()=>{delete globalThis.document;});
   for (const [type,device] of Object.entries(devices)) {
-    const rack=insert(newRack(),type,1);
+    const rack=insert({...newRack(),depth:1000},type,1);
     assert.equal(usedUnits(rack),device.units,type);
     assert.deepEqual(readLayout({version:1,rack}),rack,type);
     const model=equipment(type,rack.items[0]);

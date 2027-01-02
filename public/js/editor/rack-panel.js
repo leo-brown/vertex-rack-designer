@@ -20,7 +20,7 @@ export function groupCatalogue(picker) {
     ['Network devices',['network']],
     ['Patch panels & fibre',['coupler','modular','cassette','patch']],
     ['Power',['power','pdu']],
-    ['Storage',['storage']],
+    ['Servers & storage',['server','storage']],
     ['Other',null]
   ];
   const remaining=new Map(Object.entries(devices));
@@ -103,7 +103,7 @@ export function showClearance(rack,item) {
   let label='To '+end+(isComms(rack)?' of feet':open?' of frame':' rails');
   if (margin<0) label=isComms(rack)?'Past '+end+' of feet':end==='rear'?'Rear overhang':'Front overhang';
   if (gap<=margin) label='Gap to next chassis';
-  $('clearance-label').textContent=label+(depth>device.depth?' incl. lead':'');
+  $('clearance-label').textContent=label+(depth>device.depth?' incl. lead':'')+(item.railExtension?' · '+mm(item.railExtension)+' extension':'');
   $('clearance').textContent=mm(Math.abs(Math.min(gap,margin)));
 }
 

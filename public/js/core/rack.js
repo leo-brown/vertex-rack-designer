@@ -158,6 +158,9 @@ function fibreAddress(item,g,key) {
 function validateItem(item,units) {
   if (typeof item?.type!=='string' || !Object.hasOwn(devices,item.type)) throw Error('Unknown device.');
   const device = devices[item.type];
+  if (item.railExtension!==undefined && (!Number.isInteger(item.railExtension) ||
+      item.railExtension<0 || item.railExtension>300 || device.geometry.kind!=='server'))
+    throw Error('Choose a server rail extension between 0 and 300 mm.');
   if (item.statusLed !== undefined && (!device.status || typeof item.statusLed!=='string' || !Object.hasOwn(device.status.modes,item.statusLed)))
     throw Error('Invalid status LED.');
   if (item.secondPsu !== undefined && (device.optionalSocket===undefined || typeof item.secondPsu!=='boolean'))
@@ -257,8 +260,9 @@ export function readLayout(data) {
 
 // Copy only recognised layout fields. Catalogue dimensions and meshes stay
 // in the model files and are never taken from imported projects.
-function copyItem({type,u,side,orientation,deviceId,label,modules,secondPsu,statusLed,cassettes,trayLabels,fibreNotes,batteryLead,managementCard,externalPeers,ponStreets,breakoutEntry,breakoutLabels}) {
+function copyItem({type,u,side,orientation,railExtension,deviceId,label,modules,secondPsu,statusLed,cassettes,trayLabels,fibreNotes,batteryLead,managementCard,externalPeers,ponStreets,breakoutEntry,breakoutLabels}) {
   const item={type,...mount(u,side,orientation)};
+  if (railExtension) item.railExtension=railExtension;
   if (deviceId) item.deviceId=deviceId;
   if (label) item.label=label;
   if (cassettes) item.cassettes=[...cassettes];

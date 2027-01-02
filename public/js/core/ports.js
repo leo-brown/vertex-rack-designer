@@ -168,7 +168,7 @@ function powerPorts(model,add) {
   } else if (iecInlet) sockets.forEach((x,i)=>{
     const front=model.socketFace==='front';
     const label=(sockets.length>1?'PSU '+(i+1):front?'Left input':'Power input')+' · '+iecInlet;
-    add(iecInlet,i+1,label,x,model.socketY??0,front?5:-depth-5,
+    add(iecInlet,i+1,label,x,model.socketY??0,front?5:(g.rearPanelInset??0)-depth-5,
       {rear:!front,vertical:g.kind==='storage',bootLength:55});
   });
   if (!g.outlets) return;
@@ -213,6 +213,8 @@ export function connectionPorts(rack,id) {
       (bank,n,title,x,y,z,options)=>add(bank,n,title,x,y,-model.depth-z,{...options,rear:true}):add);
     if (item.managementCard && g.management)
       add('MGMT',1,'Rear MGMT',g.management.x,g.management.y,-model.depth,{rear:true});
+    for (const {bank,port,label,x,y} of g.rearEthernet??[])
+      add(bank,port,label,x,y,(g.rearPanelInset??0)-model.depth,{rear:true});
     if (g.kind==='storage') g.networkPorts.forEach((x,i)=>add('LAN',i+1,'Rear LAN '+(i+1),x,-9,-model.depth,{rear:true}));
     if (g.kind==='coupler') for (let i=0;i<g.count;i++) {
       const x=(i-(g.count-1)/2)*g.spacing;
