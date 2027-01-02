@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {sceneDetail,intersecting} from '../public/js/render/detail.js';
+import {sceneDetail,intersecting,FixedInstances} from '../public/js/render/detail.js';
 import {Scene,BoxGeometry,Raycaster,Mesh,MeshBasicMaterial,CanvasTexture,Matrix4,Group,PerspectiveCamera,OrthographicCamera,Vector3,Ray} from '../public/vendor/three.module.js';
 import {newRack,mountingPlane,centreY} from '../public/js/core/rack.js';
-import {equipment,routerNameplate,disposeEquipmentPart} from '../public/js/render/models.js';
-import {roomEquipment,bindRoomPicking,placementTarget} from '../public/js/render/room-view.js';
+import {equipment,cableManager,routerNameplate,disposeEquipmentPart} from '../public/js/render/models.js';
+import {roomEquipment,bindRoomPicking,placementTarget,showSelection} from '../public/js/render/room-view.js';
 import {callouts} from '../public/js/render/callouts.js';
 import {lightScene,nightTint} from '../public/js/render/lighting.js';
 import {roomSurfaces} from '../public/js/render/room-surfaces.js';
@@ -262,6 +262,34 @@ test('clicking a preselected rack clears it while cable picks preserve selection
   assert.equal(selected,-1);
 });
 
+test('manager inspection exposes cable picks and restores only fitted lids',()=>{
+  const placements=[{width:120},{width:200},{width:120,doorOpen:true}];
+  const channels=placements.map(p=>cableManager({height:1950,depth:300,...p}));
+  const groups=channels.map(({lid})=>({lid,highlight:{}}));
+  const [small,medium,removed]=groups.map(g=>g.lid);
+  assert.ok(small.length>1); // Including the handle and trim.
+  assert.equal(medium.length,1);
+  assert.equal(removed.length,0);
+  const floor={},blockers=[];
+  function inspect(index,managers=true) {
+    showSelection(groups,index,{floor:true,managers},blockers,floor);
+    assert.deepEqual(groups.map(g=>g.highlight.visible),groups.map((_,i)=>i===index && managers));
+  }
+  inspect(0);
+  assert.ok(small.every(m=>!m.visible));
+  assert.deepEqual(blockers,[floor,...medium]);
+  inspect(1);
+  assert.ok(small.every(m=>m.visible));
+  assert.ok(medium.every(m=>!m.visible));
+  assert.deepEqual(blockers,[floor,...small]);
+  inspect(-1,false);
+  assert.deepEqual(blockers,[floor]);
+  inspect(-1);
+  assert.deepEqual(blockers,[floor,...small,...medium]);
+  assert.ok([...small,...medium].every(m=>m.visible));
+  for (const channel of channels) channel.children.forEach(mesh=>mesh.dispose());
+});
+
 test('router tape belongs to the named chassis and respects each clear faceplate span',t=>{
   const previous=globalThis.document;
   t.after(()=>{ if (previous) globalThis.document=previous; else delete globalThis.document; });
@@ -373,4 +401,31 @@ test('tile shading survives grid and lighting changes and resets on switching ro
   assert.equal(floor.geometry,geometry);
   assert.equal(tileSize.value,0);
   assert.equal(wall.material.color.getHex(),0xe2e8f0);
+});
+
+test('fixed batches keep exact part IDs, range limits and hits as the parent moves',()=>{
+  const parent=new Group();
+  const batch=new FixedInstances(new BoxGeometry(),new MeshBasicMaterial(),64);
+  parent.add(batch);
+  for (let i=0;i<batch.count;i++)
+    batch.setMatrixAt(i,new Matrix4().makeScale(2,3,4).setPosition(i*8,0,0));
+  for (const turn of [0,1,2,3]) {
+    parent.rotation.y=turn*Math.PI/2;
+    parent.position.set(100*turn,70,300);
+    parent.updateMatrixWorld();
+    for (const i of [0,31,63]) {
+      const origin=new Vector3(i*8,0,20).applyMatrix4(batch.matrixWorld);
+      const direction=new Vector3(0,0,-1).transformDirection(batch.matrixWorld);
+      const ray=new Raycaster(origin,direction);
+      const [hit]=ray.intersectObject(batch);
+      assert.equal(hit.object,batch);
+      assert.equal(hit.instanceId,i);
+      assert.ok(Math.abs(hit.distance-18)<1e-6);
+      ray.far=17;
+      assert.equal(ray.intersectObject(batch).length,0);
+    }
+  }
+  batch.dispose();
+  batch.geometry.dispose();
+  batch.material.dispose();
 });

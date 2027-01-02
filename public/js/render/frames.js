@@ -338,6 +338,13 @@ export function cableManager(place,mounts=[]) {
       box(edgeX-side*12.6,y,z,0.6,6,1.5,black);
     }
   }
+  // Keep the removable parts separate from the channel's fixed batches.
+  // A narrow door includes the handle and trim as well as the steel face.
+  group.lid=[];
+  function fitLid(mesh) {
+    group.lid.push(mesh);
+    group.add(mesh);
+  }
   const {covered,clipCover}=managerFor(width);
   if (covered) {
     box(0,h/2,back+2,width-4,h,4,steel);
@@ -352,11 +359,11 @@ export function cableManager(place,mounts=[]) {
       lid.box(handle+5,h/2,front-.5,4,57,1,0x49515b);
       for (const mesh of [...lid.finish().children]) {
         mesh.name='Manager door';
-        group.add(mesh);
+        fitLid(mesh);
       }
     }
   } else {
-    if (clipCover) group.add(managerCover(width,h,front));
+    if (clipCover) fitLid(managerCover(width,h,front));
     if (!panels.has(width)) panels.set(width,managerPanel(width));
     const perforated=panels.get(width);
     if (place.powerId) supplyPair(place,{group,box,add,disk});

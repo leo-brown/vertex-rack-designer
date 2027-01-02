@@ -17,10 +17,10 @@
     "kind": "server",
     "frontProjection": 35.84,
     "rearPanelInset": 35.59,
-    "rearEthernet": [
-      {"bank": "MGMT", "port": 1, "label": "iDRAC", "x": 113, "y": -26},
-      {"bank": "LAN", "port": 1, "label": "LAN 1", "x": -89, "y": -26},
-      {"bank": "LAN", "port": 2, "label": "LAN 2", "x": -107, "y": -26}
+    "rearPorts": true,
+    "ports": [
+      {"kind": "RJ45", "interface": "MGMT", "x": [113], "y": -26, "width": 14, "labels": ["iDRAC"], "labelY": 36, "font": 3},
+      {"kind": "optic", "interface": "SFP", "x": [-89, -107], "y": -26, "width": 14, "prefix": "Fibre ", "labelY": 36, "font": 3}
     ]
   }
 }

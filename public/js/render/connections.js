@@ -1,7 +1,7 @@
 import {addCableTags,focusCableTags} from './cable-tags.js';
 import {fibreTraces} from '../core/fibre-map.js';
 import * as T from '../../vendor/three.module.js';
-import {withOverview} from './detail.js';
+import {FixedInstances,withOverview} from './detail.js';
 import {batteryPair} from '../core/mounting.js';
 import {devices} from '../core/catalog.js';
 import {cableSpec,fibre,lcHalfPitch,cableFamily,assemblyBanks,dacOffset,isDac} from '../core/cables.js';
@@ -158,7 +158,7 @@ function addPlugs(group,parts) {
   const ink=new T.Color();
   for (const [geometry,entries] of parts) {
     const metal=geometry===shell || geometry===scBail || geometry===scArrow;
-    const mesh=new T.InstancedMesh(geometry,metal?alloy:plugMaterial,entries.length);
+    const mesh=new FixedInstances(geometry,metal?alloy:plugMaterial,entries.length);
     const owners=mesh.userData.owners=[];
     entries.forEach(({matrix,color,link},i)=>{
       mesh.setMatrixAt(i,matrix);
@@ -529,6 +529,20 @@ export function intakeHit(hit) {
   return {input:part,ports:ends.map(title=>({title}))};
 }
 
+// Route polylines are immutable for the lifetime of a cable mesh. Cache
+// their bounds lazily so a precise pick pays no proximity-search cost.
+const pickBounds=new WeakMap();
+function lineBounds(line,world) {
+  let bounds=pickBounds.get(line);
+  if (!bounds) {
+    const box=new T.Box3(),point=new T.Vector3();
+    for (const p of line) box.expandByPoint(world?p:point.fromArray(p));
+    bounds={box,sphere:box.getBoundingSphere(new T.Sphere())};
+    pickBounds.set(line,bounds);
+  }
+  return bounds;
+}
+
 // Select actual boots and jackets first. The extra screen-space tolerance
 // keeps a millimetre-scale strand tappable even at whole-room zoom.
 export function pickCable(ray,group,camera,height,pixels,limit=Infinity) {
@@ -545,10 +559,17 @@ export function pickCable(ray,group,camera,height,pixels,limit=Infinity) {
     const {owners,link}=direct.object.userData;
     return owners?owners[direct.instanceId]:link;
   }
+  if (pixels<=0 || limit<=camera.near) return;
   const scale=2*Math.tan(camera.fov*Math.PI/360)/height;
-  const a=new T.Vector3(),b=new T.Vector3(),closest=new T.Vector3();
+  const a=new T.Vector3(),b=new T.Vector3(),closest=new T.Vector3(),padded=new T.Box3();
   let best=pixels,found;
   function consider(line,link,world=false) {
+    // Expand at the furthest possible depth. A fixed world-space margin
+    // would miss thin cables when tapping from across the room.
+    const {box,sphere}=lineBounds(line,world);
+    const far=Math.min(limit,ray.ray.origin.distanceTo(sphere.center)+sphere.radius);
+    padded.copy(box).expandByScalar(best*scale*far);
+    if (!ray.ray.intersectsBox(padded)) return;
     if (world) a.copy(line[0]);
     else a.fromArray(line[0]);
     for (let i=1;i<line.length;i++) {

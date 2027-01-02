@@ -133,6 +133,19 @@ test('pick a strand, its connector or nearby pixels and ignore hidden or blocked
   disposeCables(group);
 });
 
+test('nearby cable picking scales with the viewport and respects a closed lid',()=>{
+  const link={points:[[0,-25,0],[0,25,0]]};
+  const group={visible:true,children:[],userData:{entries:[],links:[link]}};
+  const camera=new PerspectiveCamera(45,1,5,10000);
+  const pick=(depth,limit)=>pickCable(new Raycaster(new Vector3(20,0,depth),new Vector3(0,0,-1)),
+    group,camera,800,6,limit);
+  assert.equal(pick(500),undefined);
+  assert.equal(pick(4000),link);
+  assert.equal(pick(4000,3900),undefined);
+  assert.equal(pick(4000,4100),link);
+  assert.equal(pick(500),undefined);
+});
+
 test('extending a foot behind a stationary post leaves the fibre in place',()=>{
   const {room,racks}=sample();
   const rack=racks.get('alpha');
@@ -460,4 +473,30 @@ test('an inter-rack fibre can select a waterfall on one end and leave the other 
   assert.match(roomRoutes(room,racks)[0].error,/No left manager/);
   ends[0].managerSide='bad';
   assert.throws(()=>readCables([cable],id=>id),/manager/);
+});
+
+test('rear server optics and copper management resolve independently in a rack',()=>{
+  const server={type:'r760',u:8,deviceId:'server',fibreNotes:{'SFP 2':'Second uplink'}};
+  const peer={type:'router',u:3,deviceId:'peer',side:'rear'};
+  const cables=[1,2].map(port=>({
+    type:'fibre',mode:'duplex',length:2000,diameter:2,jacket:'#ffcc00',
+    ends:[{device:'server',bank:'SFP',port,termination:'LC/UPC'},
+      {device:'peer',bank:'SFP28',port,termination:'LC/UPC'}]
+  }));
+  cables.push({type:'ethernet',length:2000,diameter:6,jacket:'#239050',
+    ends:['server','peer'].map(device=>({device,bank:'MGMT',port:1}))});
+  const rack={...newRack(),depth:1100,items:[server,peer],cables};
+  readLayout({version:1,rack});
+  const links=rackRoutes('test',new Map([['test',rack]]),[]);
+  assert.deepEqual(links.map(l=>l.ports[0].label),['Fibre 1','Fibre 2','iDRAC']);
+  assert.equal(links[1].ports[0].handoff,'Second uplink');
+  for (const link of links) {
+    assert.ifError(link.error);
+    const [source]=link.ports;
+    assert.equal(source.sign,-1);
+    assert.ok(source.boot[2]<source.point[2]);
+    assert.ok(link.spare>0);
+  }
+  const wrong={...cables[2],ends:[{device:'server',bank:'SFP',port:1},cables[2].ends[1]]};
+  assert.throws(()=>readCables([wrong]),/same cable type/);
 });

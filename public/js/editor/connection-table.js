@@ -25,7 +25,7 @@ export function pendingHandoffs(racks,ids,links) {
   for (const id of new Set(ids)) {
     const rack=racks.get(id);
     for (const item of rack.items) {
-      if (!item.fibreNotes || devices[item.type].geometry.kind!=='network') continue;
+      if (!item.fibreNotes || !devices[item.type].geometry.ports) continue;
       for (const [key,note] of Object.entries(item.fibreNotes)) {
         if (connected.get(item)?.has(key)) continue;
         const address=key==='uplink'?'Port TBC':key;

@@ -87,7 +87,7 @@ test('occupied sockets trace, mismatches preserve the draft and cancellation cre
 // The two ODF bays face each other. Rays should hit the inner edge and
 // distinguish both halves of a pair even when the whole frame is turned.
 test('fibre hit planes follow the fitted adaptors and transceiver cages',()=>{
-  for (const type of ['lisaLeft','lisaRight','ianos','fibreApc','router','olt']) {
+  for (const type of ['lisaLeft','lisaRight','ianos','fibreApc','router','olt','r760']) {
     const item={type,u:1,cassettes:['green']};
     const ports=connectionPorts({...newRack(),items:[item]}).filter(p=>p.type==='fibre');
     assert.ok(ports.length);

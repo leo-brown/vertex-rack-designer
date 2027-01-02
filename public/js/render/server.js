@@ -1,3 +1,5 @@
+import {rearPanelZ} from '../core/catalog.js';
+import {drawPortBanks} from './network.js';
 import {black,dark,metal,ears,labels,powerInlet,ventHole} from './parts.js';
 
 // The catalogue depth runs to the PSU handles. The port plane is inset
@@ -5,7 +7,7 @@ import {black,dark,metal,ears,labels,powerInlet,ventHole} from './parts.js';
 export function server(b,device) {
   const {box,disk,add,group}=b;
   const {width,height,depth,geometry:g}=device;
-  const front=g.frontProjection,rear=g.rearPanelInset-depth;
+  const front=g.frontProjection,rear=rearPanelZ(device);
   const graphite=0x24292e,steel=0x818c94,blue=0x0082be;
   box(0,0,rear/2,width,height,-rear,metal);
   ears(b,height,graphite,device.units);
@@ -57,12 +59,5 @@ export function server(b,device) {
     box(x,y,rear-1,94,15,2,steel);
     for (let j=-7;j<=7;j++) box(x+j*5.5,y,rear-2,2.5,9,1,dark);
   }
-  for (const {x,y} of g.rearEthernet) {
-    box(x,y,rear-1,17,14,2,steel);
-    box(x,y,rear-2,14,11,1,black);
-    for (let j=0;j<8;j++) box(x+j-3.5,y-3,rear-2.6,.55,3,.3,0xc9a243);
-  }
-  labels(group,rear-3,true,'#15181a',text=>{
-    for (const {x,y,label} of g.rearEthernet) text(label,-x,y-10,3,true);
-  },height);
+  drawPortBanks(b,device);
 }

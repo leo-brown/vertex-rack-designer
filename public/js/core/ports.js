@@ -1,5 +1,5 @@
 import {cassettePair,fittedSlots} from './cassettes.js';
-import {copperBlock,deviceFor,fullChassis} from './catalog.js';
+import {copperBlock,deviceFor,fullChassis,rearPanelZ} from './catalog.js';
 import {pitch,centreY,mountZ,facing} from './mounting.js';
 
 // Keep the centres of LC pairs identical in the renderer and the patch list.
@@ -40,7 +40,12 @@ export function networkLayout(g) {
     function socket(x,y) {
       const stacked=kind==='stack' || (kind==='optic' && g.ports.some(other=>
         other!==bank && other.kind==='optic' && other.y===-y && other.x.includes(x)));
-      sockets.push({x,y,n:n++,stacked});
+      // A named management jack (e.g. iDRAC) retains its MGMT address.
+      // Printed numbers on data ports may omit the interface type.
+      const numbered=bank.prefix?bank.prefix+n:undefined;
+      const printed=bank.labels?.[sockets.length]??numbered;
+      const title=name==='MGMT'?(printed??name):numbered??(bank.speed??name)+' '+n;
+      sockets.push({x,y,n:n++,stacked,printed,title});
     }
     const copper=kind==='copper-bank'?copperBlock(bank):null;
     for (const start of bank.x) {
@@ -68,8 +73,7 @@ export function networkPorts(g,add) {
   for (const {bank,name,sockets} of networkLayout(g)) {
     // The console is drawn, but is not a patchable network interface.
     if (name==='console') continue;
-    for (const {x,y,n,stacked} of sockets) {
-      const title=bank.prefix?bank.prefix+n:name==='MGMT'?'MGMT':(bank.speed??name)+' '+n;
+    for (const {x,y,n,stacked,title} of sockets) {
       // The lower half of a paired cage is upside down regardless of numbering.
       const inverted=stacked && y<0;
       add(name,n,title,x,y,0,{width:bank.width,inverted,linkLight:bank.linkLight,
@@ -168,7 +172,7 @@ function powerPorts(model,add) {
   } else if (iecInlet) sockets.forEach((x,i)=>{
     const front=model.socketFace==='front';
     const label=(sockets.length>1?'PSU '+(i+1):front?'Left input':'Power input')+' · '+iecInlet;
-    add(iecInlet,i+1,label,x,model.socketY??0,front?5:(g.rearPanelInset??0)-depth-5,
+    add(iecInlet,i+1,label,x,model.socketY??0,front?5:rearPanelZ(model)-5,
       {rear:!front,vertical:g.kind==='storage',bootLength:55});
   });
   if (!g.outlets) return;
@@ -203,18 +207,16 @@ export function connectionPorts(rack,id) {
       if (options.loose) options.loose=at(...options.loose);
       const sign=face*(options.rear?-1:options.lateral??1);
       const type=powerBanks.includes(bank)?'power':bank==='trunk'?'bundle':copperBanks.includes(bank)?'ethernet':'fibre';
-      const handoff=g.kind==='network' && type==='fibre'?item.fibreNotes?.[bank+' '+port]:undefined;
+      const handoff=g.ports && type==='fibre'?item.fibreNotes?.[bank+' '+port]:undefined;
       ports.push({...options,type,end,item,sign,point,device,deviceName,label,handoff,
         pairX:options.pairX===undefined?undefined:face*options.pairX,
         pairZ:options.pairZ===undefined?undefined:mountZ(rack,item)+face*options.pairZ,
         title:(id===undefined?'':rack.name+' · ')+device+' · '+label});
     }
-    if (g.kind==='network') networkPorts(g,g.rearPorts?
-      (bank,n,title,x,y,z,options)=>add(bank,n,title,x,y,-model.depth-z,{...options,rear:true}):add);
+    if (g.ports) networkPorts(g,g.rearPorts?
+      (bank,n,title,x,y,z,options)=>add(bank,n,title,x,y,rearPanelZ(model)-z,{...options,rear:true}):add);
     if (item.managementCard && g.management)
       add('MGMT',1,'Rear MGMT',g.management.x,g.management.y,-model.depth,{rear:true});
-    for (const {bank,port,label,x,y} of g.rearEthernet??[])
-      add(bank,port,label,x,y,(g.rearPanelInset??0)-model.depth,{rear:true});
     if (g.kind==='storage') g.networkPorts.forEach((x,i)=>add('LAN',i+1,'Rear LAN '+(i+1),x,-9,-model.depth,{rear:true}));
     if (g.kind==='coupler') for (let i=0;i<g.count;i++) {
       const x=(i-(g.count-1)/2)*g.spacing;

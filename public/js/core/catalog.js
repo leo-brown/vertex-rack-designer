@@ -19,6 +19,10 @@ export function copperBlock({columns=4,pitch=16.2}) {
   return {columns,pitch,span:(columns-1)*pitch};
 }
 
+// Depth includes projections such as PSU handles. Mount connectors on
+// the chassis panel, independently of the depth of those projections.
+export const rearPanelZ=device=>(device.geometry.rearPanelInset??0)-device.depth;
+
 // Reject incomplete geometry or inconsistent equipment options at load time.
 export function checkDevice(id,device) {
   // Include the model identifier so a bad catalogue entry can be located.
@@ -59,9 +63,13 @@ export function checkDevice(id,device) {
     if (!Number.isFinite(endPlate) || endPlate<=0 || device.width-2*endPlate<=9 ||
         device.height<=16 || device.depth<=2) invalid('brush opening');
   }
-  if (device.geometry.kind==='network') {
-    const {ports,labels,rear,ledColumn,portLenses,labelDensity=4,verticalLabels=[]}=device.geometry;
-    if (!Array.isArray(ports) || !Array.isArray(labels) || !rear?.supply) invalid('network layout');
+  const {kind,ports,rearPorts,rearPanelInset=0}=device.geometry;
+  if (kind==='server' && (rearPorts!==true || !Number.isFinite(rearPanelInset) ||
+      rearPanelInset<0 || rearPanelInset>=device.depth)) invalid('rear panel');
+  if ((kind==='network' || kind==='server') && !Array.isArray(ports)) invalid('port banks');
+  if (kind==='network') {
+    const {labels,rear,ledColumn,portLenses,labelDensity=4,verticalLabels=[]}=device.geometry;
+    if (!Array.isArray(labels) || !rear?.supply) invalid('network layout');
     if (![4,8].includes(labelDensity) || !Array.isArray(verticalLabels) ||
         verticalLabels.some(row=>!Array.isArray(row) || typeof row[0]!=='string' ||
           ![row[1],row[2],row[3]].every(Number.isFinite) || row[3]<=0)) invalid('faceplate labels');
@@ -80,6 +88,8 @@ export function checkDevice(id,device) {
     if (supplies && (!Array.isArray(supplies) || supplies.length!==ledColumn.labels.length ||
         supplies.some(n=>n!==null && (!Number.isInteger(n) || n<1 || n>device.sockets.length))))
       invalid('supply indicators');
+  }
+  if (kind==='network' || kind==='server') {
     for (const bank of ports) {
       if (bank.kind==='copper-bank') {
         const {columns,pitch,span}=copperBlock(bank);

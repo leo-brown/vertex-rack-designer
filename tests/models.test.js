@@ -406,7 +406,11 @@ test('R760 occupies two units and measures rear ports from the panel inside the 
   assert.throws(()=>insert({...rack,items:[]},'r760',45),/position/);
   assert.throws(()=>readLayout({version:1,rack:{...rack,items:[{...item,railExtension:-10}]}}),/extension/);
   const ports=connectionPorts(rack);
-  assert.deepEqual(ports.map(p=>p.label),['iDRAC','LAN 1','LAN 2','PSU 1 · C14','PSU 2 · C14']);
+  assert.deepEqual(ports.map(p=>p.label),['iDRAC','Fibre 1','Fibre 2','PSU 1 · C14','PSU 2 · C14']);
+  assert.deepEqual(ports.slice(0,3).map(p=>[p.type,p.end.bank,p.end.port,p.point[0]]),[
+    ['ethernet','MGMT',1,113],['fibre','SFP',1,-89],['fibre','SFP',2,-107]
+  ]);
+  assert.ok(ports.slice(1,3).every(p=>p.width===14 && p.defaultEnd==='LC/UPC'));
   for (const p of ports) {
     assert.equal(p.sign,-1);
     const panel=mountingPlane(rack)+75-700.7;

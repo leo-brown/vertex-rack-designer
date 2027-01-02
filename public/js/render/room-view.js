@@ -110,6 +110,20 @@ export function placementTarget(unit,b,index) {
   return box;
 }
 
+// A selected manager temporarily reveals its cables. Three's raycaster
+// ignores visibility, so update the list of occluders in the same pass.
+// A permanently removed lid has no meshes to restore on deselection.
+export function showSelection(groups,index,layers,blockers,floor) {
+  blockers.length=0;
+  if (layers.floor) blockers.push(floor);
+  groups.forEach(({highlight,lid},i)=>{
+    highlight.visible=i===index && (lid?layers.managers:layers.racks);
+    if (!lid) return;
+    for (const mesh of lid) mesh.visible=i!==index;
+    if (i!==index && layers.managers) blockers.push(...lid);
+  });
+}
+
 // Bind camera, picking and drawing to the shared room canvas.
 export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   // Keep a 16:9 camera gate. Only recording needs a fixed pixel count.
@@ -126,7 +140,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   let anchors=[],cables,names,focus,showChannel;
   const frames=[],managers=[],floorParts=[];
   const layers=sceneLayers(canvas,()=>{fade.begin();applyLayers();});
-  const leads=[],doors=[],equipmentGroups=[],solids=[],trayBays=[];
+  const leads=[],blockers=[],equipmentGroups=[],solids=[],trayBays=[];
   let drawScene;
   function paintScene() {
     fade.draw(()=>drawLit(drawScene,scene,camera));
@@ -235,7 +249,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     sockets?.clear();
     root.clear();
     outline.visible=false;
-    leads.length=doors.length=equipmentGroups.length=solids.length=trayBays.length=0;
+    leads.length=blockers.length=equipmentGroups.length=solids.length=trayBays.length=0;
     frames.length=managers.length=floorParts.length=0;
     anchors=[];
     labels(anchors,false);
@@ -298,16 +312,12 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
       if (p.manager) {
         const channel=cableManager(p,managerMounts(room,racks,p));
         managers.push(channel);
-        group.cover=channel.getObjectByName('Manager cover');
+        group.lid=channel.lid;
         channel.position.set(x,0,z);
         channel.rotation.y=p.turn*Math.PI/2;
         root.add(channel);
         solids.push(channel);
         if (p.powerId) sockets?.add(p,supplyId(p),channel,null,channel);
-        for (const mesh of channel.children) if (mesh.name==='Manager door') {
-          mesh.userData.index=i;
-          doors.push(mesh);
-        }
         cleanup.push(()=>channel.children.forEach(mesh=>{
           if (mesh.isInstancedMesh) mesh.dispose();
           else {
@@ -402,11 +412,7 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
   // Move the selection highlight without rebuilding the equipment.
   function select(index) {
     focus=index;
-    // A clip-on lid follows selection only. It never changes saved door state.
-    groups.forEach(({highlight,cover},i)=>{
-      highlight.visible=i===index && (room.places[i].manager?layers.managers:layers.racks);
-      if (cover) cover.visible=i!==index;
-    });
+    showSelection(groups,index,layers,blockers,surfaces.floor);
     outline.visible=!!groups[index]?.highlight.visible;
     if (outline.visible) {
       outline.position.copy(targets[index].position);
@@ -489,14 +495,11 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
     // available to the double-click gesture in densely wired frames.
     // A visible cover blocks both direct and near-pixel picks on the
     // cables behind it. Keep exposed leads in front of the cover pickable.
-    const covers=layers.managers?[...doors,...groups.map(g=>g.cover).filter(c=>c?.visible)]:[];
-    // Do not trace a buried cable by clicking the floor above it.
-    if (layers.floor) covers.push(surfaces.floor);
-    const lid=ray.intersectObjects(covers,false)[0];
-    let link=pickCable(ray,cables,camera,rect.height,e.pointerType==='touch'?13:6,lid?.distance);
+    const obstruction=ray.intersectObjects(blockers,false)[0];
+    let link=pickCable(ray,cables,camera,rect.height,e.pointerType==='touch'?13:6,obstruction?.distance);
     if (!link && layers.devices && leads.some(m=>m.visible && m.userData.link)) {
       const lead=ray.intersectObjects(leads,false)[0];
-      if (lead?.object.userData.link && (!lid || lead.distance<lid.distance) &&
+      if (lead?.object.userData.link && (!obstruction || lead.distance<obstruction.distance) &&
           ray.intersectObjects(equipmentGroups,true)[0]?.object===lead.object)
         link=lead.object.userData.link;
     }
@@ -505,9 +508,8 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
       inspectCable(link);
     }
     const pickable=targets.filter((_,i)=>room.places[i].manager?layers.managers:layers.racks || layers.devices);
-    if (layers.managers) pickable.push(...doors);
     const hit=ray.intersectObjects(pickable,false)[0];
-    if (!hit) return !link && groups[focus]?.cover?{index:-1}:undefined;
+    if (!hit) return !link && groups[focus]?.lid?.length?{index:-1}:undefined;
     const {index}=hit.object.userData;
     const {position,scale}=targets[index];
     const id=projectAt(room.places[index],.5+(hit.point.x-position.x)/scale.x,

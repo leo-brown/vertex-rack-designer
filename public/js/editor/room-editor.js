@@ -358,7 +358,8 @@ export function setupRooms({rooms,rackMap,labelProfile,save,openRack,changed,add
   // The door state belongs to this placement, even when a row is refitted.
   $('door-action').onclick=$('manager-door').onclick=()=>{
     const p=currentPlace();
-    commit(replace({...p,doorOpen:!p.doorOpen}),selected);
+    // End the temporary 3D inspection so a refitted lid is visible at once.
+    commit(replace({...p,doorOpen:!p.doorOpen}),p.doorOpen && !isPlan()?-1:selected);
   };
   $('placements').onchange=e=>select(Number(e.target.value));
   const picker=$('available'),addEquipment=$('add-equipment');

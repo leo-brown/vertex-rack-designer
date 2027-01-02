@@ -1,4 +1,4 @@
-import {Box3,Color} from '../../vendor/three.module.js';
+import {Box3,Color,InstancedMesh,Matrix4,Mesh,Ray} from '../../vendor/three.module.js';
 
 // Register alternatives by shared geometry so cloned models and merged
 // instance batches automatically use the same pair of meshes.
@@ -67,4 +67,40 @@ export function intersecting(groups,ray) {
     if (!bounds.has(group)) bounds.set(group,new Box3().setFromObject(group));
     return ray.intersectsBox(bounds.get(group));
   });
+}
+
+// Fixed instance batches can span the entire room. Reject distant parts
+// in batch space before paying for individual world transforms and triangle
+// tests. The parent can still move or rotate without rebuilding the index.
+export class FixedInstances extends InstancedMesh {
+  #bounds;
+  #part;
+  #matrix=new Matrix4();
+  #ray=new Ray();
+
+  raycast(caster,hits) {
+    if (this.count<32) return super.raycast(caster,hits);
+    if (!this.#bounds) {
+      if (!this.geometry.boundingBox) this.geometry.computeBoundingBox();
+      this.#part=new Mesh(this.geometry,this.material);
+      this.#bounds=Array.from({length:this.count},(_,i)=>{
+        this.getMatrixAt(i,this.#matrix);
+        return this.geometry.boundingBox.clone().applyMatrix4(this.#matrix);
+      });
+    }
+    const ray=this.#ray.copy(caster.ray).applyMatrix4(this.#matrix.copy(this.matrixWorld).invert());
+    const part=this.#part;
+    part.material=this.material;
+    for (let i=0;i<this.count;i++) {
+      if (!ray.intersectsBox(this.#bounds[i])) continue;
+      this.getMatrixAt(i,this.#matrix);
+      part.matrixWorld.multiplyMatrices(this.matrixWorld,this.#matrix);
+      const start=hits.length;
+      part.raycast(caster,hits);
+      for (let j=start;j<hits.length;j++) {
+        hits[j].object=this;
+        hits[j].instanceId=i;
+      }
+    }
+  }
 }

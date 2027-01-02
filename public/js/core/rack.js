@@ -149,7 +149,7 @@ export function validate(rack) {
 // addresses on switches and leave the port unassigned when only the peer is known.
 function fibreAddress(item,g,key) {
   if (item.cassettes || g.cablelink) return (g.cablelink && key==='panel') || /^[1-9]\d{0,3}$/.test(key);
-  if (g.kind!=='network') return false;
+  if (!g.ports) return false;
   return networkLayout(g).some(({name,sockets})=>opticalBanks.includes(name) &&
     (key==='uplink' || sockets.some(({n})=>key===name+' '+n)));
 }

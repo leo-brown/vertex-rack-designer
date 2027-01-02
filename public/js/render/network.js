@@ -1,3 +1,4 @@
+import {rearPanelZ} from '../core/catalog.js';
 import {networkLayout} from '../core/ports.js';
 import {indicatorLayout} from './indicators.js';
 import * as THREE from '../../vendor/three.module.js';
@@ -30,7 +31,7 @@ const psuLight = new THREE.MeshBasicMaterial({color:0x66fd64});
 
 // Lay out one bank of connectors and collect its printed markings.
 function portBank({box,disk},{bank,name,sockets,copper},markings,lenses) {
-  const {width,kind,labels,labelY=16}=bank;
+  const {width,kind,labelY=16}=bank;
   // Span the bank itself so changing cage pitch or count also moves its legend.
   if (bank.legend) {
     const left=bank.x[0]-width/2,right=bank.x.at(-1)+width/2;
@@ -76,12 +77,12 @@ function portBank({box,disk},{bank,name,sockets,copper},markings,lenses) {
     const {span,pitch}=copper;
     for (const x of bank.x) box(x+span/2,0,1,span+pitch+2.2,28,2,metal);
   }
-  for (const [i,{x,y,n}] of sockets.entries()) {
+  for (const [i,{x,y,n,printed}] of sockets.entries()) {
     const first=i%2===0;
     switch (kind) {
       case 'RJ45':
       case 'optic':
-        cage(x,y,width,labels?.[i],kind);
+        cage(x,y,width,printed,kind);
         break;
       case 'stack': {
         const below=bank.numbering==='below';
@@ -171,18 +172,30 @@ function trafficScreen(ctx,text,{x,y,width,height,title}) {
   for (let i=1;i<=4;i++) text((5-i)*20+'Mbps',left+5,-top-height*i/5-1.5,2,false,'#c8cdd6');
 }
 
+// Reuse the same sockets on front panels and recessed rear I/O cards.
+// Only depth reverses here. X is always in chassis coordinates.
+export function drawPortBanks(b,device,lenses=[]) {
+  const {geometry:g}=device;
+  const markings=[];
+  const rear=rearPanelZ(device);
+  const panel=g.rearPorts?{
+    box:(x,y,z,...args)=>b.box(x,y,rear-z,...args),
+    disk:(x,y,z,...args)=>b.disk(x,y,rear-z,...args)
+  }:b;
+  for (const row of networkLayout(g)) portBank(panel,row,markings,lenses);
+  if (!g.rearPorts) return markings;
+  if (markings.length) labels(b.group,rear-4.2,true,g.ink??'#15181a',text=>{
+    for (const [label,x,y,...args] of markings) text(label,-x,y,...args);
+  },device.height);
+  return [];
+}
+
 // Assemble the port banks, indicators and printed faceplate.
 function front(b,device) {
   const {box,disk,group}=b;
   const {ink,usb,indicators,ledColumn,reset,rules}=device.geometry;
-  const markings=[];
-  // Recorders have rear network cages and a bank of removable disks up front.
-  const panel=device.geometry.rearPorts?{
-    box:(x,y,z,...args)=>box(x,y,-device.depth-z,...args),
-    disk:(x,y,z,...args)=>disk(x,y,-device.depth-z,...args)
-  }:b;
   const lenses=indicatorLayout(device.geometry);
-  for (const row of networkLayout(device.geometry)) portBank(panel,row,markings,lenses);
+  const markings=drawPortBanks(b,device,lenses);
   for (const {x,width} of device.geometry.driveBays??[]) {
     box(x,0,1,width,35,2,black);
     box(x,0,2,width-2,33,2,0xb4bac2);
