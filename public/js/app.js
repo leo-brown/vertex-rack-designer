@@ -13,6 +13,7 @@ import {setupTrayView} from './editor/tray-view.js';
 import {setupLabels} from './editor/labels.js';
 import {devices,deviceFor,defaultDevice,variantsFor,bayModel} from './core/catalog.js';
 import {displayName,rackDetails,removeDevice,setBatteryLead,growRack,setSecondPsu,newRack,limits,setModule,validate,insert,move,readLayout} from './core/rack.js';
+import {clipPositions,shiftClips} from './core/rail-clips.js';
 import {batteryPair,address,mount,itemAt,sideOf,orientationOf,railOrientation,facing,span,clearance,isComms,isBay,commsWidth,postDepth,freeUnit,fittedDepth,innerOffset} from './core/mounting.js';
 import {groupCatalogue,showContents,showCassettes,showDevice,showPower} from './editor/rack-panel.js';
 import {graphics} from './render/graphics.js';
@@ -642,6 +643,9 @@ function start(storage,initial) {
       $('grow').hidden = creating || inputs.units.valueAsNumber<=values.units;
     };
     const fixed=isBay(values);
+    $('clip-fields').hidden=fixed;
+    inputs.clipsLeft.value=values.rearClips?.left?.join(', ')??'';
+    inputs.clipsRight.value=values.rearClips?.right?.join(', ')??'';
     $('configure').querySelector('.styles').hidden=fixed;
     for (const field of Object.keys(limits)) inputs[field].readOnly=fixed;
     inputs.rackStyle.value = values.style;
@@ -678,8 +682,12 @@ function start(storage,initial) {
     }
     try {
       let location=selected;
+      const clips=clipPositions(form.clipsLeft.value,form.clipsRight.value);
+      if (clips) next.rearClips=clips;
+      else delete next.rearClips;
       if (!creating && next.units>rack().units) {
         const at=$('insert-at').valueAsNumber;
+        if (clips) next.rearClips=shiftClips(clips,at,next.units-rack().units);
         next.items=growRack(rack(),next.units,at,$('insert-fill').selectedIndex===1).items;
         if (selected?.u>=at) location=address(selected.u+next.units-rack().units,selected.side);
       }

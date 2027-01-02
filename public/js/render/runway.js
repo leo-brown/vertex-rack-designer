@@ -1,6 +1,6 @@
 import * as T from '../../vendor/three.module.js';
 import {builder} from './parts.js';
-import {profile as spec,straights,radius,outletRadius,supportPositions} from '../core/runway.js';
+import {profile as spec,spoutDimensions,straights,radius,outletRadius,supportPositions} from '../core/runway.js';
 
 const {wall,height,channel,lip,joint,bracket,steel}=spec;
 const steps=20;
@@ -85,7 +85,7 @@ function exits(skin,at,part,drops,half) {
     const mouth=quarter((sin,cos)=>(a,y)=>at(v+a,half+(rad+y)*sin,height+wall-rad+(rad+y)*cos));
     // The hood rolls back down into the tray. Flare the open end slightly
     // and keep the lower tongue below the fibres as they fan out.
-    const reach=Math.min(86,half*.72),fall=high*.66;
+    const {reach,fall}=spoutDimensions(half);
     const spout=Array.from({length:steps},(_,i)=>{
       const t=1-i/steps,s=t*t*(3-2*t);
       return (a,y)=>at(v+a*(1+.09*s),half-reach*t,

@@ -1,7 +1,8 @@
 import {portKey} from './cables.js';
+import {clipLane,smoothRun,rearTail} from './rail-clips.js';
 import {devices} from './catalog.js';
 import {brushWidth,chassis,span,itemAt,centreY,mountZ,facing,sideOf,pitch} from './mounting.js';
-import {curve,distance,offset} from './cable-path.js';
+import {curve,distance,offset,pathLength} from './cable-path.js';
 
 // A rear feed-through or optical cage can reach a neighbouring front
 // panel through a shared perforated manager. Respect manual runway drops.
@@ -56,10 +57,36 @@ export function managementBrush(a,b) {
 
 // A rear coupler already faces the back of the rack. Cross behind the
 // equipment at coupler height, descend and enter the brush from behind.
-export function rearToBrush({source,peer,loop,via},track) {
+export function rearToBrush({source,peer,loop,via},track,spec) {
   const {frame}=peer;
   const start=frame.local(source.boot),[x,y,z]=loop.at(-1);
   const [sx,sy,sz]=start;
+  if (frame.rack.rearClips && sy>y && frame.normal.every((v,i)=>v===source.frame.normal[i])) {
+    const local=frame===source.frame;
+    const near=local?(frame.rack.rearClips.left?-1:1):Math.sign(sx);
+    // Cross between adjacent racks below any chassis protruding above
+    // the brush. Stay outside the rear rails until the final turn in.
+    const above=frame.rack.items.filter(i=>i.u>peer.item.u && (i.u+span(i.type)-1)*pitch>=sy &&
+      chassis(frame.rack,i).min<-frame.rack.depth/2);
+    const cross=Math.min(sy,...above.map(i=>(i.u-1)*pitch-25));
+    const guide=clipLane(frame,near,cross,y,'copper',spec.diameter);
+    if (guide) {
+      const dx=guide.x;
+      const back=guide.z;
+      const across=back-50-guide.slot*9;
+      // A local coupler can sweep straight towards the rail. On a
+      // cross-rack lead, clear the rear post before turning sideways.
+      const path=local
+        ? curve(start,[sx,sy,back],[dx,sy,back],[dx,sy-40,back])
+        : smoothRun([start,[sx,sy,across],[sx,cross,across],[dx,cross,across],
+            [dx,cross,back],[dx,cross-35,back]],26);
+      path.push(...curve([dx,y+38,back],[dx,y,back],[x,y,back],[x,y,z]),
+        ...loop.slice(0,-1).reverse());
+      if (pathLength(path)+source.bootLength+peer.bootLength<=spec.length)
+        return {points:path.map(frame.world),via:via+' · rear clips · '+guide.rail,passthrough:true};
+      frame.clipLanes.pop();
+    }
+  }
   // Only clear chassis along this drop. The much deeper batteries at
   // the foot of a rack can otherwise push an upper lead through the wall.
   const low=Math.min(y,sy)+frame.base,high=Math.max(y,sy)+frame.base;
@@ -95,7 +122,7 @@ export function rearToBrush({source,peer,loop,via},track) {
 
 // Use the same centre spacing as the oval cutouts in the manager backplate.
 // Approach the nearest cutout from behind the rack, clear of the chassis.
-export function rearPatch(rear,peer,m,track) {
+export function rearPatch(rear,peer,m,track,spec) {
   const {frame}=peer;
   const start=frame.local(rear.boot),end=frame.local(peer.boot);
   const side=Math.sign(m.x),back=m.z-m.depth/2,edge=m.x-side*m.width/2;
@@ -121,8 +148,20 @@ export function rearPatch(rear,peer,m,track) {
   const bend=Math.min(45,Math.abs(start[1]-hole[1])/2);
   // Keep the horizontal run above (or below) the adjacent equipment.
   const turn=[x,start[1]-sign*bend,depth];
-  const approach=curve(start,[start[0],start[1],depth],[x,start[1],depth],turn);
-  const entry=curve(turn,[x,turn[1]-sign*bend,depth],[x,hole[1],depth],hole);
+  let approach;
+  if (spec.type==='fibre' && rear.frame.rack.rearClips) {
+    const local=rear.frame.local(rear.boot),target=rear.frame.local(frame.world(hole));
+    const guide=clipLane(rear.frame,Math.sign(target[0]),local[1],target[1],'fibre',
+      spec.diameter*(spec.mode==='duplex'?2:1));
+    if (guide) {
+      const path=smoothRun([...rearTail(local,guide,guide.slot*7),[guide.x,target[1],guide.z],
+        [target[0],target[1],guide.z],target]);
+      approach=path.map(p=>frame.local(rear.frame.world(p)));
+      track.clipped=guide.rail;
+    }
+  }
+  approach??=curve(start,[start[0],start[1],depth],[x,start[1],depth],turn)
+    .concat(curve(turn,[x,turn[1]-sign*bend,depth],[x,hole[1],depth],hole).slice(1));
   // Leave through the side finger gap in front of the mounting post.
   const lane=Math.min(m.z+m.depth/2-42,Math.max(m.z+32,end[2]-8));
   const exit=[edge,gap,lane];
@@ -136,7 +175,7 @@ export function rearPatch(rear,peer,m,track) {
       p[2]+=30*bow;
     });
   }
-  return approach.concat(entry.slice(1),inside.slice(1),lead.slice(1)).map(frame.world);
+  return approach.concat(inside.slice(1),lead.slice(1)).map(frame.world);
 }
 
 // Look for a clear horizontal passage between neighbouring four-post racks.

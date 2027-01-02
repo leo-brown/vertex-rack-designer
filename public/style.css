@@ -193,6 +193,10 @@ dialog label { display:grid; gap:5px; margin-top:16px; font-size:13px }
 #room-colours span:hover { border-color:#97b5de }
 #room-colours input { cursor:pointer; padding:0; width:40px; height:28px; border:0; background:none }
 #room-colours code { font:12px ui-monospace,monospace; text-transform:uppercase }
+#clip-fields { margin-top:16px; padding:0; min-width:0; border:0 }
+#clip-fields legend { font-size:13px; font-weight:600; padding:0 }
+#clip-fields label { margin-top:8px }
+#clip-fields input { min-width:0; width:100% }
 .styles { padding:0; margin:16px 0 0; border:0; font-size:13px }
 .styles legend { padding:0 }
 .styles label { position:relative; justify-items:center; margin-top:5px; padding:10px 3px;

@@ -528,3 +528,17 @@ test('adjacent rear optics share a manager unless a runway drop was requested',(
   room.places.pop();
   assert.ok(roomRoutes(room,racks)[0].points.some(([,y])=>y===2300));
 });
+
+test('overlapping fibre runs keep separate tracks through both runway bends',()=>{
+  const {room,racks,cable}=sample();
+  room.places=[{id:'alpha',x:0,z:1000,turn:1},{id:'beta',x:4200,z:1000,turn:3}];
+  room.runway.crossDrops=[];
+  room.runway.sideDrops=[1200];
+  room.cables.push({...cable,ends:cable.ends.map(e=>({...e,port:1}))});
+  const links=roomRoutes(room,racks);
+  const tracks=links.map(l=>l.points.filter(([x,y,z])=>y>2300 && z<950));
+  assert.ok(tracks.every(points=>points.length>180));
+  for (const point of tracks[0]) assert.ok(tracks[1].every(other=>distance(point,other)>=7));
+  for (const c of room.cables) c.ends.reverse();
+  assert.deepEqual(roomRoutes(room,racks).map(l=>l.used),links.map(l=>l.used));
+});

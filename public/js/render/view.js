@@ -1,3 +1,4 @@
+import {rearClips,disposeClips} from './rail-clips.js';
 import {layerFade} from './layer-fade.js';
 import {showCableTags} from './cable-tags.js';
 import {labelDefaults} from '../core/label-settings.js';
@@ -159,7 +160,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
   const marker = new THREE.Mesh(new THREE.RingGeometry(21,22,64),
     new THREE.MeshBasicMaterial({color:0x1475ff,side:THREE.DoubleSide}));
   scene.add(marker);
-  let rack, structure, objects = [], cameraMode = 'iso', selected, selectedSocket;
+  let rack, structure, clips, objects = [], cameraMode = 'iso', selected, selectedSocket;
   let marked=false, showGrid = true, appearance = 'colour';
   // Device inspection is a camera mode. Hiding the rack frame must never
   // switch modes, suppress cable picking or reset the current orbit.
@@ -174,7 +175,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
   // Apply the chosen surface treatment to the active scene.
   function style(mode) {
     appearance = mode;
-    for (const object of [structure,...objects]) {
+    for (const object of [structure,clips,...objects].filter(Boolean)) {
       for (const mesh of object.children) {
         if (mesh.name==='Device LEDs') {
           mesh.visible=mode==='colour';
@@ -231,6 +232,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
         for (const object of objects) object.visible=layers.devices;
         active.visible=layers.devices && !!selected;
       }
+      if (clips) clips.visible=layers.managers && !detail;
       band.visible=marked && layers.racks && !detail;
       marker.visible=!!selected && selectedSocket!=null && !selected.batteryLead && (detail || layers.devices);
       showCableTags(cables,layers.tags!==false);
@@ -243,7 +245,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
   });
   const indicators=monitorIndicators(render,traffic);
   const fade=layerFade(renderer,render,()=>[
-    structure,...objects,active,band,marker,...leads,cables,...(cables?.children??[])
+    structure,clips,...objects,active,band,marker,...leads,cables,...(cables?.children??[])
   ]);
   const drawLit=contactShadows(renderer,render);
   viewLighting(scene,'rack',render,dark=>{
@@ -372,6 +374,12 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
         scene.remove(structure);
         disposeFrame(structure);
       }
+      if (clips) {
+        scene.remove(clips);
+        disposeClips(clips);
+      }
+      clips=rack.rearClips && rearClips(rack);
+      if (clips) scene.add(clips);
       structure = frame(rack,outerSide);
       shownSide=outerSide;
       grid.position.y = -baseHeight(rack)-1;
@@ -420,7 +428,7 @@ export function createView(canvas,select,inspectCable,selectUnit,linker,openTray
 
   // Selecting a device or socket moves the markers on the existing scene.
   function update(next,item,socket,force=false) {
-    const changed = !rack || shownSide!==outerSide || ['style','units','width','depth','rearFoot','inset','innerOffset','endPlates'].some(k=>rack[k]!==next[k]);
+    const changed = !rack || shownSide!==outerSide || ['style','units','width','depth','rearFoot','inset','innerOffset','endPlates','rearClips'].some(k=>rack[k]!==next[k]);
     if (changed || rack!==next || !ready || force) rebuild(next,changed);
     selected = item;
     selectedSocket = socket;

@@ -5,7 +5,7 @@ import {deviceFor,frameById,managerFor} from './catalog.js';
 import {postOffset} from './mounting.js';
 import {traceCouplers,sharedRearPatch,managementBrush,rearToBrush,rearPatch,brushPassage,throughBrushes} from './copper-routes.js';
 import {pitch,baseHeight,frameHeight,displayName} from './rack.js';
-import {outletRadius,profile,radius} from './runway.js';
+import {outletRadius,profile,radius,runwayTracks,spoutDimensions} from './runway.js';
 import {aroundSide,climb,curve,distance,offset,overheadHeight,pathLength,supportPoint} from './cable-path.js';
 import {powerRoute,tracePower,assignFloorFeeds} from './power-routes.js';
 
@@ -56,11 +56,11 @@ function runwayPath(r) {
   const x0=r.left+R,x1=r.right-R,z0=r.back+R;
   const across=x1-x0, y=r.base+profile.height*.48;
   // Evaluate the channel centre at a distance measured from the left crossbar tangent.
-  function point(s) {
-    if (s>=0 && s<=across) return [x0+s,y,r.back];
+  function point(s,{side=0,lift=0}={}) {
+    if (s>=0 && s<=across) return [x0+s,y+lift,r.back+side];
     const left=s<0, v=left?-s:s-across;
     const angle=Math.min(v/R,Math.PI/2);
-    return [(left?x0:x1)+(left?-1:1)*R*Math.sin(angle),y,z0-R*Math.cos(angle)+Math.max(0,v-arc)];
+    return [(left?x0:x1)+(left?-1:1)*(R-side)*Math.sin(angle),y+lift,z0-(R-side)*Math.cos(angle)+Math.max(0,v-arc)];
   }
   const exits=[
     ...r.crossDrops.map(x=>({s:x-x0,normal:[0,1]})),
@@ -266,14 +266,23 @@ function rise(port,mouth,normal,bend) {
 }
 
 // Ease the rise out of the plug, then follow the hollow waterfall over the rim.
-function feeder(port,exit,path,dir) {
-  const {normal,rim,mouth,s}=exit;
-  const bend=fibre.bend, k=.552285*path.reach;
-  const join=path.point(s+dir*bend);
+function feeder(port,exit,path,dir,lane) {
+  const {normal,s}=exit;
+  const {width=0,lift=0}=lane??{};
+  const tangent=[normal[1],-normal[0]];
+  const rim=offset(exit.rim,tangent,dir*width,lift);
+  const mouth=offset(offset(exit.mouth,tangent,dir*width),normal,lift);
+  const bend=fibre.bend, k=.552285*(path.reach+lift);
+  const join=path.point(s+dir*bend,lane);
+  const {reach,fall}=spoutDimensions(path.half);
+  const lip=offset(rim,normal,-reach,-fall*1.1-lift*.3);
+  const ahead=offset(lip,normal,-21,-17);
+  const along=offset(join,tangent,-dir*Math.max(12,(bend-width)*.55));
   return [
     ...rise(port,mouth,normal,bend),
     ...curve(mouth,offset(mouth,normal,0,k),offset(rim,normal,k),rim,12).slice(1),
-    ...curve(rim,offset(rim,normal,-path.half*.65),path.point(s),join,12).slice(1)
+    ...curve(rim,offset(rim,normal,-reach*.4),offset(lip,normal,reach*.25,18),lip,10).slice(1),
+    ...curve(lip,ahead,along,join,12).slice(1)
   ];
 }
 
@@ -296,49 +305,52 @@ function nearby(port,exits) {
   return {local,alternate:ranked[1]?.exit};
 }
 
+const runwayFull=Symbol('runway full');
+
 // The paired ODF waterfall is a break in the cross-run. Enter it from
 // the same arm as the rack drop and follow its actual quarter-circle.
-function odfRun(runway,path,tray,rack) {
+function odfRun(runway,path,tray,rack,budget) {
   const {centre,base,back}=runway;
   const drops=nearby(rack,path.exits).local;
   const station=centre-runway.left-radius(runway);
-  const r=profile.waterfall+profile.height*.48;
+  function build(exit,sign,start,stop,lane) {
+    const r=profile.waterfall+profile.height*.48+(lane?.lift??0);
+    const elbow=Array.from({length:17},(_,i)=>{
+      const angle=i*Math.PI/32;
+      return [centre+sign*(outletRadius-r*Math.cos(angle)),
+        base-profile.waterfall+r*Math.sin(angle),back+(lane?.side??0)];
+    });
+    const points=guidedRise(tray,elbow[0]).concat(elbow.slice(1));
+    const steps=Math.ceil(Math.abs(stop-start)/20);
+    for (let i=1;i<steps;i++) points.push(path.point(start+(stop-start)*i/steps,lane));
+    return points.concat(feeder(rack,exit,path,-sign,lane).reverse());
+  }
   let best;
   for (const exit of drops) {
     const sign=Math.sign(exit.s-station);
     const start=station+sign*outletRadius;
     const stop=exit.s-sign*fibre.bend;
     if (sign*(stop-start)<0) continue;
-    const track=tray.guide.track*6;
-    const elbow=Array.from({length:17},(_,i)=>{
-      const angle=i*Math.PI/32;
-      return [centre+sign*(outletRadius-r*Math.cos(angle)),
-        base-profile.waterfall+r*Math.sin(angle),back+track];
-    });
-    const points=guidedRise(tray,elbow[0]).concat(elbow.slice(1));
-    const steps=Math.ceil(Math.abs(stop-start)/20);
-    for (let i=1;i<steps;i++) {
-      const point=path.point(start+(stop-start)*i/steps);
-      point[2]+=track*Math.max(0,1-i*20/160);
-      points.push(point);
-    }
-    points.push(...feeder(rack,exit,path,-sign).reverse());
-    const length=pathLength(points);
-    if (!best || length<best.length) best={points,length};
+    const length=pathLength(build(exit,sign,start,stop));
+    if (!best || length<best.length) best={exit,sign,start,stop,length};
   }
-  return best?.points;
+  if (!best) return;
+  const {exit,sign,start,stop}=best;
+  const lane=tray.frame.runwayTrack?.(start,exit.s,budget-best.length);
+  return lane===null?runwayFull:build(exit,sign,start,stop,lane);
 }
 
 // Scan the ordered exits in each direction. Once a start is behind us its
 // feeder cost minus its station is constant for every subsequent destination.
 // Keep only the cheapest such start, avoiding a quadratic search through drops.
-export function shortestRunway(runway,a,b) {
+export function shortestRunway(runway,a,b,budget=Infinity) {
   const path=runwayPath(runway);
   if (path.exits.length && runway.centre!=null && (a.guide||b.guide)) {
     const tray=a.guide?a:b,rack=tray===a?b:a;
     const inlet=tray.frame.local([runway.centre,runway.base,runway.back]);
     if (Math.abs(inlet[0])<=tray.frame.width/2 && Math.abs(inlet[2])<=tray.frame.model.depth/2) {
-      const route=odfRun(runway,path,tray,rack);
+      const route=odfRun(runway,path,tray,rack,budget);
+      if (route===runwayFull) return route;
       if (route) return tray===a?route:route.reverse();
     }
   }
@@ -364,11 +376,17 @@ export function shortestRunway(runway,a,b) {
     }
   }
   if (!best) return null;
-  const {first,last,start,stop,dir}=best;
+  const {start,stop,dir}=best;
+  // Choose the exits on the neutral path first. Occupancy must not change
+  // which manager a cable uses when another cable is added or removed.
+  const lane=a.frame.runwayTrack?.(start.s,stop.s,budget-best.length);
+  if (lane===null) return runwayFull;
+  const first=lane?feeder(a,start,path,dir,lane):best.first;
+  const last=lane?feeder(b,stop,path,-dir,lane):best.last;
   const from=start.s+dir*fibre.bend,to=stop.s-dir*fibre.bend;
   const steps=Math.ceil(Math.abs(to-from)/20);
   const points=[...first];
-  for (let i=1;i<steps;i++) points.push(path.point(from+(to-from)*i/steps));
+  for (let i=1;i<steps;i++) points.push(path.point(from+(to-from)*i/steps,lane));
   return points.concat(last.reverse());
 }
 
@@ -641,7 +659,7 @@ function routePath(a,b,spec,room,legacy,track) {
   if (spec.type==='power') return powerRoute(a,b,spec,room);
   const brush=spec.type==='ethernet' && track && managementBrush(a,b);
   if (brush && brush.source.end.bank==='rear' && brush.source.sign<0) {
-    const result=rearToBrush(brush,track);
+    const result=rearToBrush(brush,track,spec);
     if (brush.source!==a) result.points.reverse();
     return result;
   }
@@ -652,7 +670,7 @@ function routePath(a,b,spec,room,legacy,track) {
     if (a.lateral || b.lateral) return {error:'Choose front or rear ports for a side manager.'};
     const via=spec.managerSide==='right'?'Right manager':'Left manager';
     if (spec.type==='ethernet' && !manager.covered && a.sign!==b.sign) {
-      const points=a.sign<0?rearPatch(a,b,manager,track):rearPatch(b,a,manager,track).reverse();
+      const points=a.sign<0?rearPatch(a,b,manager,track,spec):rearPatch(b,a,manager,track,spec).reverse();
       return {points,via:via+' · rear opening'};
     }
     return {points:managedPatch(a,b,manager,track,brush),via:brush?via+' · '+brush.via:via,passthrough:!!brush};
@@ -661,8 +679,8 @@ function routePath(a,b,spec,room,legacy,track) {
   if (track?.shared) {
     const {index,manager}=track.shared;
     const [rear,peer]=index===0?[a,b]:[b,a];
-    const points=rearPatch(rear,peer,manager,track);
-    return {points:rear===a?points:points.reverse(),via:peer.sign<0?'Between racks · rear':'Shared manager · rear opening'};
+    const points=rearPatch(rear,peer,manager,track,spec);
+    return {points:rear===a?points:points.reverse(),via:peer.sign<0?'Between racks · rear':'Shared manager · rear opening'+(track.clipped?' · rear clips · '+track.clipped:'')};
   }
   if (spec.type==='aoc' && !spec.managerSide) {
     const points=acrossManager(a,b);
@@ -691,7 +709,9 @@ function routePath(a,b,spec,room,legacy,track) {
   spec.ends.forEach(({managerSide},i)=>{
     if (managerSide) via.push((i?'B':'A')+' · '+managerSide+' manager');
   });
-  return {points:room.runway && shortestRunway(room.runway,a,b),via:via.join(' · ')};
+  const points=room.runway && shortestRunway(room.runway,a,b,spec.length-a.bootLength-b.bootLength);
+  if (points===runwayFull) return {error:'Runway or waterfall full. Choose another drop.'};
+  return {points,via:via.join(' · ')};
 }
 
 // Twinax jackets leave a common strain relief side by side. Fan out to the
@@ -926,6 +946,9 @@ function traceSplices(routes,lookup) {
 // Include both linked ODF bays using the same reference system as the editor.
 export function roomRoutes(room,racks) {
   const routes=[],lookup=new Map();
+  const runwayTrack=room.runway && runwayTracks(room.runway,Math.max(8,...(room.cables??[])
+    .filter(c=>['bundle','fibre','aoc',fibre.id].includes(c.type))
+    .map(c=>((c.diameter??2)*(c.mode==='duplex'?2:1))+1.5)));
   const linked=new Set(room.cables?.flatMap(c=>c.ends.map(end=>end.rack)));
   for (const place of room.places) {
     if (place.powerId) {
@@ -937,6 +960,7 @@ export function roomRoutes(room,racks) {
     ids.forEach((id,index)=>{
       const rack=racks.get(id),frame=transform(rack,place,index);
       frame.rackId=id;
+      frame.runwayTrack=runwayTrack;
       frame.floorPort=place.floorPort;
       frame.room=room;
       if (!place.odf) frame.channels=channels(room,place,rack,frame);

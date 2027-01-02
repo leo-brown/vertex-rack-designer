@@ -1,3 +1,4 @@
+import {rearClips,disposeClips} from './rail-clips.js';
 import {layerFade} from './layer-fade.js';
 import {showCableTags} from './cable-tags.js';
 import {labelDefaults} from '../core/label-settings.js';
@@ -336,6 +337,12 @@ export function roomView(canvas,onSelect,onOpen,inspectCable,linker) {
         g.position.set(dx,baseHeight(r),dy);
         parent.add(g);
         frames.push(f);
+        if (r.rearClips) {
+          const clips=rearClips(r);
+          managers.push(clips);
+          g.add(clips);
+          cleanup.push(()=>disposeClips(clips));
+        }
         if (linker && r.items.some(item=>item.cassettes?.some(Boolean))) {
           g.updateWorldMatrix(true,false);
           trayBays.push({frame:g,rack:r,id,index:i});

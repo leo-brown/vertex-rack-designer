@@ -337,9 +337,13 @@ test('both tray feeds use the paired waterfall, rack front and manager backplate
   disposeCables(mesh);
   const local=rackRoutes('b',racks,[room]);
   assert.ok(local[0].points.some(([x,,z])=>x===lower.x && z===lower.z));
+  const mouths=links.map(l=>l.points.find(([x,y,z])=>Math.abs(x-3050)<50 && y===2350 && z>750));
+  assert.ok(mouths.every(Boolean));
+  assert.ok(Math.abs(mouths[0][0]-mouths[1][0])>=7);
+  const tracks=links.map(l=>l.points.find(([x])=>x>2300 && x<2350));
+  assert.ok(Math.abs(tracks[0][2]-tracks[1][2])>=7);
   for (const {points,ports} of links) {
     assert.ok(points.some(([x,y])=>x>1900 && x<2000 && y===2295));
-    assert.ok(points.some(([x,y,z])=>x===3050 && y===2350 && z>750));
     assert.ok(points.some(([x,,z])=>x>2900 && x<3100 && z===525));
     assert.equal(ports[1].normal[1],-1);
   }

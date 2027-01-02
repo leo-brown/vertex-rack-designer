@@ -100,3 +100,40 @@ export function checkRunway(room,boxes) {
   checkDrops(sideDrops,runs.filter(s=>s.z===null));
   checkClearance(r,boxes,half,below);
 }
+
+// Keep the path inside the flared tongue as its roof drops towards the tray.
+export const spoutDimensions=half=>({reach:Math.min(86,half*.72),fall:profile.dropRise*.66});
+
+// Allocate parallel tracks on overlapping intervals of the unrolled U.
+// At a common exit the two directions mirror each other, so reserve the
+// actual hole in the waterfall as well as the space in the channel.
+export function runwayTracks(runway,spacing) {
+  const lanes=[],mouths=new Set();
+  const clear=profile.dropWidth-2*profile.wall-8;
+  const columns=Math.max(1,2*Math.floor((clear-spacing)/(2*spacing))+1);
+  const spread=Math.min(1.6,(runway.width-2*profile.wall-12)/clear);
+  const pitch=Math.max(9,spacing);
+  const centred=i=>Math.ceil(i/2)*(i%2?1:-1);
+  const rows=1+2*Math.max(0,Math.floor((profile.dropRise/2-profile.wall-spacing/2)/pitch));
+  const slots=Array.from({length:rows*columns},(_,i)=>({
+    i,lift:centred(Math.floor(i/columns))*pitch,width:centred(i%columns)*spacing
+  }));
+  // Where slack is tight prefer the shorter inside radius and lower drops.
+  const shortest=slots.slice(1).sort((a,b)=>(b.width-a.width)*2+a.lift-b.lift);
+  // Keep an unoccupied centre line as the default for a single cable.
+  shortest.unshift(slots[0]);
+  return (a,b,spare)=>{
+    const from=Math.min(a,b),to=Math.max(a,b);
+    for (const {i,lift,width} of spare<220?shortest:slots) {
+      const entry=[from,width,lift].join('/'),exit=[to,-width,lift].join('/');
+      if (mouths.has(entry) || mouths.has(exit)) continue;
+      const spans=lanes[i]??=[];
+      if (spans.some(([x,y])=>from<=y && to>=x)) continue;
+      spans.push([from,to]);
+      mouths.add(entry);
+      mouths.add(exit);
+      return {side:width*spread,lift,width};
+    }
+    return null;
+  };
+}

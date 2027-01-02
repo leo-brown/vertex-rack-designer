@@ -1,3 +1,4 @@
+import {checkClips,shiftClips} from './rail-clips.js';
 import {networkLayout,opticalBanks} from './ports.js';
 import {validTrayLabels} from './cassettes.js';
 import {readCables} from './cables.js';
@@ -101,7 +102,9 @@ export function growRack(rack,units,at,fill) {
     return item.u<at ? item : {...item,u:item.u+extra};
   });
   if (fill) for (let i=0;i<extra;i++) items.push({type:frameSpec.filler,u:at+i});
-  return disconnectSeparated({...rack,units,items});
+  const next={...rack,units,items};
+  if (rack.rearClips) next.rearClips=shiftClips(rack.rearClips,at,extra);
+  return disconnectSeparated(next);
 }
 
 // Sum occupied units across all mounts or one chosen rail pair.
@@ -152,6 +155,7 @@ export function validate(rack) {
     ids.add(item.deviceId);
   }
   if (rack.cables!==undefined) readCables(rack.cables);
+  checkClips(rack);
   validateMounts(rack);
   return rack;
 }
@@ -271,6 +275,7 @@ export function readLayout(data) {
   if (rack.cables!==undefined) layout.cables=readCables(rack.cables);
   if (rack.endPlates) layout.endPlates=true;
   if (rack.openRear) layout.openRear=true;
+  if (rack.rearClips) layout.rearClips=structuredClone(rack.rearClips);
   if (rack.rearFoot!==undefined) layout.rearFoot=rack.rearFoot;
   if (rack.innerOffset!==undefined) layout.innerOffset=rack.innerOffset;
   return layout;

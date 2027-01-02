@@ -1,3 +1,4 @@
+import {clipLane,smoothRun,rearTail} from './rail-clips.js';
 import {devices} from './catalog.js';
 import {chassis,pitch,span,mountZ,facing,position} from './mounting.js';
 import {aroundSide,climb,curve,distance,hangingSpan,offset,overheadHeight,pathLength,supportPoint} from './cable-path.js';
@@ -13,8 +14,33 @@ export function powerRoute(a,b,spec,room) {
   if (room && a.floorTrack && b.floorTrack)
     return {points:underfloor(a,b),via:'Underfloor'};
   if (room) return {points:overheadPower(a,b,room,budget,radius),via:'direct overhead'};
+  if (a.frame.rack.rearClips && a.end.bank==='C13' && a.sign>0 && b.sign<0) {
+    const guided=clippedPower(a,b,spec.diameter);
+    if (guided) return guided;
+  }
   const via=a.sign!==b.sign?'rack side':a.sign<0?'rear of rack':'front of rack';
   return {points:powerPatch(a,b,budget,radius+4),via};
+}
+
+// Leave a forward-facing distribution strip on the inside, cross above
+// the strip bank between the uprights and turn up outside the rear post.
+function clippedPower(source,load,diameter) {
+  const {frame}=source;
+  const feed=frame.local(source.boot),boot=frame.local(load.boot);
+  const [sx,sy,sz]=feed;
+  const top=Math.max(...frame.rack.items.filter(item=>item.side==='rear' &&
+    item.u>=source.item.u && item.u<load.item.u).map(i=>(i.u+span(i.type)-1)*pitch));
+  if (!Number.isFinite(top) || boot[1]<=top+100) return;
+  const rise=top+42;
+  const lane=clipLane(frame,Math.sign(boot[0])||1,rise,boot[1],'power',diameter);
+  if (!lane) return;
+  const {side,x,z}=lane;
+  const turn=side*195;
+  const y=rise+(Math.abs(x)-270)*.8;
+  const inner=sz+52+(Math.abs(x)-270)*.6;
+  const path=smoothRun([feed,[sx,sy,inner],[sx,y,inner],[turn,y,inner],
+    [turn,y,z],[x,y,z],...rearTail(boot,lane,(load.end.port-1)*16).reverse()]);
+  return {points:path.map(frame.world),via:'Rear clips · '+lane.rail};
 }
 
 // Floor openings belong to placements, never to rack names. Allocate
