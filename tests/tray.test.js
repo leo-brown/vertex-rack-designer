@@ -185,6 +185,21 @@ test('street cables clear the back of the runway and meet their jacket ends',()=
   assert.equal(streetIntake({...room,runway:null},ends),null);
 });
 
+test('a wider rear aisle extends the level run without a reversal at the drop',()=>{
+  const room={width:5514,height:2700,runway:{base:2300,width:240,back:690}};
+  const point=new Vector3(2250,2220,685);
+  const intake=streetIntake(room,[{point,input:{}}]);
+  const {path}=intake.cables.children[0].geometry.parameters;
+  let last=Infinity;
+  for (const p of path.getSpacedPoints(500)) {
+    assert.ok(p.y<=last+1e-6);
+    assert.ok(p.z<565 || p.y<2286);
+    last=p.y;
+  }
+  assert.ok(path.getPoint(1).distanceTo(point)<1e-6);
+  intake.dispose();
+});
+
 test('street and bundle traces fan out only at the selected cable',()=>{
   // Two services share a 24F trunk. One more shares only the incoming
   // jacket. An unrelated service has the same slot in another chassis.

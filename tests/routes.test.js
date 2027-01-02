@@ -438,3 +438,26 @@ test('a waterfall directly above a manager takes priority over a shorter diagona
   cable.ends.reverse();
   assert.equal(roomRoutes(room,racks)[0].used,link.used);
 });
+
+test('an inter-rack fibre can select a waterfall on one end and leave the other automatic',()=>{
+  const {room,racks,cable}=sample();
+  const ends=cable.ends.map(e=>({...e,termination:'LC/UPC'}));
+  Object.assign(cable,{type:'fibre',mode:'duplex',diameter:3.2,jacket:'#ffd324',ends});
+  room.places.push({manager:true,x:1400,z:600,width:200,height:2134,depth:300,turn:0});
+  room.runway.crossDrops=[950,1500,3500];
+  ends[0].managerSide='right';
+  for (const order of [ends,[...ends].reverse()]) {
+    cable.ends=order;
+    const [saved]=readCables([cable],id=>id);
+    assert.deepEqual(saved.ends,order);
+    const [link]=roomRoutes(room,racks);
+    assert.ifError(link.error);
+    assert.ok(link.points.some(([x,y])=>x===1500 && y===2300));
+    assert.match(link.via,/right manager/);
+    assert.equal(link.ports.find(p=>p.end.rack==='beta').managerSide,undefined);
+  }
+  ends[0].managerSide='left';
+  assert.match(roomRoutes(room,racks)[0].error,/No left manager/);
+  ends[0].managerSide='bad';
+  assert.throws(()=>readCables([cable],id=>id),/manager/);
+});

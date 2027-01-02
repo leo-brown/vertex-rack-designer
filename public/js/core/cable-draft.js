@@ -111,14 +111,17 @@ export function cableDraft({room,id,racks,rooms=[],placementRoom},original,picks
 
   // Use rack-local addresses for a lead inside one placement. Cross-rack
   // connections retain qualified endpoints and are owned by the room.
-  function preview(chosen,properties,terminations) {
+  function preview(chosen,properties,terminations,managers=[]) {
     const local=allowLocal(properties.type) && chosen[0].rackId===chosen[1].rackId;
     const rackId=local?chosen[0].rackId:id;
     const layout=local?racks.get(rackId):owner;
     const ends=chosen.map((port,i)=>{
       const end={...port.end};
       if (local) delete end.rack;
-      if (properties.type==='fibre') end.termination=terminations[i];
+      if (properties.type==='fibre') {
+        end.termination=terminations[i];
+        if (!rackId && managers[i]) end.managerSide=managers[i];
+      }
       return end;
     });
     const cable={...properties,ends};

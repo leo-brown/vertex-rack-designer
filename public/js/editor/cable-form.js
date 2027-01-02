@@ -75,6 +75,22 @@ export function editCable(context,original,estimate,picks) {
   powerRoute.value=initial?.powerRoute??'';
   const manager=$('cable-manager');
   manager.value=initial?.managerSide??'';
+  // Keep the local patch picker separate. An overhead fibre can use a
+  // different side at each rack, or leave either drop on Automatic.
+  const drops=['a','b'].map((key,i)=>{
+    const id='fibre-manager-'+key;
+    let select=$(id);
+    if (!select) {
+      select=manager.cloneNode(true);
+      select.id=id;
+      select.options[0].text='Automatic';
+      const label=document.createElement('label');
+      label.append('Routing (facing the rack)',select);
+      $('end-'+key).closest('fieldset').append(label);
+    }
+    select.value=initial?.ends[i]?.managerSide??'';
+    return select;
+  });
   const diameter=$('cable-diameter');
   const fields=['a','b'].map(k=>({device:$('device-'+k),port:$('cable-'+k),end:$('end-'+k)}));
   $('cable-heading').textContent=original?'Edit cable':'Add cable';
@@ -174,7 +190,8 @@ export function editCable(context,original,estimate,picks) {
     if (!manager.parentElement.hidden && manager.value) cable.managerSide=manager.value;
     if (cable.type==='fibre') cable.mode=mode.value;
     if (cable.type==='aoc' && tabs.value==='no') cable.pullTabs=false;
-    return draft.preview(chosen,cable,fields.map(f=>f.end.value));
+    return draft.preview(chosen,cable,fields.map(f=>f.end.value),
+      drops.map(d=>d.parentElement.hidden?'':d.value));
   }
 
   // Validate against the same routes that will be drawn after saving.
@@ -189,6 +206,8 @@ export function editCable(context,original,estimate,picks) {
     powerRoute.querySelector('[value="underfloor"]').disabled=powerLeads[lead.value].outlet!=='C19';
     if (powerRoute.selectedOptions[0]?.disabled) powerRoute.value='';
     const patch=['fibre','ethernet','aoc','dac10'].includes(type.value) && (!room || (a && b && a.rackId===b.rackId));
+    for (const drop of drops)
+      drop.parentElement.hidden=!(room && a && b && !patch && type.value==='fibre');
     manager.parentElement.hidden=!patch && !['aoc','bundle'].includes(type.value);
     manager.options[0].text=patch?'Direct':'Automatic';
     if (manager.parentElement.hidden) manager.value='';

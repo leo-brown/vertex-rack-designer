@@ -85,10 +85,11 @@ function assignGuides(cables,lookup) {
       // OLT uplinks leave beside the SFP cages. Prefer the right-hand
       // open manager on this end only, leaving the switch drop automatic.
       if (cable.type==='fibre') {
-        if (end.bank!=='SFP+' || !port?.item || port.sign<0 ||
-            !deviceFor(port.item).geometry.ports?.some(bank=>bank.interface==='PON') ||
-            !frame.channels?.some(m=>m.x>0 && !m.covered)) continue;
-        port.managerSide='right';
+        if (!port?.item || port.sign<0) continue;
+        const uplink=end.bank==='SFP+' && deviceFor(port.item).geometry.ports?.some(bank=>bank.interface==='PON');
+        if (end.managerSide) port.managerSide=end.managerSide;
+        else if (uplink && frame.channels?.some(m=>m.x>0 && !m.covered)) port.managerSide='right';
+        else continue;
       }
       const side=port?.managerSide ?? cable.managerSide;
       if (side && port && (cable.type!=='bundle' || port.role==='modular')) {
@@ -674,11 +675,22 @@ function routePath(a,b,spec,room,legacy,track) {
         return {error:'Choose front ports with a '+spec.managerSide+' manager at both ends or use Automatic.'};
     }
   }
+  if (spec.type==='fibre') {
+    for (const [i,port] of [a,b].entries()) {
+      const side=spec.ends[i].managerSide;
+      if (side && (port.sign<0 || !availableChannels(port).length))
+        return {error:'No '+side+' manager for end '+(i?'B':'A')+'. Choose Automatic or another side.'};
+    }
+  }
   if (spec.type==='fibre' && track)
     return {points:spoolPatch(a,b,track),via:'ODF spools'};
   if (spec.type==='ethernet' || (!room.runway && !legacy))
     return {points:overhead(a,b,room),via:'direct overhead'};
-  return {points:room.runway && shortestRunway(room.runway,a,b),via:'overhead runway'};
+  const via=['overhead runway'];
+  spec.ends.forEach(({managerSide},i)=>{
+    if (managerSide) via.push((i?'B':'A')+' · '+managerSide+' manager');
+  });
+  return {points:room.runway && shortestRunway(room.runway,a,b),via:via.join(' · ')};
 }
 
 // Twinax jackets leave a common strain relief side by side. Fan out to the

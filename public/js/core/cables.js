@@ -173,6 +173,12 @@ export function readCables(input,resolve) {
           !Number.isSafeInteger(e.port) || e.port<1 || (resolve?typeof e.rack!=='string':e.rack!==undefined))
         throw Error('Invalid cable endpoint.');
       const end={device:e.device,port:e.port};
+      // Across racks each drop can have a different aisle-relative side.
+      if (e.managerSide!==undefined) {
+        if (!resolve || c.type!=='fibre' || !['left','right'].includes(e.managerSide))
+          throw Error('Choose a left or right manager for an inter-rack fibre end.');
+        end.managerSide=e.managerSide;
+      }
       const bank=e.bank===undefined?'QSFP28':e.bank;
       const banks=Object.hasOwn(assemblyBanks,c.type)?assemblyBanks[c.type][index]:c.type==='power'?powerBanks:c.type==='bundle'?['trunk']:optical?opticalBanks:ethernetBanks;
       if (!banks.includes(bank) || (c.type==='ethernet' && e.termination!==undefined) || (legacy && e.bank!==undefined))

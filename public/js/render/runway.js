@@ -263,10 +263,14 @@ export function streetIntake(room,entries) {
     const bend=(a,b,p)=>{path.add(new T.CubicBezierCurve3(last,a,b,p));last=p;};
     line(pt(x-62,y,z));
     bend(pt(x-28,y,z),pt(x,y,z+28),pt(x,y,z+62));
-    line(pt(x,y,front+6));
-    const r=drop-front-6;
-    bend(pt(x,y,front+6+r*.552),pt(x,y-r*.448,drop),pt(x,y-r,drop));
-    line(pt(x,run.base+22,drop));
+    // A deeper rear aisle adds level travel, not a larger bend than the
+    // available fall. Keep a straight descent into the final ODF turn.
+    const entryY=run.base+22;
+    const r=Math.min(drop-front-6,y-entryY-20);
+    const start=drop-r;
+    line(pt(x,y,start));
+    bend(pt(x,y,start+r*.552),pt(x,y-r*.448,drop),pt(x,y-r,drop));
+    line(pt(x,entryY,drop));
     bend(pt(x,run.base-44,drop),pt(x-4,end.y+26,end.z-64),end);
     const mesh=new T.Mesh(new T.TubeGeometry(path,Math.ceil(x/14)+64,6.6,12,false),jacket);
     mesh.userData.input=input;
