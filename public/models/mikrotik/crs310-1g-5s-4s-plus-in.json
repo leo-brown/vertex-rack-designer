@@ -1,0 +1,31 @@
+{
+  "brand": "MikroTik",
+  "model": "CRS310-1G-5S-4S+IN",
+  "name": "CRS310-1G-5S-4S+IN",
+  "type": "1 × Gigabit Ethernet · 5 × SFP · 4 × SFP+",
+  "width": 200,
+  "depth": 166,
+  "height": 44,
+  "units": 1,
+  "sockets": [-79],
+  "socketY": 0,
+  "inlet": "DC jack",
+  "source": "https://mikrotik.com/product/crs310_1g_5s_4s_in",
+  "geometry": {
+    "kind": "network",
+    "nameplate": {"left": -33, "right": 33, "y": 12, "fraction": 0.8},
+    "portLenses": "arrows",
+    "powerLight": [91, -7],
+    "body": "#ececed",
+    "face": "#e2e4e7",
+    "ink": "#262931",
+    "cover": "plain",
+    "ports": [
+      {"kind": "RJ45", "interface": "RJ45", "x": [-83], "y": -7, "width": 12.2, "labels": ["ETH1"], "labelY": 11},
+      {"kind": "optic", "interface": "SFP", "x": [-62,-46,-30,-14,2], "y": -7, "width": 14, "labels": ["1","2","3","4","5"], "labelY": 11},
+      {"kind": "optic", "interface": "SFP+", "x": [26,42,58,74], "y": -7, "width": 14, "labels": ["1","2","3","4"], "labelY": 11}
+    ],
+    "labels": [["$brand",-67,12,6,true],["$model",65,12,3.8,true]],
+    "rear": {"supply":"barrel","vents":[],"slotBanks":[-45,0,45]}
+  }
+}

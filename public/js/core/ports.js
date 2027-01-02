@@ -203,7 +203,8 @@ export function connectionPorts(rack,id) {
       if (options.loose) options.loose=at(...options.loose);
       const sign=face*(options.rear?-1:options.lateral??1);
       const type=powerBanks.includes(bank)?'power':bank==='trunk'?'bundle':copperBanks.includes(bank)?'ethernet':'fibre';
-      ports.push({...options,type,end,item,sign,point,device,deviceName,label,
+      const handoff=g.kind==='network' && type==='fibre'?item.fibreNotes?.[bank+' '+port]:undefined;
+      ports.push({...options,type,end,item,sign,point,device,deviceName,label,handoff,
         pairX:options.pairX===undefined?undefined:face*options.pairX,
         pairZ:options.pairZ===undefined?undefined:mountZ(rack,item)+face*options.pairZ,
         title:(id===undefined?'':rack.name+' · ')+device+' · '+label});

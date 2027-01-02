@@ -78,3 +78,22 @@ test('bare fibres feed the ODF from the side and fall back to the rear on unmana
     }
   }
 });
+
+import {pendingHandoffs} from '../public/js/editor/connection-table.js';
+
+test('private optical handoffs survive import and join the right physical bank once',()=>{
+  const item={type:'crs310',label:'Building',u:12,fibreNotes:{'SFP+ 1':'Exchange',uplink:'Peer only'}};
+  const source={version:1,rack:{name:'Kitchen',style:'four-post',units:12,width:600,depth:500,inset:42,items:[item]}};
+  const rack=readLayout(source),racks=new Map([['k',rack]]);
+  const ports=connectionPorts(rack);
+  assert.equal(ports.filter(p=>p.type==='fibre').length,9);
+  assert.equal(ports.find(p=>p.end.bank==='SFP').handoff,undefined);
+  const link=ports.find(p=>p.handoff==='Exchange');
+  assert.equal(link.end.bank,'SFP+');
+  assert.equal(pendingHandoffs(racks,['k'],[]).length,2);
+  assert.deepEqual(pendingHandoffs(racks,['k'],[{ports:[link]}]).map(row=>row.note),['Peer only']);
+  for (const key of ['SFP+ 5','RJ45 1','panel','bad']) {
+    item.fibreNotes={[key]:'Bad port'};
+    assert.throws(()=>readLayout(source),/fibre notes/);
+  }
+});

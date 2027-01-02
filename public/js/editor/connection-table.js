@@ -1,6 +1,8 @@
 import {$,button,quantity} from '../ui.js';
 import {cableSpec,readCables,powerLead} from '../core/cables.js';
 import {jacketControl} from './cable-form.js';
+import {linkedIds} from '../core/room.js';
+import {devices} from '../core/catalog.js';
 import {displayName} from '../core/rack.js';
 
 // Change only the physical lead properties. Preserve untouched legacy records,
@@ -9,6 +11,29 @@ export function updateLeads(owner,changes,room) {
   const cables=owner.cables.map(c=>changes.has(c)?{...cableSpec(c),...changes.get(c)}:c);
   readCables(cables,room?key=>key:undefined);
   return {...owner,cables};
+}
+
+// Include documented fibre destinations even when the remote socket is
+// unknown or outside this room. A drawn lead absorbs its own note below.
+export function pendingHandoffs(racks,ids,links) {
+  const connected=new Map();
+  for (const {ports} of links) for (const p of ports) if (p?.handoff) {
+    if (!connected.has(p.item)) connected.set(p.item,new Set());
+    connected.get(p.item).add((p.end.bank??'QSFP28')+' '+p.end.port);
+  }
+  const result=[];
+  for (const id of new Set(ids)) {
+    const rack=racks.get(id);
+    for (const item of rack.items) {
+      if (!item.fibreNotes || devices[item.type].geometry.kind!=='network') continue;
+      for (const [key,note] of Object.entries(item.fibreNotes)) {
+        if (connected.get(item)?.has(key)) continue;
+        const address=key==='uplink'?'Port TBC':key;
+        result.push({from:[displayName(rack),item.label||devices[item.type].name,'U'+item.u,address].join(' · '),note});
+      }
+    }
+  }
+  return result;
 }
 
 // Keep the table open after committing edits through the existing cable form.
@@ -45,7 +70,7 @@ export function bindTable(context,edit,description) {
     $('table-add').onclick=()=>edit();
     const labels=$('table-labels');
     actions.push(labels);
-    labels.onclick=()=>openLabels(rows.filter(entry=>!entry.row.hidden).map(entry=>entry.link));
+    labels.onclick=()=>openLabels(rows.filter(entry=>entry.link && !entry.row.hidden).map(entry=>entry.link));
     close.onclick=()=>{
       changes.clear();
       status();
@@ -74,9 +99,9 @@ export function bindTable(context,edit,description) {
         entry.row.hidden=!!(type.value && type.value!==entry.type) || !words.every(w=>entry.text.includes(w));
         if (!entry.row.hidden) count++;
       }
-      $('table-count').textContent=count+' of '+quantity(rows.length,'cable');
+      $('table-count').textContent=count+' of '+quantity(rows.length,'connection');
       $('table-empty').hidden=count!==0;
-      labels.disabled=!count || !!changes.size;
+      labels.disabled=!!changes.size || !rows.some(entry=>entry.link && !entry.row.hidden);
     }
 
     for (const link of links) {
@@ -96,6 +121,11 @@ export function bindTable(context,edit,description) {
           cell.append(marker);
         }
         cell.append(p?.label??'');
+        if (p?.handoff) {
+          const note=document.createElement('small');
+          note.textContent=p.handoff;
+          cell.append(note);
+        }
       }
       const kind=row.insertCell();
       kind.textContent=description(link);
@@ -177,6 +207,16 @@ export function bindTable(context,edit,description) {
       };
       const text=[...row.cells].map(cell=>cell.querySelector('select')?.selectedOptions[0].text??cell.textContent);
       rows.push({row,link,type:spec.type,text:normalise(text.join(' '))});
+    }
+    const ids=room?room.places.flatMap(linkedIds):[id];
+    for (const {from,note} of pendingHandoffs(racks,ids,links)) {
+      const row=body.insertRow();
+      row.insertCell().textContent=from;
+      row.insertCell().textContent=note;
+      const info=row.insertCell();
+      info.colSpan=6;
+      info.textContent='Fibre handoff · physical route unrecorded';
+      rows.push({row,type:'fibre',text:normalise([from,note,info.textContent].join(' '))});
     }
     search.oninput=type.onchange=filter;
     // Reveal a filtered-out invalid input before the browser tries to focus it.

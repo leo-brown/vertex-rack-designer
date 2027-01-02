@@ -1,3 +1,4 @@
+import {networkLayout,opticalBanks} from './ports.js';
 import {validTrayLabels} from './cassettes.js';
 import {readCables} from './cables.js';
 import {devices,frameSpec,fullChassis,bayModel} from './catalog.js';
@@ -144,6 +145,15 @@ export function validate(rack) {
   return rack;
 }
 
+// A documented handoff can predate the patch survey. Use bank-qualified
+// addresses on switches and leave the port unassigned when only the peer is known.
+function fibreAddress(item,g,key) {
+  if (item.cassettes || g.cablelink) return (g.cablelink && key==='panel') || /^[1-9]\d{0,3}$/.test(key);
+  if (g.kind!=='network') return false;
+  return networkLayout(g).some(({name,sockets})=>opticalBanks.includes(name) &&
+    (key==='uplink' || sockets.some(({n})=>key===name+' '+n)));
+}
+
 // Check model-specific options and ensure the entire device fits vertically.
 function validateItem(item,units) {
   if (typeof item?.type!=='string' || !Object.hasOwn(devices,item.type)) throw Error('Unknown device.');
@@ -183,12 +193,13 @@ function validateItem(item,units) {
           list.some(name=>typeof name!=='string' || !name.trim() || name.length>80)))
       throw Error('Invalid PON street list.');
   }
-  const notes=item.fibreNotes;
-  if (notes!==undefined && (!notes || typeof notes!=='object' || Array.isArray(notes) ||
-      !(item.cassettes || device.geometry.cablelink) ||
-      Object.entries(notes).some(([port,value])=>!(port==='panel' && device.geometry.cablelink) && !/^[1-9]\d{0,3}$/.test(port) ||
-        typeof value!=='string' || value.length>fibreNoteLimit)))
-    throw Error('Invalid fibre notes.');
+  if (item.fibreNotes!==undefined) {
+    const notes=item.fibreNotes;
+    if (!notes || typeof notes!=='object' || Array.isArray(notes) ||
+        Object.entries(notes).some(([key,value])=>!fibreAddress(item,device.geometry,key) ||
+          typeof value!=='string' || value.length>fibreNoteLimit))
+      throw Error('Invalid fibre notes.');
+  }
   // Tray legends are independent of the fitted fibre adaptors and their polish.
   if (item.trayLabels!==undefined && (!item.cassettes || !Array.isArray(item.trayLabels) ||
       item.trayLabels.length!==item.cassettes.length || item.trayLabels.some((tag,i)=>tag!==null &&
