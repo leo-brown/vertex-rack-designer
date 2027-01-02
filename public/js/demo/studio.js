@@ -1,5 +1,6 @@
 import {$,button,setupFullscreen} from '../ui.js';
 import {validateWorkspace} from '../workspace.js';
+import {demoLinkId} from '../navigation.js';
 import {roomRoutes} from '../core/routes.js';
 import {checkDemo,duration,shot,demoLayers,allLayers} from '../core/demo.js';
 import {roomView} from '../render/room-view.js';
@@ -167,22 +168,34 @@ function surface(guest) {
 // Guest playback does not start an editor session or read any private data.
 export async function openDemo() {
   window.addEventListener('hashchange',()=>location.reload());
-  $('connect-message').textContent='Opening demo…';
+  const status=$('connect-message');
+  const link=demoLinkId(location.hash);
+  if (!link) {
+    status.textContent='This demo link is incomplete or invalid. Copy the full link, including the # and the ID after it.';
+    return;
+  }
+  if (location.hash!=='#'+link) history.replaceState(history.state,'','#'+link);
+  status.textContent='Loading the 3D demo and audio…';
   try {
     const response=await fetch('workspace.php',{method:'POST',credentials:'omit',cache:'no-store',
       referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json','X-Vertex-Workspace':'1'},
-      body:JSON.stringify({action:'demoPlay',link:location.hash.slice(1)})});
-    if (!response.ok) throw Error('This demo is unavailable or its link has been revoked.');
+      body:JSON.stringify({action:'demoPlay',link})});
+    if (response.status===404) throw Error('This demo is unavailable or its link has been revoked.');
+    if (!response.ok) throw Error('The demo could not load. Please reload to try again.');
     const {workspace,demo}=await response.json();
     const {rooms,racks,rackIds}=validateWorkspace(workspace,true);
     const map=new Map(rackIds.map((id,i)=>[id,racks[i]]));
+    $('connect-title').textContent=document.title=demo.title;
+    status.textContent='Preparing the 3D room…';
+    // Paint the loading state before building the room on the main thread.
+    await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
     const ui=surface(true);
     const links=roomRoutes(rooms[0],map);
     ui.transport.bind(links);
     ui.view.draw(rooms[0],map,-1,true,false,true,links);
     ui.load(demo);
     ui.jump(0);
-    $('film-title').textContent=document.title=demo.title;
+    $('film-title').textContent=demo.title;
   } catch (error) {
     const text=$('connect-message') || $('film-message');
     text.textContent=error.message;

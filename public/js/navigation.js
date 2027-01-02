@@ -21,6 +21,16 @@ export function fragment(kind,id,mode,options={}) {
   return '#'+kind+'/'+id+'/'+mode+(params.size?'?'+params:'');
 }
 
+// Chat clients can include closing Markdown or sentence punctuation in
+// a link. Accept exactly one published ID and keep it in the fragment.
+export function demoLinkId(hash) {
+  let fragment;
+  try { fragment=decodeURIComponent(hash).trim(); }
+  catch { return null; }
+  const match=/^#([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})[*_~`.,!;:?)\]>"'”’]*$/i.exec(fragment);
+  return match?match[1].toLowerCase():null;
+}
+
 // Decode a deep link and fall back to known camera modes.
 export function parsePage(hash) {
   const [path,query]=hash.split('?');

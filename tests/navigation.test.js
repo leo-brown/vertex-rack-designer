@@ -1,8 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {tuneNavigation,focusZoom} from '../public/js/render/graphics.js';
-import {fragment,parsePage,cameraMemory} from '../public/js/navigation.js';
+import {demoLinkId,fragment,parsePage,cameraMemory} from '../public/js/navigation.js';
 import {EventDispatcher,Vector3,PerspectiveCamera,Raycaster,BoxGeometry,Mesh,Group} from '../public/vendor/three.module.js';
+
+test('shared demo links survive chat formatting without accepting partial or ambiguous IDs',()=>{
+  const id='01234567-89ab-4cde-8abc-0123456789ab';
+  for (const suffix of ['', '*', '**', '%2A', ').', '”', '%20']) {
+    const url=new URL('https://example.org/?demo#'+id+suffix);
+    assert.equal(demoLinkId(url.hash),id);
+  }
+  assert.equal(demoLinkId('#'+id.toUpperCase()),id);
+  for (const hash of ['', '#', '#'+id.slice(1), '#'+id+'f', '#'+id+'/'+id, '#'+id+'%ZZ', '#room/1/plan'])
+    assert.equal(demoLinkId(hash),null);
+});
 
 test('room and rack fragments preserve pane, selection, display settings and return path',()=>{
   const room=fragment('room',2,'plan',{place:3,grid:0,labels:0,full:1});
