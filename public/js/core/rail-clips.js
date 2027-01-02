@@ -38,6 +38,12 @@ export function shiftClips(clips,at,extra) {
   return Object.fromEntries(Object.entries(clips).map(([side,units])=>[side,units.map(u=>u>=at?u+extra:u)]));
 }
 
+// Depth bands are measured from the rear rail in mm. Reserve the inside
+// for copper and the outer edge for fibre, even when power is routed first.
+const bands={power:[35,69],copper:[11,34],fibre:[69,83]};
+const inboardPower=[26,68];
+const edgeAllowance=6;
+
 // Allocate independent tracks inside a ring. The frame is transient and
 // shared by local and inter-rack routes during one geometry build only.
 export function clipLane(frame,side,from,to,family,diameter) {
@@ -47,15 +53,21 @@ export function clipLane(frame,side,from,to,family,diameter) {
   const through=units.filter(u=>position(u)>low+38 && position(u)<high-38);
   if (!through.length) return;
   const clearance=diameter+2;
-  const [start,end]=({power:isComms(rack)?[26,68]:[35,69],copper:[11,34],fibre:[69,83]})[family];
+  const [start,end]=family==='power' && isComms(rack)?inboardPower:bands[family];
   const lanes=frame.clipLanes??=[];
-  // Reuse space only where two vertical spans do not overlap.
-  for (let d=start+clearance/2;d<=end-clearance/2;d+=clearance) {
-    for (let dx=0;dx<=clip.width-12-clearance;dx+=clearance) {
-      const x=side*(frameSpec.fixingX+clipDirection(rack)*clip.offset+dx-(clip.width-12-clearance)/2);
-      const z=-mountingPlane(rack)-d;
-      if (lanes.some(l=>high>=l.low && low<=l.high && Math.hypot(l.x-x,l.z-z)<(clearance+l.clearance)/2)) continue;
-      const lane={x,z,side,rail,low,high,clearance,through,slot:dx/clearance};
+  // Each candidate shares this span. Ignore other rails and disjoint runs
+  // once, before scanning the ring from the upright towards its gate.
+  const busy=lanes.filter(l=>l.side===side && high>=l.low && low<=l.high);
+  const origin=frameSpec.fixingX+clipDirection(rack)*clip.offset;
+  const width=clip.width-2*edgeAllowance;
+  const columns=Math.floor(width/clearance),rows=Math.floor((end-start)/clearance);
+  const plane=mountingPlane(rack);
+  for (let row=0;row<rows;row++) {
+    const z=-plane-start-(row+.5)*clearance;
+    for (let slot=0;slot<columns;slot++) {
+      const x=side*(origin-width/2+(slot+.5)*clearance);
+      if (busy.some(l=>(l.x-x)**2+(l.z-z)**2<((clearance+l.clearance)/2)**2)) continue;
+      const lane={x,z,side,rail,low,high,clearance,through,slot,row,columns,rows};
       lanes.push(lane);
       return lane;
     }

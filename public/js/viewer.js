@@ -1,6 +1,6 @@
 import {fibreTable,isFibreView} from './fibre-table.js';
 import {visibleTypes,showCableControl} from './cable-filter.js';
-import {$,pressed,setupFullscreen} from './ui.js';
+import {$,pressed,setPressed,setupFullscreen} from './ui.js';
 import {graphics} from './render/graphics.js';
 import {validateWorkspace} from './workspace.js';
 import {baySide} from './core/room.js';
@@ -58,6 +58,11 @@ function showDesign({racks,rackIds,rooms}) {
   document.title=(room?.name??displayName(racks[0]))+' · Vertex Rack Designer';
   document.body.classList.add('viewer');
   document.body.classList.remove('loading');
+  // Start each shared visit uncluttered. Preserve toggles while navigating
+  // this link without reading or changing the editor's label preference.
+  const roomLabels=$('room-labels'),rackLabels=$('rack-labels'),grid=$('room-grid');
+  setPressed(roomLabels,false);
+  setPressed(rackLabels,false);
   const fullRoom=setupFullscreen(stage,$('room-fullscreen'),()=>{});
   setupFullscreen(main.querySelector('.workspace'),$('fullscreen'),()=>{});
   let roomScene,rackScene,active,mode='orbit',selected=-1;
@@ -77,7 +82,7 @@ function showDesign({racks,rackIds,rooms}) {
   function overlays() {
     if (mode==='plan') return plan.draw();
     const types=visibleTypes($('room-routes'),trace);
-    roomScene?.options(pressed($('room-grid')),pressed($('room-labels')),true,types);
+    roomScene?.options(pressed(grid),pressed(roomLabels),true,types);
   }
   for (const id of ['room-grid','room-labels','room-routes']) $(id).onclick=overlays;
   showCableControl($('room-routes'),links,racks);
@@ -104,7 +109,7 @@ function showDesign({racks,rackIds,rooms}) {
       if (active || next!==mode) return;
       if (!roomScene) {
         roomScene=roomView($('room-scene'),select,openRack,trace.show);
-        roomScene.draw(room,map,selected,true,true,true,links);
+        roomScene.draw(room,map,selected,pressed(grid),pressed(roomLabels),true,links);
       }
       roomScene.select(selected);
       overlays();
@@ -128,9 +133,9 @@ function showDesign({racks,rackIds,rooms}) {
   $('camera').onchange=()=>orient($('camera').value);
   $('fit-view').onclick=()=>rackScene?.fit();
   $('grid').onclick=()=>rackScene?.setGrid(pressed($('grid')));
-  $('rack-labels').onclick=$('rack-routes').onclick=()=>{
+  rackLabels.onclick=$('rack-routes').onclick=()=>{
     const types=visibleTypes($('rack-routes'),localTrace);
-    rackScene?.overlays(pressed($('rack-labels')),types);
+    rackScene?.overlays(pressed(rackLabels),types);
   };
   // Clicking a chassis shows its label and mounting position.
   function inspect(item) {

@@ -129,3 +129,38 @@ test('power runs leave the clip lane around an intervening chassis and rejoin ab
   assert.ok(depth(13)<chassis(rack,rack.items[2]).min-4);
   for (const u of rack.rearClips.left) assert.ok(Math.abs(depth(u)-depth(10))<.01);
 });
+
+test('mixed strip returns keep individual leads apart up to the first outboard clip',()=>{
+  const rack={...newRack('Distribution'),units:45,depth:350,inset:0,openRear:true,
+    rearClips:{right:[28,21,23]},items:[
+      {type:'pduC13',deviceId:'lower',side:'rear',orientation:'front',u:15},
+      {type:'pduC13',deviceId:'upper',side:'rear',orientation:'front',u:17},
+      {type:'brush',side:'rear',u:18}
+    ],cables:[]};
+  // One feed goes through the brush. The other crosses above it, with
+  // enough leads to require a second row in the same set of clips.
+  for (const u of [25,30,32,44]) rack.items.push({type:'ccr2004',u,deviceId:'load'+u});
+  for (const [device,port,first] of [['upper',2,12],['lower',1,8]]) {
+    for (const [i,u] of [44,32,30,25].entries()) rack.cables.push({
+      type:'power',diameter:8,length:3000,jacket:'#252525',
+      ends:[{device,bank:'C13',port:first-i},{device:'load'+u,bank:'C14',port}]
+    });
+  }
+  const links=rackRoutes('r',new Map([['r',validate(rack)]]),[]);
+  assert.equal(links.length,8);
+  // Sample across the upright between the outlet bank and the clip.
+  // Distinct vertical lanes alone do not guarantee distinct approaches.
+  const crossings=[];
+  for (const [i,link] of links.entries()) {
+    assert.ifError(link.error);
+    assert.equal(link.via,i<4?'U18 passthrough · rear clips · right':'Rear clips · right');
+    assert.ok(link.spare>0);
+    const {points}=link;
+    const j=points.findIndex(p=>p[0]>=232);
+    assert.ok(j>0);
+    const [x,y,z]=points[j-1],[u,v,w]=points[j],t=(232-x)/(u-x);
+    const level=y+t*(v-y),depth=z+t*(w-z);
+    for (const other of crossings) assert.ok(Math.hypot(other.level-level,other.depth-depth)>=8);
+    crossings.push({level,depth});
+  }
+});
