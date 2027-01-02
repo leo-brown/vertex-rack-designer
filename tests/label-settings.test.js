@@ -9,6 +9,8 @@ import {newRack} from '../public/js/core/rack.js';
 test('initials preserve the final identifier and numeric segments',()=>{
   assert.equal(initialise('border-X'),'b-X');
   assert.equal(initialise('bng-X2'),'bng-X2');
+  assert.equal(initialise('patch-X1'),'patch-X1');
+  assert.equal(initialise('patch-Y3 (7–8)'),'patch-Y3 (7–8)');
   assert.equal(initialise('BNG-Y1'),'BNG-Y1');
   assert.equal(initialise('core-switch-02'),'c-s-02');
   assert.equal(initialise('Core-12-edge-A1'),'C-12-e-A1');
@@ -140,21 +142,21 @@ test('measured text fits the tape and the clip on both jacket sizes',()=>{
 });
 
 test('compact tags match module markings and keep socket numbers local',()=>{
-  const item={type:'ianos',u:27,label:'IANOS-X2',deviceId:'panel',
+  const item={type:'ianos',u:27,label:'patch-X2',deviceId:'panel',
     modules:['X2 1 - 24','X2 25 - 48',null,'','Y3 - 7',null]};
   const ports=connectionPorts({...newRack(),items:[item]});
   const get=(n,bank='panel')=>ports.find(p=>p.end.bank===bank && p.end.port===n);
   const settings={...labelDefaults,origin:'initials',destination:'initials'};
   const link={ports:[{deviceName:'switch-X1',label:'SFP+ 2',end:{bank:'SFP+',port:2}},get(2)]};
-  assert.deepEqual(cableLabel(link,settings),['A s-X1 sfp+-2','B I-X2 1–24/F2']);
-  assert.equal(cableLabel(link,{...settings,port:'full'})[1],'B I-X2 Top left · X2 1 - 24 · 2');
-  assert.equal(cableLabel(link,{...settings,port:'none'})[1],'B I-X2');
+  assert.deepEqual(cableLabel(link,settings),['A s-X1 sfp+-2','B patch-X2 1–24/F2']);
+  assert.equal(cableLabel(link,{...settings,port:'full'})[1],'B patch-X2 Top left · X2 1 - 24 · 2');
+  assert.equal(cableLabel(link,{...settings,port:'none'})[1],'B patch-X2');
   assert.deepEqual(cableLabel({ports:[get(26),forMode(get(25),'duplex')]},settings),
-    ['A I-X2 25–48/F2','B I-X2 25–48/F1–2']);
+    ['A patch-X2 25–48/F2','B patch-X2 25–48/F1–2']);
   assert.deepEqual(cableLabel({ports:[get(73),get(97)]},settings),
-    ['A I-X2 M4/F1','B I-X2 Y3 - 7/F1']);
+    ['A patch-X2 M4/F1','B patch-X2 Y3 - 7/F1']);
   assert.deepEqual(cableLabel({ports:[get(2,'trunk'),get(4,'trunk')]},settings),
-    ['A I-X2 25–48','B I-X2 M4']);
+    ['A patch-X2 25–48','B patch-X2 M4']);
 });
 
 test('automatic clips follow the tape, measured lines and jacket without shrinking the type',()=>{

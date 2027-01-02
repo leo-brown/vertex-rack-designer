@@ -25,7 +25,7 @@ export function labelSettings(source={}) {
 }
 
 // Keep the final identifier, numeric segments and the original case.
-const keepWords=new Set(['bng']);
+const keepWords=new Set(['bng','patch']);
 export function initialise(name) {
   const parts=name.split('-');
   return parts.map((part,i)=>i===parts.length-1 || keepWords.has(part.toLowerCase()) || !/^\p{L}/u.test(part)
@@ -33,7 +33,7 @@ export function initialise(name) {
 }
 
 // Match the module's printed identifier. Drop a repeated rack code only
-// for a range like "X2 1 - 24" on IANOS-X2, preserving custom names.
+// for a range like "X2 1 - 24" on patch-X2, preserving custom names.
 function moduleName({item,moduleSlot,deviceName}) {
   const name=item.modules?.[moduleSlot-1]?.trim();
   if (!name) return 'M'+moduleSlot;
