@@ -30,7 +30,7 @@ export function setStatusLight(model,mode) {
 const psuLight = new THREE.MeshBasicMaterial({color:0x66fd64});
 
 // Lay out one bank of connectors and collect its printed markings.
-function portBank({box,disk},{bank,name,sockets,copper},markings,lenses) {
+function portBank({box,disk},{bank,sockets,copper},markings) {
   const {width,kind,labelY=16}=bank;
   // Span the bank itself so changing cage pitch or count also moves its legend.
   if (bank.legend) {
@@ -42,16 +42,6 @@ function portBank({box,disk},{bank,name,sockets,copper},markings,lenses) {
       const edge=side<0?left:right;
       box(edge-side*line/2,base,.3,line,.18,.1,dark);
       box(edge,base+1,.3,.18,2,.1,dark);
-    }
-  }
-  // The printed key repeats the first column's real lens positions.
-  if (bank.lampKey) {
-    const [cx,cy]=bank.lampKey;
-    for (const lens of lenses) {
-      if (lens.bank!==name || !sockets.slice(0,2).some(s=>s.n===lens.port)) continue;
-      const x=cx+1.15*(lens.x-bank.x[0]);
-      markings.push([lens.direction>0?'▲':'▼',x,cy,2.7]);
-      markings.push([lens.kind==='activity'?'ACT':bank.speedLampMbps/1000+'G',x,cy+lens.direction*2.65,1.75]);
     }
   }
   // Model a single port opening and register its number on the faceplate.
@@ -174,7 +164,7 @@ function trafficScreen(ctx,text,{x,y,width,height,title}) {
 
 // Reuse the same sockets on front panels and recessed rear I/O cards.
 // Only depth reverses here. X is always in chassis coordinates.
-export function drawPortBanks(b,device,lenses=[]) {
+export function drawPortBanks(b,device) {
   const {geometry:g}=device;
   const markings=[];
   const rear=rearPanelZ(device);
@@ -182,7 +172,7 @@ export function drawPortBanks(b,device,lenses=[]) {
     box:(x,y,z,...args)=>b.box(x,y,rear-z,...args),
     disk:(x,y,z,...args)=>b.disk(x,y,rear-z,...args)
   }:b;
-  for (const row of networkLayout(g)) portBank(panel,row,markings,lenses);
+  for (const row of networkLayout(g)) portBank(panel,row,markings);
   if (!g.rearPorts) return markings;
   if (markings.length) labels(b.group,rear-4.2,true,g.ink??'#15181a',text=>{
     for (const [label,x,y,...args] of markings) text(label,-x,y,...args);
@@ -195,7 +185,7 @@ function front(b,device) {
   const {box,disk,group}=b;
   const {ink,usb,indicators,ledColumn,reset,rules}=device.geometry;
   const lenses=indicatorLayout(device.geometry);
-  const markings=drawPortBanks(b,device,lenses);
+  const markings=drawPortBanks(b,device);
   for (const {x,width} of device.geometry.driveBays??[]) {
     box(x,0,1,width,35,2,black);
     box(x,0,2,width-2,33,2,0xb4bac2);
