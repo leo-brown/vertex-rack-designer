@@ -118,3 +118,23 @@ test('Ethernet picks in a room choose the exact management jack and save in the 
     assert.ok(!room.cables?.length);
   }
 });
+
+test('local edits compare only installed managers without changing the original lead',()=>{
+  const cable={type:'fibre',mode:'duplex',diameter:3.2,length:1000,jacket:'#ffd324',
+    ends:['a','b'].map(device=>({device,bank:'SFP28',port:1,termination:'LC/UPC'}))};
+  const rack={...newRack(),units:45,cables:[cable],items:[
+    {type:'router',deviceId:'a',u:32},{type:'router',deviceId:'b',u:44}]};
+  const racks=new Map([['r',rack]]);
+  const room={...newRoom('Lab'),places:[{id:'r',x:1000,z:600,turn:0},
+    {manager:true,x:800,z:600,width:200,depth:300,height:2100,turn:0}]};
+  const draft=cableDraft({id:'r',racks,rooms:[room]},cable);
+  const ports=cable.ends.map((e,i)=>draft.available(i,cable).find(p=>p.end.device===e.device && p.end.port===1 && p.end.bank===e.bank));
+  const run=managerSide=>draft.preview(ports,{...cable,managerSide},cable.ends.map(e=>e.termination));
+  const {route,lengths,next}=run('left');
+  assert.deepEqual(lengths,{'':run(undefined).route.used,left:route.used});
+  assert.ok(lengths.left>lengths['']);
+  assert.equal(roomRoutes(room,new Map([['r',next]]))[0].used,route.used);
+  assert.throws(()=>run('right'),/No right manager/);
+  assert.equal(cable.managerSide,undefined);
+  assert.equal(next.cables[0].length,cable.length);
+});

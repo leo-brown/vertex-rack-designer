@@ -1,6 +1,6 @@
 import {connectionPorts,supplyPorts,forMode,samePort,withModule} from './ports.js';
 import {cableSpec,cableSockets,assemblyBanks,defaults,socketNumbers,pairStart,portKey,readCables,socketKeys} from './cables.js';
-import {roomRoutes,rackRoutes} from './routes.js';
+import {roomRoutes,previewPatch} from './routes.js';
 import {linkedIds} from './room.js';
 
 // Collect sockets across the two scopes without assigning IDs to saved items.
@@ -137,11 +137,10 @@ export function cableDraft({room,id,racks,rooms=[],placementRoom},original,picks
     const pending=new Map(chosen.filter(p=>ids.has(p.item)).map(p=>[p.item,p.end.device]));
     const updated=withDeviceIds(racks,chosen,pending);
     const next={...(rackId?updated.get(rackId):room),cables};
-    if (rackId) updated.set(rackId,next);
-    const routes=rackId?rackRoutes(rackId,updated,room?[room]:rooms,room??placementRoom):roomRoutes(next,updated);
-    const route=routes.find(r=>r.cable===cable);
+    const {route,lengths}=rackId?previewPatch(rackId,next,cable,rooms,room??placementRoom)
+      :{route:roomRoutes(next,updated).find(r=>r.cable===cable)};
     if (route.error) throw Error(route.error);
-    return {next,pending,route,local,rackId};
+    return {next,pending,route,lengths,local,rackId};
   }
 
   return {owner,initial,available,preview};

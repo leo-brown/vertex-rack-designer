@@ -1,6 +1,6 @@
-import {clipLane,smoothRun,rearTail} from './rail-clips.js';
-import {devices} from './catalog.js';
-import {chassis,pitch,span,mountZ,facing,position} from './mounting.js';
+import {clipDirection,clipLane,smoothRun,rearTail} from './rail-clips.js';
+import {devices,deviceFor} from './catalog.js';
+import {address,itemAt,isBrush,brushOpening,chassis,pitch,span,mountZ,facing,position} from './mounting.js';
 import {aroundSide,climb,curve,distance,hangingSpan,offset,overheadHeight,pathLength,supportPoint} from './cable-path.js';
 
 // Deduct the two rigid boots once. Only unsupported jacket can use slack.
@@ -14,7 +14,7 @@ export function powerRoute(a,b,spec,room) {
   if (room && a.floorTrack && b.floorTrack)
     return {points:underfloor(a,b),via:'Underfloor'};
   if (room) return {points:overheadPower(a,b,room,budget,radius),via:'direct overhead'};
-  if (a.frame.rack.rearClips && a.end.bank==='C13' && a.sign>0 && b.sign<0) {
+  if (a.end.bank==='C13' && a.sign>0 && b.sign<0 && a.item.side==='rear') {
     const guided=clippedPower(a,b,spec.diameter);
     if (guided) return guided;
   }
@@ -22,11 +22,86 @@ export function powerRoute(a,b,spec,room) {
   return {points:powerPatch(a,b,budget,radius+4),via};
 }
 
+// The opening directly above a bank serves all contiguous inward-facing
+// strips. Stop at a gap, a reversed strip or any unrelated equipment.
+function bankOpening(source,diameter) {
+  const {frame,item}=source;
+  let u=item.u+span(item.type);
+  while (u<=frame.rack.units) {
+    const next=itemAt(frame.rack,address(u,'rear'));
+    if (isBrush(next) && facing(next)<0) return brushOpening(frame,next,diameter/2+1);
+    if (!next || facing(next)<0 || devices[next.type].geometry.kind!=='pdu') break;
+    u+=span(next.type);
+  }
+}
+
+// With clips on both rails keep dual feeds apart even when both PSU
+// sockets are on the same half of the chassis. Single feeds stay near the inlet.
+function feedSide(load,x) {
+  const clips=load.frame.rack.rearClips;
+  if (clips?.left?.length && clips.right?.length && deviceFor(load.item).sockets.length===2)
+    return load.end.port===1?-1:1;
+  return Math.sign(x)||1;
+}
+
+// Inboard clips sit between the rear of the strip bank and the first
+// projecting chassis. Run behind the deepest unit, then turn into the PSU.
+function guidedReturn(source,brush,boot,lane,gap) {
+  const {frame}=source;
+  const {rack}=frame;
+  const first=Math.min(...lane.through),last=Math.max(...lane.through);
+  const bank=rack.items.filter(i=>i.side==='rear' && i.u>brush.u && i.u<first);
+  const top=Math.max(...bank.map(i=>(i.u+span(i.type)-1)*pitch),brush.u*pitch);
+  const entry=(top+(first-1)*pitch)/2;
+  const overhead=rack.items.filter(i=>i.u>last && (i.u-1)*pitch<boot[1] && chassis(rack,i).min<lane.z+gap);
+  const limit=Math.min(boot[1],...overhead.map(i=>(i.u-1)*pitch));
+  // Offset successive layers through both turns, preserving their order.
+  const depth=brush.z-lane.z;
+  const exit=(last*pitch+limit)/2+(depth-45);
+  const clearance=Math.min(brush.z-45,...bank.map(i=>mountZ(rack,i)-devices[i.type].depth-24));
+  const outlets=devices[source.item.type].geometry.outlets.x;
+  const index=lane.side<0?source.end.port-1:outlets.length-source.end.port;
+  const back=clearance-index*gap;
+  const rear=Math.min(boot[2]-20,...overhead.map(i=>chassis(rack,i).min-25))-depth-(lane.side>0?50:0);
+  return [[lane.x,brush.y,back],[lane.x,entry,back],[lane.x,entry,lane.z],
+    [lane.x,exit,lane.z],[lane.x,exit,rear],[lane.x,boot[1],rear],[boot[0],boot[1],rear],boot];
+}
+
+// Enter perpendicular to the bristles. Stagger the stacked rows at the
+// opening so plugs sharing an outlet number keep independent jackets.
+function throughStrip(source,load,feed,boot,brush,diameter) {
+  const {frame}=source;
+  const [sx,sy,sz] = feed;
+  const side=feedSide(load,boot[0]);
+  const lane=clipLane(frame,side,brush.y,boot[1],'power',diameter);
+  const row=brush.u-source.item.u-1,gap=diameter+2;
+  const x=Math.max(-brush.limit,Math.min(brush.limit,sx+row*gap));
+  // Keep the two fans on different levels inside the shared opening.
+  const y=brush.y+side*Math.min(6,gap/2);
+  const front=sz+36+row*gap;
+  const path=[feed,[sx,sy,front],[x,y,front]];
+  const via='U'+brush.u+' passthrough';
+  if (lane && clipDirection(frame.rack)<0) {
+    const turns=guidedReturn(source,{...brush,y},boot,lane,gap);
+    path.push([x,y,turns[0][2]],...turns);
+  } else if (lane) {
+    path.push([x,brush.y,lane.z],[lane.x,brush.y,lane.z],
+      ...rearTail(boot,lane,(load.end.port-1)*gap).reverse());
+  } else {
+    const rear=Math.min(boot[2]-45,brush.z-80);
+    path.push([x,brush.y,rear],[boot[0],boot[1],rear],boot);
+  }
+  return {points:smoothRun(path).map(frame.world),via:via+(lane?' · rear clips · '+lane.rail:''),passthrough:true};
+}
+
 // Leave a forward-facing distribution strip on the inside, cross above
 // the strip bank between the uprights and turn up outside the rear post.
 function clippedPower(source,load,diameter) {
   const {frame}=source;
   const feed=frame.local(source.boot),boot=frame.local(load.boot);
+  const brush=bankOpening(source,diameter);
+  if (brush) return throughStrip(source,load,feed,boot,brush,diameter);
+  if (!frame.rack.rearClips) return;
   const [sx,sy,sz]=feed;
   const top=Math.max(...frame.rack.items.filter(item=>item.side==='rear' &&
     item.u>=source.item.u && item.u<load.item.u).map(i=>(i.u+span(i.type)-1)*pitch));

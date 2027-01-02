@@ -5,6 +5,7 @@ export const $=id=>document.getElementById(id);
 export const number=value=>value.toLocaleString('en-GB');
 
 // Keep stored measurements numeric until they reach the UI.
+export const metres=n=>Number((n/1000).toFixed(2))+' m';
 export const mm=value=>number(value)+' mm';
 
 // Show a singular noun for exactly one matching object.

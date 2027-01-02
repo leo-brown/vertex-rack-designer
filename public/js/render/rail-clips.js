@@ -1,5 +1,5 @@
 import * as T from '../../vendor/three.module.js';
-import {clip,sides} from '../core/rail-clips.js';
+import {clip,sides,clipDirection} from '../core/rail-clips.js';
 import {frameSpec} from '../core/catalog.js';
 import {mountingPlane,position} from '../core/mounting.js';
 import {builder,black} from './parts.js';
@@ -44,7 +44,7 @@ export function rearClips(rack) {
   const z=-mountingPlane(rack),plastic=0x292d38;
   shapes??=moulding();
   for (const [rail,units] of Object.entries(rack.rearClips)) {
-    const sign=sides[rail],x=sign*frameSpec.fixingX,angle=sign<0?Math.PI:0;
+    const sign=sides[rail]*clipDirection(rack),x=sides[rail]*frameSpec.fixingX,angle=sign<0?Math.PI:0;
     for (const u of units) {
       const y=position(u);
       for (const shape of [shapes.base,shapes.arms]) add(shape,plastic,x,y,z,1,1,1,angle);

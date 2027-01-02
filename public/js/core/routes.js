@@ -1,5 +1,5 @@
 import {trayFibreNumber} from './cassettes.js';
-import {fibre,lcHalfPitch,cableSpec,portKey,socketKeys,socketNumbers,isDac,dacExit} from './cables.js';
+import {supportsManager,fibre,lcHalfPitch,cableSpec,portKey,socketKeys,socketNumbers,isDac,dacExit} from './cables.js';
 import {connectionPorts,supplyPorts,supplyId,forMode,withModule} from './ports.js';
 import {deviceFor,frameById,managerFor} from './catalog.js';
 import {postOffset} from './mounting.js';
@@ -1022,17 +1022,42 @@ function clipAtRack(linePoints,p,rack,reverse) {
   return points;
 }
 
+// Resolve the installed managers once in rack coordinates, including
+// rotated placements and racks shared by multiple room designs.
+function rackFrame(id,rack,rooms,preferredRoom) {
+  const frame=transform(rack);
+  const room=preferredRoom??rooms.find(r=>r.places.some(p=>p.id===id));
+  frame.room=room;
+  const place=room?.places.find(p=>p.id===id);
+  if (place) frame.channels=channels(room,place,rack,transform(rack,place));
+  return frame;
+}
+
+// A patch length depends on the other leads sharing that manager. Measure
+// each option in a fresh local frame, without rebuilding whole room traces.
+export function previewPatch(id,rack,cable,rooms,preferredRoom) {
+  const frame=rackFrame(id,rack,rooms,preferredRoom);
+  const index=rack.cables.indexOf(cable);
+  const route=localRoutes(rack,{...frame})[index];
+  if (!supportsManager(cable.type)) return {route};
+  const lengths={};
+  const sides=new Set(['',...(frame.channels??[]).map(m=>m.x<0?'left':'right')]);
+  for (const side of sides) {
+    let option=route;
+    if (side!==(cable.managerSide??'')) {
+      const cables=rack.cables.slice();
+      cables[index]={...cable,managerSide:side||undefined};
+      const candidate={...rack,cables};
+      option=localRoutes(candidate,{...frame,rack:candidate})[index];
+    }
+    if (!option.error) lengths[side]=option.used;
+  }
+  return {route,lengths};
+}
+
 // Clip an outgoing run at the floor, top or side of its rack and retain the remote name.
 export function rackRoutes(id,racks,rooms,preferredRoom) {
-  const rack=racks.get(id),frame=transform(rack);
-  frame.room=preferredRoom??rooms.find(r=>r.places.some(p=>p.id===id));
-  // Carry the fitted manager positions into the isolated rack, keeping
-  // the path in rack coordinates even when the room is rotated.
-  if (rack.cables?.some(c=>c.managerSide)) {
-    const room=frame.room;
-    const place=room?.places.find(p=>p.id===id);
-    if (place) frame.channels=channels(room,place,rack,transform(rack,place));
-  }
+  const rack=racks.get(id),frame=rackFrame(id,rack,rooms,preferredRoom);
   const routes=localRoutes(rack,frame);
   if (rack.items.some(item=>item.fibreServices)) traceServices(routes,bundleFibres(routes));
   traceCouplers(routes);

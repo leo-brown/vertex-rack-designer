@@ -3,7 +3,7 @@ import {incomingService,servedStreets,servicePort} from '../core/fibre-map.js';
 import {trayFibreNumber} from '../core/cassettes.js';
 import {linkedIds} from '../core/room.js';
 import {revealCable,showCableControl} from '../cable-filter.js';
-import {$,pressed,setPressed,button} from '../ui.js';
+import {$,metres,pressed,setPressed,button} from '../ui.js';
 import {cableSpec,powerLead} from '../core/cables.js';
 import {bindTable} from './connection-table.js';
 import {editCable} from './cable-form.js';
@@ -31,8 +31,6 @@ export function preference(id,refresh,mirrorId) {
   return toggle;
 }
 
-// Format measured distances separately from the purchased lead length.
-const metres=n=>Number((n/1000).toFixed(2))+' m';
 // Report slack even when the physical cable is shorter than the calculated run.
 const estimate=link=>link.error || (metres(link.used)+' route · '+metres(Math.abs(link.spare))+(link.spare<0?' short':' spare'));
 
@@ -40,7 +38,7 @@ const estimate=link=>link.error || (metres(link.used)+' route · '+metres(Math.a
 function description({cable,ports,room,passthrough,via,serviceIds}) {
   const spec=cableSpec(cable);
   if (ports[1]?.captive) return 'IEC power · captive '+ports[1].end.bank;
-  if (spec.type==='power') return 'IEC power · '+powerLead(spec.ends).name;
+  if (spec.type==='power') return 'IEC power · '+powerLead(spec.ends).name+(passthrough?' · '+via:'');
   if (spec.type==='dac10') return '10G DAC · SFP+ ↔ SFP+'+(spec.managerSide?' · '+spec.managerSide+' manager':'');
   if (spec.type==='dac') return '40G DAC · QSFP+ ↔ QSFP+';
   if (spec.type==='breakout') return '40G breakout DAC · QSFP+ → 4 × 10G SFP+';

@@ -14,6 +14,7 @@ export function cableFamily(link) {
 }
 
 // Fixed transceivers own their cages directly. Only a copper breakout owns four tails.
+export const supportsManager=type=>['fibre','ethernet','aoc','dac10'].includes(type);
 export const isDac=type=>type==='dac10' || type==='dac' || type==='breakout';
 export const assemblyBanks={aoc:[['SFP28'],['SFP28']],dac10:[['SFP+'],['SFP+']],dac:[['QSFP+'],['QSFP+']],breakout:[['QSFP+'],['SFP+','SFP28']]};
 // Share the same jacket offsets between routed centrelines and the plug boots.
@@ -153,7 +154,7 @@ export function readCables(input,resolve) {
       result.pullTabs=c.pullTabs;
     }
     if (c.managerSide!==undefined) {
-      const managed=c.type==='aoc' || (resolve?c.type==='bundle':['fibre','ethernet','dac10'].includes(c.type));
+      const managed=resolve?['bundle','aoc'].includes(c.type):supportsManager(c.type);
       if (!managed || !['left','right'].includes(c.managerSide))
         throw Error('Choose a left or right rack manager for a local patch, AOC or room bundle.');
       result.managerSide=c.managerSide;

@@ -1,5 +1,5 @@
-import {$} from '../ui.js';
-import {defaults,assemblyBanks,isDac,powerLead,powerLeads,pairStart,terminations,portKey} from '../core/cables.js';
+import {$,metres} from '../ui.js';
+import {supportsManager,defaults,assemblyBanks,isDac,powerLead,powerLeads,pairStart,terminations,portKey} from '../core/cables.js';
 import {cableDraft} from '../core/cable-draft.js';
 import {displayName} from '../core/rack.js';
 
@@ -75,6 +75,17 @@ export function editCable(context,original,estimate,picks) {
   powerRoute.value=initial?.powerRoute??'';
   const manager=$('cable-manager');
   manager.value=initial?.managerSide??'';
+  // Keep the routing choices editable even when the selected lead is short.
+  function managerOptions(patch,lengths) {
+    for (const option of manager.options) {
+      const side=option.value;
+      const title=side?(side==='left'?'Left manager':'Right manager'):(patch?'Direct':'Automatic');
+      const used=lengths?.[side];
+      option.disabled=!!lengths && used==null;
+      option.text=title+(option.disabled?' · unavailable':used==null?'':' · '+metres(used));
+    }
+  }
+  managerOptions(false);
   // Keep the local patch picker separate. An overhead fibre can use a
   // different side at each rack, or leave either drop on Automatic.
   const drops=['a','b'].map((key,i)=>{
@@ -205,15 +216,16 @@ export function editCable(context,original,estimate,picks) {
     powerRoute.parentElement.hidden=!interRack;
     powerRoute.querySelector('[value="underfloor"]').disabled=powerLeads[lead.value].outlet!=='C19';
     if (powerRoute.selectedOptions[0]?.disabled) powerRoute.value='';
-    const patch=['fibre','ethernet','aoc','dac10'].includes(type.value) && (!room || (a && b && a.rackId===b.rackId));
+    const patch=supportsManager(type.value) && (!room || (a && b && a.rackId===b.rackId));
     for (const drop of drops)
       drop.parentElement.hidden=!(room && a && b && !patch && type.value==='fibre');
     manager.parentElement.hidden=!patch && !['aoc','bundle'].includes(type.value);
-    manager.options[0].text=patch?'Direct':'Automatic';
+    managerOptions(patch);
     if (manager.parentElement.hidden) manager.value='';
     try {
       const result=candidate();
-      const {route}=result;
+      const {route,lengths}=result;
+      if (patch) managerOptions(true,lengths);
       info.textContent=(captive?'Direct captive lead · ':'')+(route.via?route.via+' · ':'')+estimate(route);
       info.className=route.spare<0?'short':'';
       $('cable-save').disabled=false;

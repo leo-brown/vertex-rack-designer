@@ -54,6 +54,15 @@ export function innerOffset(rack) {
   return rack.innerOffset ?? (clearance(rack)>=2*(defaultOffset+stripThickness) ? defaultOffset : 0);
 }
 
+// Both sides use the clear bristle span, excluding the solid end plates.
+// Keep the opening in rack coordinates until a route leaves the frame.
+export const isBrush=item=>item && devices[item.type].geometry.kind==='brush';
+export function brushOpening(frame,item,radius=4.5) {
+  const device=devices[item.type];
+  return {u:item.u,y:centreY(item),z:mountZ(frame.rack,item),
+    limit:brushWidth(device)/2-radius,depth:device.depth+3};
+}
+
 // List available rail pairs in physical order from front to back.
 export function railSides(rack) {
   if (isBay(rack)) return ['front'];

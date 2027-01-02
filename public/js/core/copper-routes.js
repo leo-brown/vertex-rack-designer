@@ -1,7 +1,6 @@
 import {portKey} from './cables.js';
 import {clipLane,smoothRun,rearTail} from './rail-clips.js';
-import {devices} from './catalog.js';
-import {brushWidth,chassis,span,itemAt,centreY,mountZ,facing,sideOf,pitch} from './mounting.js';
+import {isBrush,brushOpening,chassis,span,itemAt,facing,sideOf,pitch} from './mounting.js';
 import {curve,distance,offset,pathLength} from './cable-path.js';
 
 // A rear feed-through or optical cage can reach a neighbouring front
@@ -21,16 +20,8 @@ export function sharedRearPatch(cable,lookup) {
   if (manager) return {index,manager};
 }
 
-// A model inherits passthrough behaviour from its geometry. Keep the
-// opening in rack coordinates until a route crosses into another frame.
 function frontBrush(item) {
-  return item && devices[item.type].geometry.kind==='brush' && sideOf(item)==='front' && facing(item)>0;
-}
-
-function opening(frame,item) {
-  const device=devices[item.type];
-  return {u:item.u,y:centreY(item),z:mountZ(frame.rack,item),
-    limit:brushWidth(device)/2-4.5,depth:device.depth+3};
+  return isBrush(item) && sideOf(item)==='front' && facing(item)>0;
 }
 
 // Both management leads and DAC tails start vertically, then enter the
@@ -51,7 +42,7 @@ export function managementBrush(a,b) {
   const {frame}=peer;
   const brush=itemAt(frame.rack,peer.item.u+span(peer.item.type));
   if (!frontBrush(brush)) return;
-  const loop=brushEntry(frame.local(peer.boot),opening(frame,brush));
+  const loop=brushEntry(frame.local(peer.boot),brushOpening(frame,brush));
   return {source,peer,loop,via:'U'+brush.u+' passthrough'};
 }
 
@@ -188,7 +179,7 @@ export function brushPassage(a,b) {
   const gap=Math.abs(dx)-(left.width+right.width)/2;
   if (Math.abs(dz)>1 || gap<0 || gap>300) return;
   const side=Math.sign(dx);
-  const brushes=frame=>frame.rack.items.filter(frontBrush).map(i=>opening(frame,i));
+  const brushes=frame=>frame.rack.items.filter(frontBrush).map(i=>brushOpening(frame,i));
   const targets=brushes(right);
   let best;
   for (const from of brushes(left)) for (const to of targets) {

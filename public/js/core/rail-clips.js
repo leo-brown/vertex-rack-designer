@@ -1,9 +1,11 @@
 import {frameSpec} from './catalog.js';
-import {position,mountingPlane,sideOf,span} from './mounting.js';
+import {isComms,position,mountingPlane,sideOf,span} from './mounting.js';
 import {curve,distance} from './cable-path.js';
 
 // Millimetres from the fixing column, facing the rack from the front.
-// The ring sits outboard of the chassis and opens at the outer corner.
+// Two-post frames have managers tight against the outer rail. Turn
+// the clip inward on these so its gate remains accessible from the rear.
+export const clipDirection=rack=>isComms(rack)?-1:1;
 export const clip={offset:45,width:62,depth:86,band:13};
 export const sides={left:-1,right:1};
 
@@ -45,12 +47,12 @@ export function clipLane(frame,side,from,to,family,diameter) {
   const through=units.filter(u=>position(u)>low+38 && position(u)<high-38);
   if (!through.length) return;
   const clearance=diameter+2;
-  const [start,end]=({power:[35,69],copper:[11,34],fibre:[69,83]})[family];
+  const [start,end]=({power:isComms(rack)?[26,68]:[35,69],copper:[11,34],fibre:[69,83]})[family];
   const lanes=frame.clipLanes??=[];
   // Reuse space only where two vertical spans do not overlap.
   for (let d=start+clearance/2;d<=end-clearance/2;d+=clearance) {
     for (let dx=0;dx<=clip.width-12-clearance;dx+=clearance) {
-      const x=side*(frameSpec.fixingX+clip.offset+dx-(clip.width-12-clearance)/2);
+      const x=side*(frameSpec.fixingX+clipDirection(rack)*clip.offset+dx-(clip.width-12-clearance)/2);
       const z=-mountingPlane(rack)-d;
       if (lanes.some(l=>high>=l.low && low<=l.high && Math.hypot(l.x-x,l.z-z)<(clearance+l.clearance)/2)) continue;
       const lane={x,z,side,rail,low,high,clearance,through,slot:dx/clearance};

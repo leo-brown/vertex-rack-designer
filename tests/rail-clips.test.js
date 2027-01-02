@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {newRack,readLayout,validate,growRack} from '../public/js/core/rack.js';
-import {position} from '../public/js/core/mounting.js';
+import {position,mountingPlane} from '../public/js/core/mounting.js';
 import {rackRoutes} from '../public/js/core/routes.js';
 import {clipPositions} from '../public/js/core/rail-clips.js';
 import {rearClips,disposeClips} from '../public/js/render/rail-clips.js';
@@ -71,4 +71,41 @@ test('disjoint intervals reuse runway space, full drops never reuse a busy track
   }
   assert.ok(tracks.size>1);
   assert.equal(reserve(10,20,500),null);
+});
+
+test('paired rear strips return through the brush above their bank and split dual inlets by rail',()=>{
+  const rack={...newRack('Access'),style:'two-post',width:500,depth:560,units:45,
+    rearClips:{left:[13,18,23],right:[13,18,23]},items:[],cables:[]};
+  for (const u of [8,11]) rack.items.push({type:'brush',side:'rear',u});
+  for (const u of [6,7,9,10]) rack.items.push({type:'pduC13',side:'rear',orientation:'front',u,deviceId:'strip'+u});
+  for (let i=0;i<16;i++) {
+    const deviceId='load'+i;
+    rack.items.push({type:'olt',secondPsu:true,u:42-i,deviceId});
+    for (const port of [1,2]) rack.cables.push({type:'power',diameter:8,length:3000,jacket:'#252525',
+      ends:[{device:'strip'+((i<12?11:8)-port),bank:'C13',port:i%12+1},{device:deviceId,bank:'C14',port}]});
+  }
+  const racks=new Map([['r',validate(rack)]]);
+  const paths=rackRoutes('r',racks,[]);
+  const seen=new Set();
+  for (const [i,link] of paths.entries()) {
+    assert.ifError(link.error);
+    const u=i<24?11:8,side=i%2?'right':'left';
+    assert.equal(link.via,'U'+u+' passthrough · rear clips · '+side);
+    assert.ok(link.spare>=0);
+    const {points,ports}=link;
+    assert.deepEqual(points[0],ports[0].boot);
+    assert.deepEqual(points.at(-1),ports[1].boot);
+    const cross=(axis,target)=>points.findIndex((p,j)=>j>0 && (p[axis]-target)*(points[j-1][axis]-target)<=0);
+    const brush=cross(2,-mountingPlane(rack));
+    assert.ok(brush>0 && Math.abs(points[brush][1]-position(u))<14);
+    const clip=cross(1,position(18));
+    assert.ok(clip>brush);
+    const [x,,z]=points[clip];
+    assert.ok(Math.abs(x)<215 && Math.sign(x)===(i%2?1:-1));
+    seen.add([x,z].join('/'));
+  }
+  assert.equal(seen.size,32);
+  rack.items=rack.items.filter(i=>i.u!==11);
+  const [unmanaged]=rackRoutes('r',racks,[]);
+  assert.ok(!unmanaged.passthrough);
 });
